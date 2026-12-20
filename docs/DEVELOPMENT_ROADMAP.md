@@ -5,7 +5,7 @@ riproducibili; ciò che manca è elencato esplicitamente.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
-| M1 Research | Circuiti di riferimento, limiting digitale, true-peak, noise floor, stereo, psicoacustica | Note di 3 temi su 4 complete (`docs/research/research_notes/`); rapporto finale e `RESEARCH.md` in chiusura |
+| M1 Research | Circuiti di riferimento, limiting digitale, true-peak, noise floor, stereo, psicoacustica | Fatto per 3 temi su 4 (`docs/RESEARCH.md`); il filone stereo/psicoacustica/metodologia d'ascolto si è bloccato ed è stato interrotto: da ripetere |
 | M2 Foundation | Progetto JUCE/CMake, VST3 + Standalone, parametri, stato, test | Fatto |
 | M3 Baselines | Gate, expander, limiter convenzionali + harness di misura | Fatto |
 | M4 ZSCA | Signal Analysis Engine + Signal State Memory | Fatto |
@@ -20,6 +20,7 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | M13 Release | Build, pacchetti, documentazione, release GitHub | v0.1.0 |
 
 ## Aperti dopo v0.1.0
+- Ricerca stereo linking, psicoacustica degli artefatti, metodologia dei listening test e corpora con licenza (filone M1 interrotto).
 - Corpus di registrazioni reali con licenza esplicita (o registrazioni proprie) e ascolti in cieco a loudness allineata.
 - Test negli host dell'utente; validatori esterni (pluginval, Steinberg VST3 validator) da scaricare previa approvazione.
 - True peak per contenuto a banda larga fino a Nyquist (stimatore più largo o filtro di banda, con più latenza).

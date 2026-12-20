@@ -71,3 +71,17 @@ Report: `Analysis/Reports/M12_REPORT.md` (script `Analysis/Python/run_m12_measur
 - CPU (Podcast, 48 kHz stereo, questa macchina): da 8 % a 4.4 % di un core (fase 0 del TP senza calcolo, prodotti
   scalari a 4 accumulatori, limiter spento a costo zero con warm-up prima del crossfade, meter TP più corto,
   oversampling 1x di default perché il TP resta comunque 4x).
+
+## 2026-12-20 — Chiusura della ricerca (M1)
+
+- Il quarto agente di ricerca (stereo linking, psicoacustica degli artefatti, metodologia d'ascolto, corpora) è
+  rimasto bloccato per circa due ore e mezza senza produrre note: interrotto su richiesta del proprietario.
+- Rapporto finale scritto dalle tre note complete (circuiti analogici; limiting digitale e true peak; gate,
+  expander e noise floor): `docs/RESEARCH.md` (copia di `docs/research/reports/`), con le etichette di prova delle
+  note e una sezione esplicita sul filone mancante. Lo script delle simulazioni true-peak della ricerca è in
+  `Analysis/Python/research/tp_sim.py`.
+- Le tre "decisioni aperte" segnalate dal rapporto erano già risolte nell'implementazione: combinazione
+  "vince l'attenuazione più profonda" tra gate ed expander con il limiter sopra; detector Hybrid (picco veloce per
+  aprire, picco lento per chiudere) con isteresi di default 6 dB; profondità del gate per modo (12-50 dB).
+- 8×: stimatore true-peak a banda più larga (0.475 fs): sforamento peggiore sul rumore bianco fino a Nyquist da
+  +0.71 a +0.51 dB a 48 kHz.
