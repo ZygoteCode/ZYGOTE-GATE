@@ -17,6 +17,7 @@ namespace id
     inline constexpr const char* inputGain    = "inputGain";
     inline constexpr const char* outputGain   = "outputGain";
     inline constexpr const char* stereoLink   = "stereoLink";
+    inline constexpr const char* stereoMode   = "stereoMode";
     inline constexpr const char* bypass       = "bypass";
     inline constexpr const char* scSource     = "scSource";
     inline constexpr const char* scHpf        = "scHpf";
@@ -59,6 +60,7 @@ namespace id
     inline constexpr const char* expCharacter       = "expCharacter";
     inline constexpr const char* expFloorOffset     = "expFloorOffset";
     inline constexpr const char* expAdaptiveRelease = "expAdaptiveRelease";
+    inline constexpr const char* expMode            = "expMode";
     // Limiter
     inline constexpr const char* limOn           = "limOn";
     inline constexpr const char* limInput        = "limInput";
@@ -79,11 +81,11 @@ namespace id
 enum class P : int
 {
     mode, inputGain, outputGain, stereoLink, bypass, scSource, scHpf, scLpf, scListen, lookahead, coordination,
-    floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ,
+    floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ, stereoMode,
     gateOn, gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gateFloor, gateDetector,
     gatePreserve, gateBreath, gateFunction, gateThreshMode, gateOffset,
     expOn, expThreshold, expRatio, expKnee, expAttack, expRelease, expRange, expDetector, expCharacter,
-    expFloorOffset, expAdaptiveRelease,
+    expFloorOffset, expAdaptiveRelease, expMode,
     limOn, limInput, limThreshold, limCeiling, limRelease, limLookahead, limTruePeak, limOversampling, limSoftClip,
     limTransient, limLink, limTpGuard, limReleaseStyle,
     count
@@ -95,11 +97,11 @@ inline constexpr int kNumParameters = static_cast<int> (P::count);
 inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::mode, id::inputGain, id::outputGain, id::stereoLink, id::bypass, id::scSource, id::scHpf, id::scLpf,
     id::scListen, id::lookahead, id::coordination, id::floorMode, id::floorValue, id::latencyMode, id::fixedLatency,
-    id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ,
+    id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ, id::stereoMode,
     id::gateOn, id::gateThreshold, id::gateRange, id::gateAttack, id::gateHold, id::gateRelease, id::gateHysteresis,
     id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath, id::gateFunction, id::gateThreshMode, id::gateOffset,
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
-    id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease,
+    id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease, id::expMode,
     id::limOn, id::limInput, id::limThreshold, id::limCeiling, id::limRelease, id::limLookahead, id::limTruePeak,
     id::limOversampling, id::limSoftClip, id::limTransient, id::limLink, id::limTpGuard, id::limReleaseStyle
 };

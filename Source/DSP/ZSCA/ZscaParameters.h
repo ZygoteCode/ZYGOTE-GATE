@@ -127,6 +127,24 @@ enum class ThresholdMode : std::uint8_t
     Count
 };
 
+/** Expander direction: Downward (attenuates below the threshold) or Upward (boosts above it, up to
+    the range, at most 12 dB: dynamics restoration, transient emphasis). */
+enum class ExpanderMode : std::uint8_t
+{
+    Downward = 0,
+    Upward,
+    Count
+};
+
+/** Stereo detection: L/R (left and right, linked by Stereo Link) or M/S (mid and side are detected
+    and gated separately, linked by Stereo Link; stereo buses only). */
+enum class StereoMode : std::uint8_t
+{
+    LeftRight = 0,
+    MidSide,
+    Count
+};
+
 const char* modeName (ZscaMode) noexcept;
 const char* detectorName (DetectorMode) noexcept;
 const char* expanderCharacterName (ExpanderCharacter) noexcept;
@@ -138,6 +156,8 @@ const char* latencyModeName (LatencyMode) noexcept;
 const char* releaseStyleName (ReleaseStyle) noexcept;
 const char* gateFunctionName (GateFunction) noexcept;
 const char* thresholdModeName (ThresholdMode) noexcept;
+const char* expanderModeName (ExpanderMode) noexcept;
+const char* stereoModeName (StereoMode) noexcept;
 inline int oversamplingFactor (Oversampling o) noexcept { return 1 << static_cast<int> (o); }
 
 /** User-facing parameters in natural units (always honoured exactly). */
@@ -172,6 +192,7 @@ struct ExpanderParameters
     ExpanderCharacter character = ExpanderCharacter::Custom;
     double floorOffsetDb        = 10.0; // Adaptive: threshold above the tracked floor
     double adaptiveRelease      = 0.5;  // 0..1, release lengthening on coherent tails
+    ExpanderMode direction      = ExpanderMode::Downward;
 };
 
 struct LimiterParameters
@@ -197,6 +218,7 @@ struct ZscaParameters
     double inputGainDb          = 0.0;
     double outputGainDb         = 0.0;
     double stereoLink           = 1.0;   // 0..1, gate/expander detection link
+    StereoMode stereoMode       = StereoMode::LeftRight;
     bool bypass                 = false;
     SidechainSource sidechain   = SidechainSource::Internal;
     double sidechainHpfHz       = 20.0;  // 20 = off

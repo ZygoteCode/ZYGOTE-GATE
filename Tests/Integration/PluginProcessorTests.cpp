@@ -28,7 +28,7 @@ TEST_CASE ("Plugin exposes every parameter with a unique stable ID", "[plugin]")
     CHECK (p.getBypassParameter() != nullptr);
 }
 
-TEST_CASE ("Plugin supports mono and stereo, rejects mismatched layouts", "[plugin]")
+TEST_CASE ("Plugin supports mono, stereo and surround up to 7.1, rejects mismatched layouts", "[plugin]")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     ZygoteGateProcessor p;
@@ -44,6 +44,20 @@ TEST_CASE ("Plugin supports mono and stereo, rejects mismatched layouts", "[plug
     CHECK (p.checkBusesLayoutSupported (stereo));
     CHECK (p.checkBusesLayoutSupported (mono));
     CHECK_FALSE (p.checkBusesLayoutSupported (mismatch));
+    // surround up to 7.1 (same layout in and out), with a disabled, stereo or matching sidechain
+    for (const auto& set : { juce::AudioChannelSet::createLCR(), juce::AudioChannelSet::quadraphonic(),
+                             juce::AudioChannelSet::create5point1(), juce::AudioChannelSet::create7point1() })
+    {
+        juce::AudioProcessor::BusesLayout sur;
+        sur.inputBuses.add (set);
+        sur.inputBuses.add (juce::AudioChannelSet::stereo());
+        sur.outputBuses.add (set);
+        CHECK (p.checkBusesLayoutSupported (sur));
+    }
+    juce::AudioProcessor::BusesLayout odd;
+    odd.inputBuses.add (juce::AudioChannelSet::create5point1());
+    odd.outputBuses.add (juce::AudioChannelSet::create7point1());
+    CHECK_FALSE (p.checkBusesLayoutSupported (odd));
 }
 
 TEST_CASE ("Plugin state round-trips through get/setStateInformation", "[plugin]")

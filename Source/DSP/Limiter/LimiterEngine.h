@@ -53,7 +53,7 @@ namespace zygote::dsp
 class LimiterEngine
 {
 public:
-    static constexpr int kMaxChannels = 2;
+    static constexpr int kMaxChannels = 8; // up to 7.1
     static constexpr double kMaxLookaheadS = 0.010;
     static constexpr int kGuardOrder = 14;
     static constexpr double kGuardAttenuationDb = 80.0;

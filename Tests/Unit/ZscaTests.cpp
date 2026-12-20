@@ -431,6 +431,50 @@ TEST_CASE ("Expander static curve follows the ratio below threshold", "[zsca][ex
     }
 }
 
+TEST_CASE ("Upward expander boosts above the threshold by (R - 1)(x - T), limited by the range", "[zsca][expander]")
+{
+    const double fs = 48000.0;
+    for (const double level : { -40.0, -25.0, -20.0, -12.0 })
+    {
+        auto p = allOff();
+        p.expander = { true, -30.0, 2.0, 0.0, 1.0, 20.0, 10.0, DetectorMode::Rms, ExpanderCharacter::Custom, 10.0, 0.0, ExpanderMode::Upward };
+        p.floorMode = FloorMode::Manual;
+        p.floorValueDb = -100.0;
+        Signal s ((std::size_t) fs);
+        for (std::size_t i = 0; i < s.size(); ++i)
+            s[i] = (float) (dbAmp (level) * std::sin (2.0 * kPi * 1000.0 * (double) i / fs));
+        const auto out = render (p, s, s, fs);
+        const double gain = rmsDb (out.l, (std::size_t) (0.7 * fs), s.size()) - rmsDb (s, (std::size_t) (0.7 * fs), s.size());
+        const double expected = std::min (10.0, std::max (0.0, level + 30.0)); // range 10 dB
+        INFO ("level " << level << " gain " << gain);
+        CHECK (std::abs (gain - expected) < 0.25);
+    }
+}
+
+TEST_CASE ("Upward expansion in front of the limiter keeps the ceiling in every latency mode", "[zsca][expander][limiter]")
+{
+    const double fs = 48000.0;
+    const auto lm = GENERATE (LatencyMode::Standard, LatencyMode::Compact, LatencyMode::Zero);
+    auto p = allOff();
+    p.latencyMode = lm;
+    p.expander = { true, -30.0, 2.0, 6.0, 0.5, 80.0, 12.0, DetectorMode::Peak, ExpanderCharacter::Custom, 10.0, 0.0, ExpanderMode::Upward };
+    p.floorMode = FloorMode::Manual;
+    p.floorValueDb = -100.0;
+    p.limiter.enabled = true;
+    p.limiter.truePeak = false;
+    Signal l = whiteNoise (fs, 1.0, -16.0, 51), r = whiteNoise (fs, 1.0, -16.0, 52);
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        const double env = (i / (std::size_t) (0.05 * fs)) % 3 == 0 ? 1.0 : 0.15; // bursts the expander boosts
+        l[i] = (float) (l[i] * env);
+        r[i] = (float) (r[i] * env);
+    }
+    const auto out = render (p, l, r, fs, 512, 3);
+    INFO ("latency mode " << latencyModeName (lm) << " peak " << std::max (peakDb (out.l), peakDb (out.r)));
+    CHECK (std::max (peakDb (out.l), peakDb (out.r)) <= -1.0 + 1.0e-4);
+    CHECK (out.safetyClamps == 0);
+}
+
 TEST_CASE ("Limiter never exceeds the ceiling in sample-peak mode, without safety clamps", "[zsca][limiter]")
 {
     const double fs = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
@@ -727,6 +771,95 @@ TEST_CASE ("Switching the limiter on mid-stream causes no level dip", "[zsca][li
         const double inDb = rmsDb (input, a - lat, a - lat + 480);
         REQUIRE (outDb > inDb - 0.2);
     }
+}
+
+TEST_CASE ("5.1 surround: all modules off is bit-exact, full link gives one gain to every channel", "[zsca][surround]")
+{
+    const double fs = 48000.0;
+    constexpr int C = 6;
+    const auto n = (std::size_t) fs;
+    std::vector<Signal> in ((std::size_t) C);
+    for (int c = 0; c < C; ++c)
+        in[(std::size_t) c] = c == 0 ? concat ({ silence (fs, 0.3), vowel (fs, 0.4, 150.0, -10.0), silence (fs, 0.3) })
+                                     : whiteNoise (fs, 1.0, -60.0 - 2.0 * c, 60u + (unsigned) c);
+    auto run = [&] (const ZscaParameters& p, std::vector<Signal> io) {
+        ZscaProcessor proc;
+        proc.setParameters (p);
+        proc.prepare (fs, 512, C);
+        for (std::size_t off = 0; off < n; off += 512)
+        {
+            float* ch[C];
+            for (int c = 0; c < C; ++c)
+                ch[c] = io[(std::size_t) c].data() + off;
+            proc.process (ch, C, nullptr, 0, (int) std::min<std::size_t> (512, n - off));
+        }
+        return std::make_pair (io, proc.getLatencySamples());
+    };
+    const auto [off, latOff] = run (allOff(), in);
+    for (int c = 0; c < C; ++c)
+        for (std::size_t i = (std::size_t) latOff; i < n; ++i)
+            REQUIRE (off[(std::size_t) c][i] == in[(std::size_t) c][i - (std::size_t) latOff]);
+
+    auto p = gateOnly();
+    p.stereoLink = 1.0;
+    p.gate.thresholdDb = -40.0;
+    const auto [lin, lat] = run (p, in);
+    // the voice in the centre channel opens the gate for every channel: same gain on each
+    for (std::size_t i = (std::size_t) lat + 2000; i < n; i += 997)
+    {
+        const double ref = (double) in[1][i - (std::size_t) lat];
+        if (std::abs (ref) < 1.0e-4)
+            continue;
+        const double g1 = lin[1][i] / ref;
+        for (int c = 2; c < C; ++c)
+        {
+            const double r = (double) in[(std::size_t) c][i - (std::size_t) lat];
+            if (std::abs (r) > 1.0e-4)
+                CHECK (std::abs (lin[(std::size_t) c][i] / r - g1) < 1.0e-4);
+        }
+    }
+}
+
+TEST_CASE ("M/S mode gates the side independently of the mid", "[zsca][stereo]")
+{
+    const double fs = 48000.0;
+    // mid: a voice; side: noise bursts at -45 dBFS that a linked L/R gate would let through with the voice
+    auto voice = concat ({ silence (fs, 0.2), vowel (fs, 0.6, 150.0, -8.0), silence (fs, 0.2) });
+    auto side = whiteNoise (fs, 1.0, -45.0, 71);
+    Signal l (voice.size()), r (voice.size());
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        l[i] = voice[i] + side[i];
+        r[i] = voice[i] - side[i];
+    }
+    auto p = gateOnly();
+    p.stereoMode = StereoMode::MidSide;
+    p.stereoLink = 0.0;
+    p.gate.thresholdDb = -30.0;
+    p.gate.rangeDb = 40.0;
+    const auto out = render (p, l, r, fs);
+    const auto lat = (std::size_t) out.latency;
+    // during the voice: mid passes, side (below threshold on its own) is gated
+    double mIn = 0.0, sIn = 0.0, mOut = 0.0, sOut = 0.0;
+    for (std::size_t i = (std::size_t) (0.4 * fs); i < (std::size_t) (0.7 * fs); ++i)
+    {
+        mIn += 0.25 * std::pow ((double) l[i] + r[i], 2.0);
+        sIn += 0.25 * std::pow ((double) l[i] - r[i], 2.0);
+        mOut += 0.25 * std::pow ((double) out.l[i + lat] + out.r[i + lat], 2.0);
+        sOut += 0.25 * std::pow ((double) out.l[i + lat] - out.r[i + lat], 2.0);
+    }
+    INFO ("mid change " << 10.0 * std::log10 (mOut / mIn) << " dB, side change " << 10.0 * std::log10 (sOut / sIn) << " dB");
+    CHECK (10.0 * std::log10 (mOut / mIn) > -0.2);
+    CHECK (10.0 * std::log10 (sOut / sIn) < -30.0);
+
+    // compact latency + M/S + limiter: still ceiling-safe
+    p.latencyMode = LatencyMode::Compact;
+    p.limiter.enabled = true;
+    p.limiter.truePeak = false;
+    p.limiter.inputDb = 14.0;
+    const auto lim = render (p, l, r, fs, 256);
+    CHECK (std::max (peakDb (lim.l), peakDb (lim.r)) <= -1.0 + 1.0e-4);
+    CHECK (lim.safetyClamps == 0);
 }
 
 TEST_CASE ("Full stereo link applies identical gains to both channels", "[zsca][stereo]")

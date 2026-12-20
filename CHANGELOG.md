@@ -30,6 +30,20 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   re-open window, so weak word-final fricatives and plosive bursts are not cut.
 - **Chatter indicator**: short re-open cycles per second (3 or more means the gate is flapping).
 
+- **Upward expander**: a separate upward curve (boost above the threshold, up to min(range, 12 dB)), with Gentle,
+  Moderate, Aggressive and Adaptive (threshold at the learned program level) characters; kept ceiling-safe in
+  every latency mode.
+- **Mid/Side detection**: mid and side are detected and gated separately (linked by Stereo Link); the limiter
+  stays on left/right.
+- **Surround** up to 7.1 (LCR, quad, 5.0, 5.1, 7.0, 7.1): all channels linked by Stereo Link; a sidechain with
+  fewer channels than the bus is used as a mono key.
+
+### Not added (measured)
+- **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
+  realizable low-latency crossover a 3-band expander removed only 0.05-0.2 dB more noise during speech than the
+  wideband one and attenuated pink noise in pauses less; even ideal (non-causal brickwall) bands gave at most
+  1.3-3.4 dB. Not worth the phase, latency and CPU cost (Analysis/Python/research/multiband_expander_study.py).
+
 ### Changed
 - True-peak interpolators use band edges 0.465/0.535 fs at 4x and 8x (8x latency shorter, 4x slightly longer).
 

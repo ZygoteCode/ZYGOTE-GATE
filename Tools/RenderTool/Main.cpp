@@ -135,6 +135,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         else if (k == "lim.os") ok = parseChoice (v, Oversampling::Count, oversamplingName, p.limiter.oversampling);
         else if (k == "lim.releaseStyle") ok = parseChoice (v, ReleaseStyle::Count, releaseStyleName, p.limiter.releaseStyle);
         else if (k == "latencyMode") ok = parseChoice (v, LatencyMode::Count, latencyModeName, p.latencyMode);
+        else if (k == "stereoMode") ok = parseChoice (v, StereoMode::Count, stereoModeName, p.stereoMode);
+        else if (k == "exp.mode") ok = parseChoice (v, ExpanderMode::Count, expanderModeName, p.expander.direction);
         else if (k == "gate.function") ok = parseChoice (v, GateFunction::Count, gateFunctionName, p.gate.function);
         else if (k == "gate.thresholdMode") ok = parseChoice (v, ThresholdMode::Count, thresholdModeName, p.gate.thresholdMode);
         else { error = "unknown ZSCA setting " + k; return false; }
@@ -202,7 +204,7 @@ int main (int argc, char** argv)
         return fail (error);
     if (! o.sidechain.empty() && ! tools::readWav (o.sidechain, key, error))
         return fail (error);
-    const int numCh = std::min (audio.numChannels(), 2);
+    const int numCh = std::min (audio.numChannels(), dsp::ZscaProcessor::kMaxChannels);
     const int total = audio.numSamples();
     std::vector<float*> ptrs ((std::size_t) numCh);
     std::vector<const float*> keyPtrs ((std::size_t) std::max (1, key.numChannels()));
@@ -222,7 +224,7 @@ int main (int argc, char** argv)
             int numKey = 0;
             if (key.numChannels() > 0 && offset + len <= key.numSamples())
             {
-                numKey = std::min (key.numChannels(), 2);
+                numKey = std::min (key.numChannels(), dsp::ZscaProcessor::kMaxChannels);
                 for (int c = 0; c < numKey; ++c)
                     keyPtrs[(std::size_t) c] = key.channels[(std::size_t) c].data() + offset;
             }

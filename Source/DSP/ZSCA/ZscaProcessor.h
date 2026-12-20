@@ -44,7 +44,7 @@ namespace zygote::dsp
 class ZscaProcessor
 {
 public:
-    static constexpr int kMaxChannels = 2;
+    static constexpr int kMaxChannels = 8; // mono, stereo and surround up to 7.1
     static constexpr int kControlInterval = 16;
     static constexpr double kMaxLookaheadS = 0.010;
 
@@ -55,7 +55,9 @@ public:
     void setParameters (const ZscaParameters& parameters) noexcept;
     [[nodiscard]] const ZscaParameters& getParameters() const noexcept { return target; }
 
-    /** In-place processing of 1 or 2 channels. sidechain may be null. If telemetry is not null it
+    /** In-place processing of 1 to 8 channels. sidechain may be null; a sidechain with fewer
+        channels than the main bus is used as a mono key (average). In M/S stereo mode (two
+        channels) detection and the downward gains work on mid and side. If telemetry is not null it
         must hold numSamples * kTelNumColumns floats. */
     void process (float* const* channels, int numChannels, const float* const* sidechain, int numSidechainChannels,
                   int numSamples, float* telemetry = nullptr) noexcept;

@@ -17,6 +17,22 @@ namespace
     {
         return v < targetValue ? std::min (targetValue, v + step) : std::max (targetValue, v - step);
     }
+
+    /** M = (L + R) / 2, S = (L - R) / 2 and back (L = M + S, R = M - S): exact inverse pair. With
+        gains <= 1 on M and S, max(|L'|, |R'|) = |g_M M| + |g_S S| <= max(|L|, |R|). */
+    void encodeMidSide (double* v) noexcept
+    {
+        const double m = 0.5 * (v[0] + v[1]), d = 0.5 * (v[0] - v[1]);
+        v[0] = m;
+        v[1] = d;
+    }
+
+    void decodeMidSide (double* v) noexcept
+    {
+        const double l = v[0] + v[1], r = v[0] - v[1];
+        v[0] = l;
+        v[1] = r;
+    }
 } // namespace
 
 //==================================================================================================
@@ -222,6 +238,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     expCfg.floorOffsetDb = std::clamp (e.floorOffsetDb, 1.0, 60.0);
     expCfg.adaptiveRelease = clamp01 (e.adaptiveRelease);
     expCfg.adaptiveReleaseMax = s.adaptiveReleaseMax;
+    expCfg.upward = e.direction == ExpanderMode::Upward;
 
     memCfg.windowS = s.floorWindowS;
     memCfg.riseDbPerS = s.floorRiseDbPerS;
@@ -243,7 +260,8 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.oversampling = plan.oversampling;
     lc.softClip = clamp01 (l.softClip);
     lc.transient = clamp01 (l.transient);
-    lc.link = clamp01 (l.link);
+    // Compact + M/S: the demand computed on L/R bounds the output only with a full link.
+    lc.link = (plan.compact && active.stereoMode == StereoMode::MidSide && preparedChannels == 2) ? 1.0 : clamp01 (l.link);
     lc.topology = plan.compact ? LimiterEngine::Topology::Compact : LimiterEngine::Topology::Standard;
     lc.compactDelay = plan.compact ? plan.limiterLatency : 0;
     lc.releaseSlowFactor = s.releaseSlowFactor;
@@ -316,6 +334,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     const bool lpfOn = target.sidechainLpfHz < 19999.0;
     const bool bellOn = std::abs (target.sidechainBellDb) > 0.01;
     const bool duck = active.gate.function == GateFunction::Duck;
+    const bool ms = C == 2 && active.stereoMode == StereoMode::MidSide;
     const bool adaptiveThreshold = active.gate.thresholdMode == ThresholdMode::Adaptive;
     const double lambda = target.stereoLink;
     const double bypassTarget = target.bypass ? 1.0 : 0.0;
@@ -376,14 +395,38 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             gPost = std::min (gPost, 1.0);
 
         //-- A. analysis ---------------------------------------------------------------------
-        double u[kMaxChannels] {}, x[kMaxChannels] {}, s[kMaxChannels] {};
+        double u[kMaxChannels] {}, x[kMaxChannels] {}, s[kMaxChannels] {}, ext[kMaxChannels] {};
         double power = 0.0, mono = 0.0;
         for (int c = 0; c < C; ++c)
         {
-            auto& k = ch[(std::size_t) c];
             u[c] = sanitise ((double) channels[c][n]);
             x[c] = u[c] * gIn;
-            double key = useExternal ? sanitise ((double) sidechain[std::min (c, numSidechainChannels - 1)][n]) : x[c];
+        }
+        if (ms)
+            encodeMidSide (x);
+        if (useExternal)
+        {
+            if (numSidechainChannels >= C)
+            {
+                for (int c = 0; c < C; ++c)
+                    ext[c] = sanitise ((double) sidechain[c][n]);
+                if (ms)
+                    encodeMidSide (ext);
+            }
+            else
+            {
+                double m = 0.0; // fewer key channels than the bus: a mono key for every channel
+                for (int c = 0; c < numSidechainChannels; ++c)
+                    m += sanitise ((double) sidechain[c][n]);
+                m /= numSidechainChannels;
+                for (int c = 0; c < C; ++c)
+                    ext[c] = (ms && c == 1) ? 0.0 : m;
+            }
+        }
+        for (int c = 0; c < C; ++c)
+        {
+            auto& k = ch[(std::size_t) c];
+            double key = useExternal ? ext[c] : x[c];
             const double hp = k.scHpf.process (key).hp;
             if (hpfOn)
                 key = hp;
@@ -398,7 +441,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             power = std::max (power, 2.0 * key * key);
             mono += key;
         }
-        mono /= C;
+        mono = ms ? s[0] : mono / C; // the bands analyse the mid signal
         const auto& f = analysis.process (power, mono);
 
         //-- B. memory -------------------------------------------------------------------------
@@ -458,14 +501,14 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             if (duck)
                 gG = -gateCfg.rangeDb - gG; // inverse gate: attenuated while the key is above the threshold
             block.chatter = std::max (block.chatter, (float) k.gate.chatter());
-            double gE = k.expander.process (expL, floor, memory.tail(), expCfg);
+            double gE = k.expander.process (expL, floor, memory.tail(), expCfg, memory.activeLevel());
 
             const double gateC = gateMix * gG;
             double expC = expMix * gE;
             double gD = 0.0;
-            if (active.coordination == Coordination::Serial)
+            if (expCfg.upward || active.coordination == Coordination::Serial)
             {
-                gD = gateC + expC;
+                gD = gateC + expC; // an upward boost (>= 0) is independent of the gate's attenuation
             }
             else
             {
@@ -475,13 +518,22 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 gD = std::min (gateC, expC);
             }
 
-            const double xp = x[c] * gPre;
+            // Compact: an upward boost is applied in front of the shared delay (without lookahead
+            // alignment), so the limiter's demand still bounds the output; only gains <= 0 dB are
+            // applied after the delay.
+            double gDown = gD, boost = 0.0;
+            if (compact && expCfg.upward)
+            {
+                gDown = std::min (0.0, gateC);
+                boost = std::max (0.0, expC);
+            }
+            const double xp = x[c] * gPre * (boost > 0.0 ? dbToAmplitude (boost) : 1.0);
             k.audio.push (xp);
             if (compact)
             {
                 // Compact: one shared delay D; the downward gain (computed for the sample La behind
                 // the input) is delayed by D - La, the limiter sees the input before it.
-                k.gainAlign.push (gD);
+                k.gainAlign.push (gDown);
                 gdAligned[c] = k.gainAlign.read (limiterLatency - gateLookahead);
                 z[c] = k.audio.read (limiterLatency) * dbToAmplitude (gdAligned[c]);
                 xin[c] = xp;
@@ -501,10 +553,13 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             }
             block.gateGrMax = std::max (block.gateGrMax, (float) -gateC);
             block.expanderGrMax = std::max (block.expanderGrMax, (float) -expC);
+            block.expanderBoostMax = std::max (block.expanderBoostMax, (float) expC);
             block.downwardGrMax = std::max (block.downwardGrMax, (float) -gD);
         }
 
-        //-- E. limiter ------------------------------------------------------------------------
+        //-- E. limiter (always on left/right) ---------------------------------------------------
+        if (ms)
+            decodeMidSide (z);
         if (compact)
         {
             double lim[kMaxChannels] {};
@@ -512,9 +567,17 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 lim[c] = z[c];
             if (limiterRunning)
             {
+                if (ms)
+                    decodeMidSide (xin);
                 limiter.compactInput (xin, C);
                 for (int c = 0; c < C; ++c)
-                    lim[c] = limiter.compactAudio (c) * dbToAmplitude (gdAligned[c]);
+                    lim[c] = limiter.compactAudio (c);
+                if (ms)
+                    encodeMidSide (lim);
+                for (int c = 0; c < C; ++c)
+                    lim[c] *= dbToAmplitude (gdAligned[c]);
+                if (ms)
+                    decodeMidSide (lim);
                 limiter.compactOutput (lim, C);
             }
             for (int c = 0; c < C; ++c)
@@ -539,6 +602,14 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         //-- output, listen, bypass, G. verification -------------------------------------------
         const bool ceilingApplies = limMix >= 1.0 && bypassMix <= 0.0 && listenMix <= 0.0 && fade >= 1.0
                                     && (active.outputSafe || gOutTarget <= 1.0);
+        double lis[kMaxChannels] {};
+        for (int c = 0; c < C; ++c)
+        {
+            ch[(std::size_t) c].listen.push (s[c]);
+            lis[c] = ch[(std::size_t) c].listen.read (outputLatency);
+        }
+        if (ms)
+            decodeMidSide (lis);
         for (int c = 0; c < C; ++c)
         {
             auto& k = ch[(std::size_t) c];
@@ -550,9 +621,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 k.pad.push (y);
                 y = k.pad.read (padDelay);
             }
-            k.listen.push (s[c]);
             if (listenMix > 0.0)
-                y += listenMix * (k.listen.read (outputLatency) - y);
+                y += listenMix * (lis[c] - y);
             k.dry.push (u[c]);
             if (bypassMix >= 1.0)
                 y = k.dry.read (outputLatency);

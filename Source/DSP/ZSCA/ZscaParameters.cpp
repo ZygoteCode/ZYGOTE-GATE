@@ -116,4 +116,14 @@ const char* thresholdModeName (ThresholdMode m) noexcept
     return m == ThresholdMode::Adaptive ? "Adaptive" : "Absolute";
 }
 
+const char* expanderModeName (ExpanderMode m) noexcept
+{
+    return m == ExpanderMode::Upward ? "Upward" : "Downward";
+}
+
+const char* stereoModeName (StereoMode m) noexcept
+{
+    return m == StereoMode::MidSide ? "M/S" : "L/R";
+}
+
 } // namespace zygote::dsp

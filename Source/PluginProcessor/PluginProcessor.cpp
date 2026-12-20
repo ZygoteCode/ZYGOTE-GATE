@@ -34,12 +34,18 @@ bool ZygoteGateProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
     const auto& out = layouts.getMainOutputChannelSet();
     if (in != out)
         return false;
-    if (in != juce::AudioChannelSet::mono() && in != juce::AudioChannelSet::stereo())
+    // mono, stereo and the common surround layouts up to 7.1 (all channels linked by Stereo Link)
+    static const juce::AudioChannelSet supported[] = {
+        juce::AudioChannelSet::mono(),          juce::AudioChannelSet::stereo(),         juce::AudioChannelSet::createLCR(),
+        juce::AudioChannelSet::quadraphonic(),  juce::AudioChannelSet::create5point0(),  juce::AudioChannelSet::create5point1(),
+        juce::AudioChannelSet::create7point0(), juce::AudioChannelSet::create7point1()
+    };
+    if (std::find (std::begin (supported), std::end (supported), in) == std::end (supported))
         return false;
     if (layouts.inputBuses.size() > 1)
     {
         const auto& sc = layouts.getChannelSet (true, 1);
-        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo() && sc != in)
             return false;
     }
     return true;

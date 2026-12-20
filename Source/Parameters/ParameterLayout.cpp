@@ -89,6 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addFloat (layout, id::scBellFreq, "Key EQ Frequency", skewed (40.0f, 16000.0f, 1500.0f, 1.0f), (float) d.sidechainBellHz, formatHz, "Hz");
     addFloat (layout, id::scBellGain, "Key EQ Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), (float) d.sidechainBellDb, formatDb, "dB");
     addFloat (layout, id::scBellQ, "Key EQ Q", skewed (0.3f, 10.0f, 1.5f, 0.01f), (float) d.sidechainBellQ, formatRatioPlain, "");
+    addChoice (layout, id::stereoMode, "Stereo Mode", StereoMode::Count, stereoModeName, d.stereoMode);
 
     // Gate
     const auto& g = d.gate;
@@ -120,6 +121,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoice (layout, id::expCharacter, "Expander Character", ExpanderCharacter::Count, expanderCharacterName, e.character);
     addFloat (layout, id::expFloorOffset, "Floor Offset", NormalisableRange<float> (3.0f, 30.0f, 0.1f), (float) e.floorOffsetDb, formatDb, "dB");
     addFloat (layout, id::expAdaptiveRelease, "Adaptive Release", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) e.adaptiveRelease, formatPercent, "");
+    addChoice (layout, id::expMode, "Expander Mode", ExpanderMode::Count, expanderModeName, e.direction);
 
     // Limiter
     const auto& l = d.limiter;
@@ -191,6 +193,7 @@ void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode
     setChoice (id::expCharacter, (int) e.character);
     set (id::expFloorOffset, e.floorOffsetDb);
     set (id::expAdaptiveRelease, e.adaptiveRelease);
+    setChoice (id::expMode, (int) e.direction);
 
     const auto& l = d.limiter;
     setBool (id::limOn, l.enabled);
@@ -241,6 +244,7 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     p.sidechainBellHz = v (P::scBellFreq);
     p.sidechainBellDb = v (P::scBellGain);
     p.sidechainBellQ  = v (P::scBellQ);
+    p.stereoMode      = choice (P::stereoMode, StereoMode::Count);
 
     auto& g = p.gate;
     g.enabled      = on (P::gateOn);
@@ -270,6 +274,7 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     e.character       = choice (P::expCharacter, ExpanderCharacter::Count);
     e.floorOffsetDb   = v (P::expFloorOffset);
     e.adaptiveRelease = v (P::expAdaptiveRelease);
+    e.direction       = choice (P::expMode, ExpanderMode::Count);
 
     auto& l = p.limiter;
     l.enabled      = on (P::limOn);

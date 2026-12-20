@@ -40,13 +40,15 @@ inline constexpr std::array<const char*, kTelNumColumns> kTelemetryNames {
 /** Block summary for meters (filled by every process() call; plain data, no atomics). */
 struct BlockTelemetry
 {
-    float inputPeak[2]  {};
-    float outputPeak[2] {};
+    static constexpr int kChannels = 8;
+    float inputPeak[kChannels]  {};
+    float outputPeak[kChannels] {};
     float outputTruePeak = 0.0f;   // linear, largest of both channels
     float inputRmsDb  = -120.0f;
     float outputRmsDb = -120.0f;
     float gateGrMax     = 0.0f;    // dB (>= 0)
     float expanderGrMax = 0.0f;
+    float expanderBoostMax = 0.0f; // dB (>= 0), upward expansion
     float downwardGrMax = 0.0f;
     float limiterGrMax  = 0.0f;
     int   gateState     = 0;       // last sample, channel 0
