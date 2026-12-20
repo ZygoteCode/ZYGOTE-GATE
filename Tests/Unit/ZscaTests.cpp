@@ -78,6 +78,42 @@ Signal whiteNoise (double fs, double seconds, double rmsDbValue, unsigned seed)
     return s;
 }
 
+double peakDb (const Signal& s)
+{
+    double m = 0.0;
+    for (float v : s)
+        m = std::max (m, (double) std::abs (v));
+    return 20.0 * std::log10 (std::max (m, 1e-12));
+}
+
+std::size_t argmaxAbs (const Signal& s)
+{
+    std::size_t k = 0;
+    for (std::size_t i = 0; i < s.size(); ++i)
+        if (std::abs (s[i]) > std::abs (s[k]))
+            k = i;
+    return k;
+}
+
+/** Level (dB re a full-scale sine) of the component at f (cycles per sample) in s[a, b), Hann
+    window, Goertzel recursion. */
+double goertzelDb (const Signal& s, std::size_t a, std::size_t b, double f)
+{
+    const std::size_t n = b - a;
+    const double w = 2.0 * kPi * f, coeff = 2.0 * std::cos (w);
+    double s1 = 0.0, s2 = 0.0, wsum = 0.0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double win = 0.5 - 0.5 * std::cos (2.0 * kPi * (double) i / (double) (n - 1));
+        wsum += win;
+        const double s0 = (double) s[a + i] * win + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    const double re = s1 - s2 * std::cos (w), im = s2 * std::sin (w);
+    return 20.0 * std::log10 (std::max (2.0 * std::sqrt (re * re + im * im) / wsum, 1e-15));
+}
+
 /** Independent true-peak reference: 16x interpolation with a long filter. */
 double referenceTruePeakDb (const Signal& s)
 {
@@ -255,6 +291,39 @@ TEST_CASE ("Limiter in true-peak mode keeps inter-sample peaks at the ceiling", 
     CHECK (std::max (tpL, tpR) < -1.0 + 0.1);
 }
 
+TEST_CASE ("True-peak limiting of broadband noise up to Nyquist stays within 0.05 dB of the ceiling", "[zsca][limiter][truepeak]")
+{
+    // Without the band guard the estimator cannot see content between 0.475 fs and Nyquist and the
+    // output overshoots by up to ~0.6 dB; with it the residual is the estimator's own error.
+    const double fs = GENERATE (44100.0, 96000.0);
+    const auto os = GENERATE (Oversampling::X1, Oversampling::X8);
+    auto p = allOff();
+    p.limiter.enabled = true;
+    p.limiter.inputDb = 12.0;
+    p.limiter.oversampling = os;
+    Signal l = whiteNoise (fs, 1.0, -9.0, 41), r = whiteNoise (fs, 1.0, -9.0, 42);
+    const auto out = render (p, l, r, fs);
+    // reference: 16x with edges at 0.48 / 0.52 fs (the guarded signal has nothing above 0.475 fs)
+    auto refTp = [] (const Signal& s) {
+        PolyphaseInterpolator up;
+        up.prepare (16, 100.0, 0.48, 0.52);
+        double peak = 0.0;
+        for (float v : s)
+        {
+            up.push (v);
+            for (int k = 0; k < 16; ++k)
+                peak = std::max (peak, std::abs (up.output (k)));
+        }
+        return 20.0 * std::log10 (std::max (peak, 1e-12));
+    };
+    const auto start = (std::size_t) (0.1 * fs);
+    const double tp = std::max (refTp (Signal (out.l.begin() + (long) start, out.l.end())),
+                                refTp (Signal (out.r.begin() + (long) start, out.r.end())));
+    INFO ("fs " << fs << " os " << oversamplingName (os) << " true peak " << tp << " dBTP");
+    CHECK (tp < -1.0 + 0.05);
+    CHECK (out.safetyClamps == 0);
+}
+
 TEST_CASE ("Floor tracker converges on stationary noise and ignores speech-like bursts", "[zsca][floor]")
 {
     const double fs = 48000.0;
@@ -280,14 +349,167 @@ TEST_CASE ("Reported latency equals the measured delay of an impulse", "[zsca]")
     p.gate.enabled = p.expander.enabled = false;
     p.limiter.enabled = true;
     p.limiter.inputDb = 0.0;
+    // The true-peak band guard (an IIR low-pass, 0.27 samples of group delay at low frequencies)
+    // spreads an impulse over two samples; the integer latency is measured without it.
+    p.limiter.tpGuard = false;
     Signal s ((std::size_t) (0.2 * fs), 0.0f);
     s[1000] = 0.25f;
     const auto out = render (p, s, s, fs);
-    std::size_t argmax = 0;
-    for (std::size_t i = 0; i < s.size(); ++i)
-        if (std::abs (out.l[i]) > std::abs (out.l[argmax]))
-            argmax = i;
-    CHECK ((int) argmax - 1000 == out.latency);
+    CHECK ((int) argmaxAbs (out.l) - 1000 == out.latency);
+}
+
+TEST_CASE ("Compact and Zero latency modes: latency, alignment and ceiling", "[zsca][limiter][latency]")
+{
+    const double fs = GENERATE (44100.0, 96000.0);
+    const auto mode = GENERATE (LatencyMode::Compact, LatencyMode::Zero);
+    auto p = modeDefaults (ZscaMode::Podcast);
+    p.latencyMode = mode;
+    p.gate.enabled = p.expander.enabled = false;
+    p.limiter.inputDb = 0.0;
+    const int la = (int) std::lround (p.lookaheadMs * 1.0e-3 * fs), w = (int) std::lround (p.limiter.lookaheadMs * 1.0e-3 * fs);
+    const int expected = mode == LatencyMode::Zero ? 0 : std::max (la, w); // 1x: no oversampler latency
+
+    Signal s ((std::size_t) (0.2 * fs), 0.0f);
+    s[1000] = 0.25f;
+    const auto imp = render (p, s, s, fs);
+    CHECK (imp.latency == expected);
+    CHECK ((int) argmaxAbs (imp.l) - 1000 == expected);
+
+    // Loud broadband material with the gate and expander active: the sample peak never exceeds the
+    // ceiling and the safety clamp never acts (the limiter's demand is an upper bound).
+    auto q = modeDefaults (ZscaMode::Podcast);
+    q.latencyMode = mode;
+    q.limiter.inputDb = 12.0;
+    q.limiter.ceilingDb = q.limiter.thresholdDb = -1.0;
+    Signal l = whiteNoise (fs, 1.0, -12.0, 11), r = whiteNoise (fs, 1.0, -12.0, 12);
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        const double env = (i / (std::size_t) (0.1 * fs)) % 2 == 0 ? 1.0 : 0.02; // bursts for the gate
+        l[i] = (float) (l[i] * env);
+        r[i] = (float) (r[i] * env);
+    }
+    const auto out = render (q, l, r, fs, 512, 7);
+    CHECK (peakDb (out.l) <= -1.0 + 1.0e-4);
+    CHECK (peakDb (out.r) <= -1.0 + 1.0e-4);
+    CHECK (out.safetyClamps == 0);
+}
+
+TEST_CASE ("Fixed latency always reports the maximum and the output stays aligned to it", "[zsca][latency]")
+{
+    const double fs = 48000.0;
+    auto p = allOff();
+    p.limiter.enabled = true;
+    p.limiter.tpGuard = false;
+    p.fixedLatency = true;
+    ZscaProcessor proc;
+    proc.setParameters (p);
+    proc.prepare (fs, 512, 2);
+    const int maxLatency = proc.getMaxLatencySamples();
+    CHECK (proc.getLatencySamples() == maxLatency);
+    for (const auto lm : { LatencyMode::Standard, LatencyMode::Compact, LatencyMode::Zero })
+    {
+        p.latencyMode = lm;
+        p.lookaheadMs = lm == LatencyMode::Compact ? 7.0 : 2.0;
+        proc.setParameters (p);
+        CHECK (proc.getLatencySamples() == maxLatency);
+    }
+    p.latencyMode = LatencyMode::Compact;
+    p.lookaheadMs = 3.0;
+    Signal s ((std::size_t) (0.3 * fs), 0.0f);
+    s[2000] = 0.25f;
+    const auto out = render (p, s, s, fs);
+    CHECK (out.latency == maxLatency);
+    CHECK ((int) argmaxAbs (out.l) - 2000 == maxLatency);
+}
+
+TEST_CASE ("Ceiling-safe output: positive output gain cannot push the output past the ceiling", "[zsca][limiter]")
+{
+    const double fs = 48000.0;
+    auto p = allOff();
+    p.limiter.enabled = true;
+    p.limiter.truePeak = false;
+    p.limiter.ceilingDb = p.limiter.thresholdDb = -1.0;
+    p.outputGainDb = 6.0;
+    Signal loud = whiteNoise (fs, 1.0, -6.0, 21);
+    const auto safe = render (p, loud, loud, fs);
+    CHECK (peakDb (safe.l) <= -1.0 + 1.0e-4);
+    CHECK (safe.safetyClamps == 0);
+
+    p.outputSafe = false; // classic post-limiter gain: the documented alternative
+    const auto unsafe = render (p, loud, loud, fs);
+    CHECK (peakDb (unsafe.l) > 4.0);
+
+    // Below the threshold the output gain is applied exactly in both modes.
+    p.outputSafe = true;
+    Signal quiet ((std::size_t) fs);
+    for (std::size_t i = 0; i < quiet.size(); ++i)
+        quiet[i] = (float) (0.03 * std::sin (2.0 * kPi * 1000.0 * (double) i / fs));
+    const auto q = render (p, quiet, quiet, fs);
+    CHECK (std::abs (rmsDb (q.l, 24000, 40000) - rmsDb (quiet, 24000, 40000) - 6.0) < 0.01);
+}
+
+TEST_CASE ("Every release style keeps the ceiling without safety clamps", "[zsca][limiter]")
+{
+    const double fs = 48000.0;
+    const auto style = GENERATE (ReleaseStyle::Mode, ReleaseStyle::Clean, ReleaseStyle::Smooth, ReleaseStyle::Punchy, ReleaseStyle::Dense);
+    auto p = allOff();
+    p.limiter.enabled = true;
+    p.limiter.inputDb = 12.0;
+    p.limiter.releaseStyle = style;
+    Signal l = whiteNoise (fs, 1.0, -14.0, 31), r = whiteNoise (fs, 1.0, -14.0, 32);
+    const auto out = render (p, l, r, fs, 256);
+    CHECK (out.safetyClamps == 0);
+    CHECK (peakDb (out.l) <= -1.0 + 1.0e-4);
+}
+
+TEST_CASE ("True-peak band guard: flat passband, -80 dB stopband", "[limiter]")
+{
+    Cheby2Lowpass<7> g;
+    g.design (LimiterEngine::kGuardOrder, LimiterEngine::kGuardAttenuationDb, LimiterEngine::kGuardStopEdge);
+    CHECK (std::abs (amplitudeToDb (g.magnitudeAt (0.0))) < 1.0e-9);
+    for (const double f : { 0.01, 0.1, 0.3, 0.4, 0.45, 0.46 })
+        CHECK (amplitudeToDb (g.magnitudeAt (f)) > -0.01);
+    for (double f = 0.475; f <= 0.5; f += 0.0005)
+        CHECK (amplitudeToDb (g.magnitudeAt (f)) < -79.9);
+}
+
+TEST_CASE ("Soft clipper ADAA: exact residual antiderivative, lower aliasing", "[limiter]")
+{
+    const double c = 0.5;
+    for (double v = -1.5; v <= 1.5; v += 0.0137)
+    {
+        const double h = 1.0e-6;
+        const double d = (LimiterEngine::softClipResidualIntegral (v + h, c) - LimiterEngine::softClipResidualIntegral (v - h, c)) / (2.0 * h);
+        CHECK (std::abs (d - (LimiterEngine::softClipSample (v, c) - v)) < 1.0e-6);
+    }
+    const double fs = 48000.0;
+    const std::size_t n = 48000;
+    auto clip = [&] (double f0, Signal& plain, Signal& adaa) {
+        plain.assign (n, 0.0f);
+        adaa.assign (n, 0.0f);
+        double prev = 0.0;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const double x = 2.0 * c * std::sin (2.0 * kPi * f0 * (double) i / fs); // 6 dB over the clip level
+            plain[i] = (float) LimiterEngine::softClipSample (x, c);
+            adaa[i] = (float) LimiterEngine::softClipAdaa (x, prev, c);
+        }
+    };
+    const auto level = [&] (const Signal& s, double f) { return goertzelDb (s, 4800, 48000, f / fs); };
+    Signal plain, adaa;
+    // 7.3 kHz: the 5th and 7th harmonics alias to 11.5 kHz and 3.1 kHz; ADAA lowers both (measured
+    // about 22-25 dB).
+    clip (7300.0, plain, adaa);
+    INFO ("alias 11.5 kHz plain " << level (plain, 11500.0) << " adaa " << level (adaa, 11500.0));
+    INFO ("alias 3.1 kHz plain " << level (plain, 3100.0) << " adaa " << level (adaa, 3100.0));
+    CHECK (level (adaa, 11500.0) < level (plain, 11500.0) - 15.0);
+    CHECK (level (adaa, 3100.0) < level (plain, 3100.0) - 15.0);
+    // At typical clipping frequencies the clipper's harmonic content is unchanged. (At high
+    // frequencies the residual is low-passed by cos(pi f / fs) and offset by half a sample, so heavy
+    // clipping of treble is slightly softer: documented in DSP_MATHEMATICS 7.6.)
+    clip (1200.0, plain, adaa);
+    CHECK (std::abs (level (adaa, 1200.0) - level (plain, 1200.0)) < 0.1);
+    CHECK (std::abs (level (adaa, 3600.0) - level (plain, 3600.0)) < 0.5);
 }
 
 TEST_CASE ("Switching the limiter on mid-stream causes no level dip", "[zsca][limiter]")

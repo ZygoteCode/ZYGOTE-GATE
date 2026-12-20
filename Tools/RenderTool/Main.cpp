@@ -113,7 +113,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         { "lim.transient", &p.limiter.transient }, { "lim.link", &p.limiter.link } };
     const std::map<std::string, bool*> flags {
         { "bypass", &p.bypass }, { "listen", &p.sidechainListen }, { "gate.on", &p.gate.enabled },
-        { "exp.on", &p.expander.enabled }, { "lim.on", &p.limiter.enabled }, { "lim.truePeak", &p.limiter.truePeak } };
+        { "exp.on", &p.expander.enabled }, { "lim.on", &p.limiter.enabled }, { "lim.truePeak", &p.limiter.truePeak },
+        { "lim.tpGuard", &p.limiter.tpGuard }, { "fixedLatency", &p.fixedLatency }, { "outputSafe", &p.outputSafe } };
 
     for (const auto& [k, v] : o.sets)
     {
@@ -130,6 +131,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         else if (k == "exp.detector") ok = parseChoice (v, DetectorMode::Count, detectorName, p.expander.detector);
         else if (k == "exp.character") ok = parseChoice (v, ExpanderCharacter::Count, expanderCharacterName, p.expander.character);
         else if (k == "lim.os") ok = parseChoice (v, Oversampling::Count, oversamplingName, p.limiter.oversampling);
+        else if (k == "lim.releaseStyle") ok = parseChoice (v, ReleaseStyle::Count, releaseStyleName, p.limiter.releaseStyle);
+        else if (k == "latencyMode") ok = parseChoice (v, LatencyMode::Count, latencyModeName, p.latencyMode);
         else { error = "unknown ZSCA setting " + k; return false; }
         if (! ok) { error = "bad value for " + k + ": " + v; return false; }
     }

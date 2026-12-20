@@ -84,6 +84,32 @@ enum class Oversampling : std::uint8_t
     Count
 };
 
+/** Latency topology (docs/DSP_MATHEMATICS.md section 9).
+      Standard - gate lookahead + limiter latency; the limiter keeps a constant latency whether true
+                 peak is on or off;
+      Compact  - sample-peak limiter sharing the gate lookahead: latency max(La, W + 2 K_os) instead
+                 of their sum (true peak is not available in this topology);
+      Zero     - no lookahead anywhere, sample peak, 1x: zero latency. */
+enum class LatencyMode : std::uint8_t
+{
+    Standard = 0,
+    Compact,
+    Zero,
+    Count
+};
+
+/** Limiter release character. Mode uses the strategy of the operating mode; the others override
+    the release hold and the fast/slow release factors (docs/DSP_MATHEMATICS.md section 7.5). */
+enum class ReleaseStyle : std::uint8_t
+{
+    Mode = 0,
+    Clean,
+    Smooth,
+    Punchy,
+    Dense,
+    Count
+};
+
 const char* modeName (ZscaMode) noexcept;
 const char* detectorName (DetectorMode) noexcept;
 const char* expanderCharacterName (ExpanderCharacter) noexcept;
@@ -91,6 +117,8 @@ const char* floorModeName (FloorMode) noexcept;
 const char* sidechainSourceName (SidechainSource) noexcept;
 const char* coordinationName (Coordination) noexcept;
 const char* oversamplingName (Oversampling) noexcept;
+const char* latencyModeName (LatencyMode) noexcept;
+const char* releaseStyleName (ReleaseStyle) noexcept;
 inline int oversamplingFactor (Oversampling o) noexcept { return 1 << static_cast<int> (o); }
 
 /** User-facing parameters in natural units (always honoured exactly). */
@@ -137,6 +165,8 @@ struct LimiterParameters
     double softClip           = 0.0;   // 0..1, pre-limiter soft clipper amount
     double transient          = 0.5;   // 0..1, transient-aware trajectory amount
     double link               = 1.0;   // 0..1, stereo link of the limiter
+    bool tpGuard              = true;  // true-peak band guard (low-pass from 0.475 fs, true-peak mode only)
+    ReleaseStyle releaseStyle = ReleaseStyle::Mode;
 };
 
 struct ZscaParameters
@@ -154,6 +184,9 @@ struct ZscaParameters
     Coordination coordination   = Coordination::Coordinated;
     FloorMode floorMode         = FloorMode::Auto;
     double floorValueDb         = -70.0; // Manual floor
+    LatencyMode latencyMode     = LatencyMode::Standard;
+    bool fixedLatency           = false; // report the largest possible latency, always
+    bool outputSafe             = true;  // positive output gain is applied before the limiter
 
     GateParameters gate;
     ExpanderParameters expander;

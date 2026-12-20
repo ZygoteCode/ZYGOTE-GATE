@@ -26,6 +26,9 @@ namespace id
     inline constexpr const char* coordination = "coordination";
     inline constexpr const char* floorMode    = "floorMode";
     inline constexpr const char* floorValue   = "floorValue";
+    inline constexpr const char* latencyMode  = "latencyMode";
+    inline constexpr const char* fixedLatency = "fixedLatency";
+    inline constexpr const char* outputSafe   = "outputSafe";
     // Gate
     inline constexpr const char* gateOn         = "gateOn";
     inline constexpr const char* gateThreshold  = "gateThreshold";
@@ -62,19 +65,21 @@ namespace id
     inline constexpr const char* limSoftClip     = "limSoftClip";
     inline constexpr const char* limTransient    = "limTransient";
     inline constexpr const char* limLink         = "limLink";
+    inline constexpr const char* limTpGuard      = "limTpGuard";
+    inline constexpr const char* limReleaseStyle = "limReleaseStyle";
 } // namespace id
 
 /** Index of every parameter in the reader (same order as kAllIds). */
 enum class P : int
 {
     mode, inputGain, outputGain, stereoLink, bypass, scSource, scHpf, scLpf, scListen, lookahead, coordination,
-    floorMode, floorValue,
+    floorMode, floorValue, latencyMode, fixedLatency, outputSafe,
     gateOn, gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gateFloor, gateDetector,
     gatePreserve, gateBreath,
     expOn, expThreshold, expRatio, expKnee, expAttack, expRelease, expRange, expDetector, expCharacter,
     expFloorOffset, expAdaptiveRelease,
     limOn, limInput, limThreshold, limCeiling, limRelease, limLookahead, limTruePeak, limOversampling, limSoftClip,
-    limTransient, limLink,
+    limTransient, limLink, limTpGuard, limReleaseStyle,
     count
 };
 
@@ -83,13 +88,14 @@ inline constexpr int kNumParameters = static_cast<int> (P::count);
 
 inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::mode, id::inputGain, id::outputGain, id::stereoLink, id::bypass, id::scSource, id::scHpf, id::scLpf,
-    id::scListen, id::lookahead, id::coordination, id::floorMode, id::floorValue,
+    id::scListen, id::lookahead, id::coordination, id::floorMode, id::floorValue, id::latencyMode, id::fixedLatency,
+    id::outputSafe,
     id::gateOn, id::gateThreshold, id::gateRange, id::gateAttack, id::gateHold, id::gateRelease, id::gateHysteresis,
     id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath,
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
     id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease,
     id::limOn, id::limInput, id::limThreshold, id::limCeiling, id::limRelease, id::limLookahead, id::limTruePeak,
-    id::limOversampling, id::limSoftClip, id::limTransient, id::limLink
+    id::limOversampling, id::limSoftClip, id::limTransient, id::limLink, id::limTpGuard, id::limReleaseStyle
 };
 
 /** Version of the saved state layout (stored as an attribute; used to migrate old sessions). */
@@ -97,11 +103,13 @@ inline constexpr int kStateVersion = 1;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-/** Parameters that describe the session or monitoring rather than a sound, and are therefore never
-    stored in or recalled from presets: bypass, sidechain source (routing) and sidechain listen. */
+/** Parameters that describe the session, the workflow or monitoring rather than a sound, and are
+    therefore never stored in or recalled from presets: bypass, sidechain source (routing), sidechain
+    listen and the latency settings (a preset must never change the session's latency). */
 inline bool isExcludedFromPresets (const juce::String& parameterId)
 {
-    return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen;
+    return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen
+           || parameterId == id::latencyMode || parameterId == id::fixedLatency;
 }
 
 /** Writes the user-parameter values suggested by a mode (dsp::modeDefaults) into the state, as

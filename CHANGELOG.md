@@ -3,6 +3,25 @@
 All notable changes to ZYGOTE GATE are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **True-peak band guard**: a 14th-order Chebyshev-II low-pass (stopband from 0.475 fs, -80 dB) in front of
+  true-peak detection, switchable and crossfaded. Broadband noise up to Nyquist now stays within +0.032 dB of
+  the ceiling at 4x and +0.002 dB at 8x (was +0.71 / +0.51 dB). Passband -0.01 dB at 20.4 kHz (44.1 kHz).
+- **Latency modes**: Standard, **Compact** (the sample-peak limiter shares the gate lookahead: latency
+  max(lookahead, limiter window) instead of their sum) and **Zero** (no lookahead, sample peak, 0 samples).
+- **Fixed latency** option: the largest possible latency is always reported, so changing lookahead,
+  oversampling or latency mode never makes the host re-align the session.
+- **Ceiling-safe output** (on by default): positive output gain is applied in front of the limiter, so it
+  can no longer push the output past the ceiling.
+- **Release styles** for the limiter: Mode, Clean, Smooth, Punchy, Dense.
+- **ADAA** (first-order antiderivative anti-aliasing) on the soft clipper's distortion residual: aliases about
+  22-25 dB lower at 1x, the linear part passes unfiltered.
+
+### Changed
+- True-peak interpolators use band edges 0.465/0.535 fs at 4x and 8x (8x latency shorter, 4x slightly longer).
+
 ## [0.1.0] - 2026-12-20
 
 First public release.

@@ -23,6 +23,9 @@ public:
         write = 0;
     }
 
+    /** Sets every stored value (e.g. a gain history that must start at 1). */
+    void fill (double value) noexcept { std::fill (buffer.begin(), buffer.end(), value); }
+
     void push (double x) noexcept
     {
         write = (write + 1 == buffer.size()) ? 0 : write + 1;

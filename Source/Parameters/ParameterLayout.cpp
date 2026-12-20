@@ -82,6 +82,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoice (layout, id::coordination, "Gain Coordination", Coordination::Count, coordinationName, d.coordination);
     addChoice (layout, id::floorMode, "Floor Mode", FloorMode::Count, floorModeName, d.floorMode);
     addFloat (layout, id::floorValue, "Manual Floor", NormalisableRange<float> (-110.0f, -20.0f, 0.1f), (float) d.floorValueDb, formatDbfs, "dBFS");
+    addChoice (layout, id::latencyMode, "Latency Mode", LatencyMode::Count, latencyModeName, d.latencyMode);
+    addBool (layout, id::fixedLatency, "Fixed Latency", d.fixedLatency);
+    addBool (layout, id::outputSafe, "Ceiling-Safe Output", d.outputSafe);
 
     // Gate
     const auto& g = d.gate;
@@ -124,6 +127,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addFloat (layout, id::limSoftClip, "Soft Clip", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) l.softClip, formatPercent, "");
     addFloat (layout, id::limTransient, "Transient Awareness", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) l.transient, formatPercent, "");
     addFloat (layout, id::limLink, "Limiter Link", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) l.link, formatPercent, "");
+    addBool (layout, id::limTpGuard, "True-Peak Band Guard", l.tpGuard);
+    addChoice (layout, id::limReleaseStyle, "Release Style", ReleaseStyle::Count, releaseStyleName, l.releaseStyle);
     return layout;
 }
 
@@ -186,6 +191,8 @@ void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode
     set (id::limSoftClip, l.softClip);
     set (id::limTransient, l.transient);
     set (id::limLink, l.link);
+    setBool (id::limTpGuard, l.tpGuard);
+    setChoice (id::limReleaseStyle, (int) l.releaseStyle);
 }
 
 //==================================================================================================
@@ -215,6 +222,9 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     p.coordination    = choice (P::coordination, Coordination::Count);
     p.floorMode       = choice (P::floorMode, FloorMode::Count);
     p.floorValueDb    = v (P::floorValue);
+    p.latencyMode     = choice (P::latencyMode, LatencyMode::Count);
+    p.fixedLatency    = on (P::fixedLatency);
+    p.outputSafe      = on (P::outputSafe);
 
     auto& g = p.gate;
     g.enabled      = on (P::gateOn);
@@ -254,6 +264,8 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     l.softClip     = v (P::limSoftClip);
     l.transient    = v (P::limTransient);
     l.link         = v (P::limLink);
+    l.tpGuard      = on (P::limTpGuard);
+    l.releaseStyle = choice (P::limReleaseStyle, ReleaseStyle::Count);
     return p;
 }
 

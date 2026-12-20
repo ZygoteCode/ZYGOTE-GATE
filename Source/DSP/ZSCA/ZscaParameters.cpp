@@ -80,4 +80,30 @@ const char* oversamplingName (Oversampling o) noexcept
     return "4x";
 }
 
+const char* latencyModeName (LatencyMode m) noexcept
+{
+    switch (m)
+    {
+        case LatencyMode::Standard: return "Standard";
+        case LatencyMode::Compact:  return "Compact";
+        case LatencyMode::Zero:     return "Zero";
+        case LatencyMode::Count:    break;
+    }
+    return "Standard";
+}
+
+const char* releaseStyleName (ReleaseStyle r) noexcept
+{
+    switch (r)
+    {
+        case ReleaseStyle::Mode:   return "Mode";
+        case ReleaseStyle::Clean:  return "Clean";
+        case ReleaseStyle::Smooth: return "Smooth";
+        case ReleaseStyle::Punchy: return "Punchy";
+        case ReleaseStyle::Dense:  return "Dense";
+        case ReleaseStyle::Count:  break;
+    }
+    return "Mode";
+}
+
 } // namespace zygote::dsp

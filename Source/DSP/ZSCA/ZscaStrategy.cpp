@@ -103,6 +103,19 @@ ZscaStrategy strategyFor (ZscaMode mode) noexcept
     return s;
 }
 
+void applyReleaseStyle (ZscaStrategy& s, ReleaseStyle style) noexcept
+{
+    switch (style)
+    {
+        case ReleaseStyle::Mode:   break;
+        case ReleaseStyle::Clean:  s.releaseHoldMs = 15.0; s.releaseSlowFactor = 4.0; s.releaseFastFactor = 0.6; break;
+        case ReleaseStyle::Smooth: s.releaseHoldMs = 20.0; s.releaseSlowFactor = 8.0; s.releaseFastFactor = 0.8; break;
+        case ReleaseStyle::Punchy: s.releaseHoldMs = 6.0;  s.releaseSlowFactor = 2.5; s.releaseFastFactor = 0.2; break;
+        case ReleaseStyle::Dense:  s.releaseHoldMs = 3.0;  s.releaseSlowFactor = 1.5; s.releaseFastFactor = 0.15; break;
+        case ReleaseStyle::Count:  break;
+    }
+}
+
 ZscaParameters modeDefaults (ZscaMode mode) noexcept
 {
     ZscaParameters p;

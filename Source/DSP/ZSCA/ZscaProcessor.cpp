@@ -30,24 +30,43 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
     fadeStep = 1.0 / (kFadeS * fs);
 
     limiter.prepare (fs, kMaxChannels);
-    const int maxGate = (int) std::ceil (kMaxLookaheadS * fs) + 2;
-    const int maxLimiter = limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8) + 2;
+    const int maxGate = (int) std::ceil (kMaxLookaheadS * fs);
+    const int maxLimiter = limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8);
+    maxLatency = maxGate + maxLimiter;
     for (auto& c : ch)
     {
-        c.audio.prepare (maxGate);
-        c.limBypass.prepare (maxLimiter);
-        c.dry.prepare (maxGate + maxLimiter);
-        c.listen.prepare (maxGate + maxLimiter);
+        c.audio.prepare (maxLatency + 2);
+        c.limBypass.prepare (maxLimiter + 2);
+        c.gainAlign.prepare (maxLatency + 2);
+        c.pad.prepare (maxLatency + 2);
+        c.dry.prepare (maxLatency + 2);
+        c.listen.prepare (maxLatency + 2);
         c.gate.prepare (fs);
         c.expander.prepare (fs);
         c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40, 0.60); // metering only: shorter filter
     }
+    preGain.prepare (maxLatency + 2);
     analysis.prepare (fs);
     memory.prepare (fs);
     prepared = true;
     active = target;
     applyConfiguration (true);
+    targetLatency = outputLatency;
     reset();
+}
+
+void ZscaProcessor::resetLatencyState() noexcept
+{
+    for (auto& c : ch)
+    {
+        c.audio.reset();
+        c.limBypass.reset();
+        c.gainAlign.reset();
+        c.pad.reset();
+        c.dry.reset();
+        c.listen.reset();
+    }
+    preGain.fill (1.0);
 }
 
 void ZscaProcessor::reset() noexcept
@@ -59,12 +78,9 @@ void ZscaProcessor::reset() noexcept
         c.detector.reset();
         c.gate.reset();
         c.expander.reset();
-        c.audio.reset();
-        c.limBypass.reset();
-        c.dry.reset();
-        c.listen.reset();
         c.outputTp.reset();
     }
+    resetLatencyState();
     analysis.reset();
     memory.reset();
     limiter.reset();
@@ -88,13 +104,52 @@ void ZscaProcessor::reset() noexcept
 //==================================================================================================
 int ZscaProcessor::gateLookaheadSamples (const ZscaParameters& p) const noexcept
 {
+    if (p.latencyMode == LatencyMode::Zero)
+        return 0;
     return std::clamp ((int) std::lround (p.lookaheadMs * 1.0e-3 * fs), 0, (int) std::ceil (kMaxLookaheadS * fs));
+}
+
+ZscaProcessor::LatencyPlan ZscaProcessor::planFor (const ZscaParameters& p) const noexcept
+{
+    LatencyPlan l;
+    l.gateLookahead = gateLookaheadSamples (p);
+    l.oversampling = p.limiter.oversampling;
+    l.limiterLookaheadS = std::clamp (p.limiter.lookaheadMs, 0.0, LimiterEngine::kMaxLookaheadS * 1000.0) * 1.0e-3;
+    if (p.latencyMode == LatencyMode::Zero)
+    {
+        l.oversampling = Oversampling::X1;
+        l.limiterLookaheadS = 0.0;
+    }
+    l.compact = p.latencyMode != LatencyMode::Standard;
+    if (l.compact)
+    {
+        l.limiterLatency = std::max (l.gateLookahead,
+                                     limiter.latencyFor (l.limiterLookaheadS, l.oversampling, LimiterEngine::Topology::Compact));
+        l.total = l.limiterLatency;
+    }
+    else
+    {
+        l.limiterLatency = limiter.latencyFor (l.limiterLookaheadS, l.oversampling);
+        l.total = l.gateLookahead + l.limiterLatency;
+    }
+    l.output = p.fixedLatency ? std::max (maxLatency, l.total) : l.total;
+    return l;
+}
+
+void ZscaProcessor::keepLatencyFields (ZscaParameters& dst, const ZscaParameters& src) noexcept
+{
+    dst.lookaheadMs = src.lookaheadMs;
+    dst.latencyMode = src.latencyMode;
+    dst.fixedLatency = src.fixedLatency;
+    dst.limiter.lookaheadMs = src.limiter.lookaheadMs;
+    dst.limiter.oversampling = src.limiter.oversampling;
 }
 
 void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
 {
     target = p;
     target.mode = (static_cast<int> (p.mode) < kNumModes) ? p.mode : ZscaMode::VocalCleanup;
+    target.latencyMode = (static_cast<int> (p.latencyMode) < static_cast<int> (LatencyMode::Count)) ? p.latencyMode : LatencyMode::Standard;
     target.stereoLink = clamp01 (p.stereoLink);
     target.lookaheadMs = std::clamp (p.lookaheadMs, 0.0, kMaxLookaheadS * 1000.0);
     target.limiter.lookaheadMs = std::clamp (p.limiter.lookaheadMs, 0.0, LimiterEngine::kMaxLookaheadS * 1000.0);
@@ -106,20 +161,17 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
         active = target;
         return;
     }
-    const int newLatency = gateLookaheadSamples (target)
-                           + limiter.latencyFor (target.limiter.lookaheadMs * 1.0e-3, target.limiter.oversampling);
-    const bool latencyChange = gateLookaheadSamples (target) != gateLookahead
-                               || target.limiter.oversampling != active.limiter.oversampling
-                               || newLatency != totalLatency;
-    targetLatency = newLatency;
+    const auto plan = planFor (target);
+    const bool latencyChange = plan.gateLookahead != gateLookahead || plan.total != totalLatency || plan.output != outputLatency
+                               || plan.compact != compact || plan.limiterLatency != limiterLatency
+                               || plan.oversampling != planFor (active).oversampling;
+    targetLatency = plan.output;
     if (latencyChange)
     {
         reconfigurePending = true; // applied at the bottom of a 5 ms fade (process)
-        const auto keepLatency = active;
+        const auto keep = active;
         active = target;
-        active.lookaheadMs = keepLatency.lookaheadMs;
-        active.limiter.lookaheadMs = keepLatency.limiter.lookaheadMs;
-        active.limiter.oversampling = keepLatency.limiter.oversampling;
+        keepLatencyFields (active, keep);
         applyConfiguration (false);
     }
     else
@@ -132,7 +184,9 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
 void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
 {
     strategy = strategyFor (active.mode);
+    applyReleaseStyle (strategy, active.limiter.releaseStyle);
     const auto& s = strategy;
+    const auto plan = planFor (active);
     for (auto& c : ch)
         c.detector.setTimes (s.peakFastReleaseMs * 1.0e-3, s.peakSlowReleaseMs * 1.0e-3, s.rmsMs * 1.0e-3, fs);
 
@@ -146,7 +200,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     gateCfg.floorTargetDb = g.floorDb;
     gateCfg.preservation = clamp01 (g.preservation);
     gateCfg.breath = clamp01 (g.breath);
-    gateCfg.lookaheadS = gateLookaheadSamples (active) / fs;
+    gateCfg.lookaheadS = plan.gateLookahead / fs;
     gateCfg.tailMarginDb = s.tailMarginDb;
     gateCfg.decayMinDbPerS = s.decayMinDbPerS;
     gateCfg.tailMaxS = s.tailMaxS;
@@ -180,12 +234,15 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.thresholdDb = l.thresholdDb;
     lc.ceilingDb = l.ceilingDb;
     lc.releaseS = std::clamp (l.releaseMs, 0.1, 10000.0) * 1.0e-3;
-    lc.lookaheadS = l.lookaheadMs * 1.0e-3;
-    lc.truePeak = l.truePeak;
-    lc.oversampling = l.oversampling;
+    lc.lookaheadS = plan.limiterLookaheadS;
+    lc.truePeak = l.truePeak && ! plan.compact;
+    lc.tpGuard = l.tpGuard;
+    lc.oversampling = plan.oversampling;
     lc.softClip = clamp01 (l.softClip);
     lc.transient = clamp01 (l.transient);
     lc.link = clamp01 (l.link);
+    lc.topology = plan.compact ? LimiterEngine::Topology::Compact : LimiterEngine::Topology::Standard;
+    lc.compactDelay = plan.compact ? plan.limiterLatency : 0;
     lc.releaseSlowFactor = s.releaseSlowFactor;
     lc.releaseFastFactor = s.releaseFastFactor;
     lc.shortWindowFraction = s.shortWindowFraction;
@@ -195,10 +252,13 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
 
     if (latencyChange)
     {
-        gateLookahead = gateLookaheadSamples (active);
-        limiterLatency = limiter.latency();
-        totalLatency = gateLookahead + limiterLatency;
-        targetLatency = totalLatency;
+        compact = plan.compact;
+        gateLookahead = plan.gateLookahead;
+        limiterLatency = plan.limiterLatency;
+        totalLatency = plan.total;
+        outputLatency = plan.output;
+        padDelay = std::max (0, outputLatency - totalLatency);
+        targetLatency = outputLatency;
     }
 }
 
@@ -257,18 +317,10 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             fade = std::max (0.0, fade - fadeStep);
             if (fade <= 0.0)
             {
-                active.lookaheadMs = target.lookaheadMs;
-                active.limiter.lookaheadMs = target.limiter.lookaheadMs;
-                active.limiter.oversampling = target.limiter.oversampling;
+                keepLatencyFields (active, target);
                 applyConfiguration (true);
                 limiter.reset();
-                for (auto& c : ch)
-                {
-                    c.audio.reset();
-                    c.limBypass.reset();
-                    c.dry.reset();
-                    c.listen.reset();
-                }
+                resetLatencyState();
                 safetyBase = limiter.status().safetyClamps;
                 reconfigurePending = false;
             }
@@ -297,6 +349,14 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             limiterRunning = false;
         bypassMix = stepTowards (bypassMix, bypassTarget, bypassStep);
         listenMix = stepTowards (listenMix, listenTarget, switchStep);
+
+        // Ceiling-safe output: the positive part of the output gain goes in front of the limiter. The
+        // post gain divides by the pre gain that the sample now leaving the pipeline received.
+        const double gPre = active.outputSafe ? std::max (1.0, gOut) : 1.0;
+        preGain.push (gPre);
+        double gPost = gOut / std::max (1.0e-9, preGain.read (totalLatency));
+        if (active.outputSafe)
+            gPost = std::min (gPost, 1.0);
 
         //-- A. analysis ---------------------------------------------------------------------
         double u[kMaxChannels] {}, x[kMaxChannels] {}, s[kMaxChannels] {};
@@ -340,7 +400,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         }
 
         //-- C/D. gate and expander, F. coordination, audio path --------------------------------
-        double z[kMaxChannels] {};
+        double z[kMaxChannels] {}, gdAligned[kMaxChannels] {}, xin[kMaxChannels] {};
         double gateG0 = 0.0, expG0 = 0.0, downG0 = 0.0, openL0 = 0.0, closeL0 = 0.0, expL0 = 0.0;
         for (int c = 0; c < C; ++c)
         {
@@ -381,8 +441,21 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 gD = std::min (gateC, expC);
             }
 
-            k.audio.push (x[c]);
-            z[c] = k.audio.read (gateLookahead) * dbToAmplitude (gD);
+            const double xp = x[c] * gPre;
+            k.audio.push (xp);
+            if (compact)
+            {
+                // Compact: one shared delay D; the downward gain (computed for the sample La behind
+                // the input) is delayed by D - La, the limiter sees the input before it.
+                k.gainAlign.push (gD);
+                gdAligned[c] = k.gainAlign.read (limiterLatency - gateLookahead);
+                z[c] = k.audio.read (limiterLatency) * dbToAmplitude (gdAligned[c]);
+                xin[c] = xp;
+            }
+            else
+            {
+                z[c] = k.audio.read (gateLookahead) * dbToAmplitude (gD);
+            }
             if (c == 0)
             {
                 gateG0 = gateC;
@@ -398,40 +471,65 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         }
 
         //-- E. limiter ------------------------------------------------------------------------
-        double lim[kMaxChannels] {};
-        for (int c = 0; c < C; ++c)
-            lim[c] = z[c];
-        if (limiterRunning)
-            limiter.process (lim, C);
-        for (int c = 0; c < C; ++c)
+        if (compact)
         {
-            auto& k = ch[(std::size_t) c];
-            k.limBypass.push (z[c]);
-            const double bypassed = k.limBypass.read (limiterLatency);
-            z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? bypassed : bypassed + limMix * (lim[c] - bypassed));
+            double lim[kMaxChannels] {};
+            for (int c = 0; c < C; ++c)
+                lim[c] = z[c];
+            if (limiterRunning)
+            {
+                limiter.compactInput (xin, C);
+                for (int c = 0; c < C; ++c)
+                    lim[c] = limiter.compactAudio (c) * dbToAmplitude (gdAligned[c]);
+                limiter.compactOutput (lim, C);
+            }
+            for (int c = 0; c < C; ++c)
+                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? z[c] : z[c] + limMix * (lim[c] - z[c]));
+        }
+        else
+        {
+            double lim[kMaxChannels] {};
+            for (int c = 0; c < C; ++c)
+                lim[c] = z[c];
+            if (limiterRunning)
+                limiter.process (lim, C);
+            for (int c = 0; c < C; ++c)
+            {
+                auto& k = ch[(std::size_t) c];
+                k.limBypass.push (z[c]);
+                const double bypassed = k.limBypass.read (limiterLatency);
+                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? bypassed : bypassed + limMix * (lim[c] - bypassed));
+            }
         }
 
         //-- output, listen, bypass, G. verification -------------------------------------------
+        const bool ceilingApplies = limMix >= 1.0 && bypassMix <= 0.0 && listenMix <= 0.0 && fade >= 1.0
+                                    && (active.outputSafe || gOutTarget <= 1.0);
         for (int c = 0; c < C; ++c)
         {
             auto& k = ch[(std::size_t) c];
-            double y = z[c] * gOut;
+            double y = z[c] * gPost;
+            if (ceilingApplies && std::abs (y) > ceilingLin)
+                ++block.ceilingOvers; // checked before the fixed-latency pad (a pure delay)
+            if (padDelay > 0)
+            {
+                k.pad.push (y);
+                y = k.pad.read (padDelay);
+            }
             k.listen.push (s[c]);
             if (listenMix > 0.0)
-                y += listenMix * (k.listen.read (totalLatency) - y);
+                y += listenMix * (k.listen.read (outputLatency) - y);
             k.dry.push (u[c]);
             if (bypassMix >= 1.0)
-                y = k.dry.read (totalLatency);
+                y = k.dry.read (outputLatency);
             else if (bypassMix > 0.0)
-                y += bypassMix * (k.dry.read (totalLatency) - y);
+                y += bypassMix * (k.dry.read (outputLatency) - y);
             y *= fade;
             channels[c][n] = (float) y;
 
             block.inputPeak[c] = std::max (block.inputPeak[c], (float) std::abs (u[c]));
             block.outputPeak[c] = std::max (block.outputPeak[c], (float) std::abs (y));
             block.outputTruePeak = std::max (block.outputTruePeak, (float) k.outputTp.push (y));
-            if (limMix >= 1.0 && bypassMix <= 0.0 && listenMix <= 0.0 && gOutTarget <= 1.0 && std::abs (y) > ceilingLin)
-                ++block.ceilingOvers;
             sumIn += u[c] * u[c];
             sumOut += y * y;
         }

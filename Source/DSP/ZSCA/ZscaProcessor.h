@@ -27,8 +27,17 @@ namespace zygote::dsp
 
     Module switches are click-free (10 ms) and a disabled module is exactly neutral once the switch
     has settled; its analysis keeps running so that re-enabling starts from a warm state.
-    Latency = gate/expander lookahead + limiter latency; it changes only with the lookahead and
-    oversampling parameters (the output is faded for 5 ms around such a change).
+    Latency (docs/DSP_MATHEMATICS.md section 9):
+      Standard  gate/expander lookahead + limiter latency;
+      Compact   max(lookahead, W + 2 K_os): the sample-peak limiter shares the lookahead delay;
+      Zero      no lookahead, sample peak, 1x: 0 samples;
+      fixed     optionally the largest possible latency is always reported (the difference is a
+                pure delay at the output), so the host never has to re-align the session.
+    It changes only with the lookahead, oversampling and latency parameters (the output is muted
+    with 5 ms fades around such a change).
+    Ceiling-safe output: the positive part of the output gain is applied before the limiter (the
+    rest after it, compensated for the pipeline delay), so output gain can never push the output
+    past the ceiling.
 
     Real-time contract: no allocation, no locks, no I/O in process(); output independent of the
     host's block partitioning (control-rate work follows a global sample counter). */
@@ -53,6 +62,8 @@ public:
 
     /** Latency the host should report for the current parameters (samples). */
     [[nodiscard]] int getLatencySamples() const noexcept { return targetLatency; }
+    /** Largest latency any parameter combination can have at the prepared sample rate. */
+    [[nodiscard]] int getMaxLatencySamples() const noexcept { return maxLatency; }
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
     [[nodiscard]] const SignalMemory& getSignalMemory() const noexcept { return memory; }
@@ -64,17 +75,34 @@ private:
         LevelDetector detector;
         GateEngine gate;
         ExpanderEngine expander;
-        DelayLine audio;     // gate/expander lookahead
+        DelayLine audio;     // gate/expander lookahead (Compact: the shared delay)
         DelayLine limBypass; // limiter latency while the limiter is switched off
-        DelayLine dry;       // bypass path (total latency)
-        DelayLine listen;    // sidechain listen (total latency)
+        DelayLine gainAlign; // Compact: downward gain delayed to the shared delay
+        DelayLine pad;       // fixed latency: output padding
+        DelayLine dry;       // bypass path (output latency)
+        DelayLine listen;    // sidechain listen (output latency)
         TruePeakEstimator outputTp;
+    };
+
+    /** Latency layout of a parameter set. */
+    struct LatencyPlan
+    {
+        bool compact = false;
+        int gateLookahead = 0;   // samples
+        int limiterLatency = 0;  // Standard: limiter latency; Compact: the shared delay D
+        int total = 0;           // processing latency
+        int output = 0;          // reported latency (total, or the maximum with fixed latency)
+        Oversampling oversampling = Oversampling::X1;
+        double limiterLookaheadS = 0.0;
     };
 
     void controlTick() noexcept;
     void applyConfiguration (bool latencyChange) noexcept;
     void updateFilters (bool force) noexcept;
     [[nodiscard]] int gateLookaheadSamples (const ZscaParameters& p) const noexcept;
+    [[nodiscard]] LatencyPlan planFor (const ZscaParameters& p) const noexcept;
+    static void keepLatencyFields (ZscaParameters& dst, const ZscaParameters& src) noexcept;
+    void resetLatencyState() noexcept;
 
     double fs = 48000.0;
     int preparedChannels = 2;
@@ -101,8 +129,11 @@ private:
 
     // Latency management.
     int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0;
+    int outputLatency = 0, padDelay = 0, maxLatency = 0;
+    bool compact = false;
     double fade = 1.0, fadeStep = 0.0;
     bool reconfigurePending = false;
+    DelayLine preGain;   // ceiling-safe output: pre-limiter gain history (compensation)
 
     double appliedHpf = -1.0, appliedLpf = -1.0;
     std::uint64_t sampleCounter = 0;

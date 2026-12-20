@@ -43,6 +43,14 @@ struct ZscaStrategy
 
 ZscaStrategy strategyFor (ZscaMode mode) noexcept;
 
+/** Overrides the limiter release constants of a strategy with a release style (Mode keeps them).
+    Heuristic values chosen by listening intent and checked by measurement (DSP_MATHEMATICS 7.5):
+      Clean  - hold 15 ms, slow x4,   fast x0.6  (low distortion, moderate recovery)
+      Smooth - hold 20 ms, slow x8,   fast x0.8  (slow, no audible pumping)
+      Punchy - hold 6 ms,  slow x2.5, fast x0.2  (fast recovery after short peaks)
+      Dense  - hold 3 ms,  slow x1.5, fast x0.15 (loud, dense; more distortion on bass) */
+void applyReleaseStyle (ZscaStrategy& strategy, ReleaseStyle style) noexcept;
+
 /** Suggested user-parameter values when a mode is selected in the user interface. */
 ZscaParameters modeDefaults (ZscaMode mode) noexcept;
 
