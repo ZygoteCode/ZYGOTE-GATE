@@ -63,7 +63,9 @@ namespace
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     Layout layout;
-    const dsp::ZscaParameters d;
+    // Defaults = the suggested settings of the default mode, so the initial state is consistent with
+    // the mode shown in the user interface.
+    const auto d = dsp::modeDefaults (dsp::ZscaMode::VocalCleanup);
     using namespace dsp;
 
     // Global (the order here is the host's parameter order)
