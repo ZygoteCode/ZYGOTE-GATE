@@ -13,9 +13,9 @@ namespace zygote::dsp
         TAIL --(L_close >= T_c)--> OPEN;  TAIL --(rule fails or tail longer than tailMax)--> CLOSING
         CLOSING --(L_open > T_ro)--> OPENING;  CLOSING --(gain = -R_closed)--> CLOSED
 
-    Thresholds: T_o (open), T_c = T_o - H (close). Gain ramps: opening linear in amplitude over the
-    attack time (from the closed gain to unity); closing linear in dB over the release time (the
-    release is the time to travel the whole range, independent of where the ramp starts).
+    Thresholds: T_o (open), T_c = T_o - H (close). Gain ramps: opening S-shaped (smoothstep in linear
+    amplitude) over the attack time (from the closed gain to unity); closing linear in dB over the
+    release time (the release is the time to travel the whole range, independent of where it starts).
 
     Vocal Tail Preservation (amount P in [0, 1]); every rule reduces to a classic hysteresis gate
     at P = 0:
@@ -93,6 +93,9 @@ public:
         belowSamples = 0;
         gapMedianS = 0.12;
         rClosed = 40.0;
+        ramping = false;
+        rampStart = 0.0;
+        rampPhase = 1.0;
         initialised = false;
     }
 
@@ -182,11 +185,24 @@ public:
         {
             if (gainDb < 0.0)
             {
+                // S-shaped opening (smoothstep in linear amplitude): continuous gain AND slope at both
+                // ends, so the opening splatters less than a linear or one-pole ramp of the same
+                // duration. The attack is the time from the closed depth to unity; an opening that
+                // starts from a partly open gain takes proportionally less time.
                 const double gFloor = dbToAmplitude (-rClosed);
-                const double step = (1.0 - gFloor) / std::max (1.0, c.attackS * fs);
-                const double g = std::min (1.0, dbToAmplitude (gainDb) + step);
+                if (! ramping)
+                {
+                    ramping = true;
+                    rampStart = std::min (dbToAmplitude (gainDb), 1.0);
+                    rampPhase = 0.0;
+                }
+                const double span = std::max (1.0e-9, 1.0 - rampStart);
+                rampPhase += (1.0 - gFloor) / (span * std::max (1.0, c.attackS * fs));
+                const double g = rampPhase >= 1.0 ? 1.0 : rampStart + span * smoothstep (rampPhase, 0.0, 1.0);
                 gainDb = (g >= 1.0) ? 0.0 : amplitudeToDb (g);
             }
+            if (gainDb >= 0.0)
+                ramping = false;
             if (state == State::Opening && gainDb >= 0.0)
             {
                 state = State::Open;
@@ -196,6 +212,7 @@ public:
         }
         else
         {
+            ramping = false;
             const double slope = std::max (rEff, 1.0) / std::max (1.0, c.releaseS * fs);
             if (gainDb > -rClosed)
                 gainDb = std::max (-rClosed, gainDb - slope);
@@ -243,7 +260,8 @@ private:
 
     double fs = 48000.0, aRange = 0.0;
     State state = State::Closed;
-    double gainDb = -40.0, rClosed = 40.0, gapMedianS = 0.12;
+    double gainDb = -40.0, rClosed = 40.0, gapMedianS = 0.12, rampStart = 0.0, rampPhase = 1.0;
+    bool ramping = false;
     long holdLeft = 0, holdTotal = 1, tailSamples = 0, sinceClose = 1 << 30, belowSamples = 0;
     bool initialised = false;
 };

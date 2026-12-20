@@ -32,11 +32,17 @@ void LimiterEngine::prepare (double sampleRate, int numChannels)
         c.grDelay.prepare (maxWindow + 2);
         c.longPath.prepare (maxWindow);
         c.shortPath.prepare (maxWindow);
+        c.releaseHold.prepare ((int) std::ceil (0.050 * fs) + 2);
+        c.verifyTp[0].prepare (4);
+        c.verifyTp[1].prepare (8);
+        c.verifyDelay.prepare (2 * maxTp + 2);
+        c.verifyPath.prepare (maxTp + 18);
     }
     aParam = onePoleCoefficient (0.010, fs);
     aInt = onePoleCoefficient (0.030, fs);
     aPk = onePoleCoefficient (0.001, fs);
     aMs = onePoleCoefficient (0.020, fs);
+    aVerify = onePoleCoefficient (0.020, fs);
     setConfig (cfg);
     drive = driveTarget;
     ceilingDb = ceilingTarget;
@@ -59,7 +65,12 @@ void LimiterEngine::reset() noexcept
         c.grDelay.reset();
         c.longPath.reset();
         c.shortPath.reset();
-        c.prevTp = c.grFast = c.grSlow = 0.0;
+        c.releaseHold.reset();
+        for (auto& t : c.verifyTp)
+            t.reset();
+        c.verifyDelay.reset();
+        c.verifyPath.reset();
+        c.prevTp = c.grFast = c.grSlow = c.verifyPrevTp = c.verifyGr = 0.0;
     }
     pkEnv = msEnv = 0.0;
     grRun = quietRun = 0;
@@ -77,7 +88,7 @@ int LimiterEngine::latencyFor (double lookaheadS, Oversampling os) const noexcep
     const int w = std::clamp ((int) std::lround (lookaheadS * fs), 0, (int) std::ceil (kMaxLookaheadS * fs));
     const int osLat = (m > 1) ? ch[0].up[(std::size_t) osIndex (os)].latency() + ch[0].down[(std::size_t) osIndex (os)].latency() : 0;
     const int tpLat = ch[0].tp[m >= 8 ? 1 : 0].latency();
-    return osLat + tpLat + w;
+    return osLat + tpLat + w + tpLat + std::max (16, tpLat);
 }
 
 void LimiterEngine::setConfig (const Config& c) noexcept
@@ -88,11 +99,15 @@ void LimiterEngine::setConfig (const Config& c) noexcept
     shortWindow = std::clamp ((int) std::lround (window * c.shortWindowFraction), std::min (window, 1), window);
     tpLatency = ch[0].tp[(std::size_t) tpIndex()].latency();
     osLatency = (factor > 1) ? ch[0].up[(std::size_t) osIndex (c.oversampling)].latency() + ch[0].down[(std::size_t) osIndex (c.oversampling)].latency() : 0;
-    currentLatency = osLatency + tpLatency + window;
+    verifyWindow = std::max (16, tpLatency);
+    currentLatency = osLatency + tpLatency + window + tpLatency + verifyWindow;
+    const int hold = std::clamp ((int) std::lround (c.releaseHoldS * fs), 0, (int) std::ceil (0.050 * fs));
     for (auto& k : ch)
     {
         k.longPath.setWindow (window);
         k.shortPath.setWindow (shortWindow);
+        k.releaseHold.setWindow (hold);
+        k.verifyPath.setWindow (verifyWindow);
     }
     driveTarget = dbToAmplitude (std::clamp (c.inputDb, -24.0, 36.0));
     ceilingTarget = std::clamp (c.ceilingDb, -60.0, 0.0);
@@ -130,7 +145,7 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
     const double clipLevel = ceilingLin * dbToAmplitude ((1.0 - softAmount) * 6.0);
 
     // 1-2. drive and the (oversampled) soft clipper
-    double demand[kMaxChannels] {}, aligned[kMaxChannels] {};
+    double demand[kMaxChannels] {};
     double linkedPeak = 0.0;
     for (int c = 0; c < C; ++c)
     {
@@ -159,13 +174,19 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
 
         // 3. detection, aligned to the sample K_tp in the past
         k.audio.push (v);
-        const double tp = k.tp[(std::size_t) tpIndex()].push (v);
         const double xj = k.audio.read (tpLatency);
         double p = std::abs (xj);
         if (cfg.truePeak)
+        {
+            const double tp = k.tp[(std::size_t) tpIndex()].push (v);
             p = std::max ({ p, tp, k.prevTp });
-        k.prevTp = tp;
-        aligned[c] = p;
+            k.prevTp = tp;
+        }
+        else
+        {
+            k.tp[(std::size_t) tpIndex()].pushOnly (v); // keep the filter warm, skip the estimate
+            k.prevTp = 0.0;
+        }
 
         // 4. gain computer
         const double l = amplitudeToDb (p) + margin;
@@ -206,8 +227,8 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
     const double awareness = clamp01 (cfg.transient);
     const double alpha = awareness * transientness;
 
-    // 5-9. link, attack shaping, release, gain, safety clamp
-    double grMax = 0.0;
+    // 5-8. link, attack shaping, release hold, release, gain
+    double grMax = 0.0, limited[kMaxChannels] {};
     const double lambda = clamp01 (cfg.link);
     for (int c = 0; c < C; ++c)
     {
@@ -217,24 +238,56 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
         k.grDelay.push (d);
         const double grShort = k.shortPath.process (k.grDelay.read (window - shortWindow));
         const double grAttack = alpha * grShort + (1.0 - alpha) * grLong;
+        const double grHeld = k.releaseHold.process (grAttack); // >= grAttack: the guarantee holds
 
-        k.grFast = std::max (grAttack, aFast * k.grFast);
+        k.grFast = std::max (grHeld, aFast * k.grFast);
         if (k.grFast > k.grSlow)
             k.grSlow = k.grFast + aInt * (k.grSlow - k.grFast);
         else
             k.grSlow *= aSlow;
         const double gr = std::max (k.grFast, awareness * k.grSlow);
+        limited[c] = k.audio.read (tpLatency + window) * dbToAmplitude (-gr);
+        grMax = std::max (grMax, gr);
+    }
 
-        double y = k.audio.read (tpLatency + window) * dbToAmplitude (-gr);
+    // 9. true-peak verification of the limited signal (pure delay when true peak is off)
+    double verifyDemand[kMaxChannels] {}, verifyMax = 0.0;
+    for (int c = 0; c < C; ++c)
+    {
+        auto& k = ch[(std::size_t) c];
+        k.verifyDelay.push (limited[c]);
+        if (cfg.truePeak)
+        {
+            const double tp = k.verifyTp[(std::size_t) tpIndex()].push (limited[c]);
+            const double p = std::max ({ std::abs (k.verifyDelay.read (tpLatency)), tp, k.verifyPrevTp });
+            k.verifyPrevTp = tp;
+            verifyDemand[c] = p > ceilingLin ? amplitudeToDb (p) - ceilingDb + kRoundingGuardDb : 0.0;
+        }
+        else
+        {
+            k.verifyTp[(std::size_t) tpIndex()].pushOnly (limited[c]);
+            k.verifyPrevTp = 0.0;
+        }
+        verifyMax = std::max (verifyMax, verifyDemand[c]);
+    }
+    for (int c = 0; c < C; ++c)
+    {
+        auto& k = ch[(std::size_t) c];
+        const double d = lambda * verifyMax + (1.0 - lambda) * verifyDemand[c];
+        k.verifyGr = std::max (k.verifyPath.process (d), aVerify * k.verifyGr);
+        double y = k.verifyDelay.read (tpLatency + verifyWindow);
+        if (k.verifyGr > 0.0)
+            y *= dbToAmplitude (-k.verifyGr);
+
+        // 10. safety clamp (counted: it should never act)
         if (std::abs (y) > ceilingLin)
         {
             y = std::copysign (ceilingLin, y);
             ++st.safetyClamps;
         }
         x[c] = y;
-        grMax = std::max (grMax, gr);
+        grMax = std::max (grMax, k.verifyGr);
     }
-    (void) aligned;
     st.grDb = grMax;
     st.requiredDb = maxDemand;
     st.transientness = transientness;

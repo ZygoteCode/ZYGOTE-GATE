@@ -48,7 +48,7 @@
     "limRelease": 50,
     "limLookahead": 1.5,
     "limTruePeak": true,
-    "limOversampling": "4x",
+    "limOversampling": "1x",
     "limSoftClip": 0.0,
     "limTransient": 0.5,
     "limLink": 1.0,

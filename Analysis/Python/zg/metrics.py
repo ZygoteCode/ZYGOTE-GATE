@@ -22,13 +22,23 @@ def sample_peak_db(x: np.ndarray) -> float:
     return db(float(np.max(np.abs(x))))
 
 
-def true_peak_db(x: np.ndarray, factor: int = 32) -> float:
-    """Reference true peak: polyphase resampling with scipy's Kaiser-windowed FIR, per channel."""
-    x = np.atleast_2d(x)
+def true_peak_db(x: np.ndarray, factor: int = 32, chunk: int = 16384) -> float:
+    """Reference true peak by band-limited (FFT zero-padding) interpolation, per channel.
+
+    Overlapping chunks (50 %); only the middle half of each interpolated chunk is used, so every
+    measured sample lies far from a chunk edge. The first and last quarter chunk of the signal are
+    NOT measured: padding there would add an artificial discontinuity whose Gibbs overshoot is not
+    part of the signal. Exact for band-limited content up to Nyquist (validated: <= 0.002 dB on
+    faded sines up to 21 kHz). scipy's resample_poly with its default filter was found to read up to
+    +0.33 dB high near the band edge (Analysis/Python/diag_truepeak.py)."""
+    x = np.atleast_2d(np.asarray(x, dtype=np.float64))
     peak = 0.0
     for ch in x:
-        up = resample_poly(np.concatenate([np.zeros(64), ch, np.zeros(64)]), factor, 1, window=("kaiser", 12.0))
-        peak = max(peak, float(np.max(np.abs(up))))
+        if len(ch) < chunk:
+            chunk = 1 << int(np.floor(np.log2(max(len(ch), 64))))
+        for s in range(0, len(ch) - chunk + 1, chunk // 2):
+            up = np.fft.irfft(np.fft.rfft(ch[s:s + chunk]), chunk * factor) * factor
+            peak = max(peak, float(np.max(np.abs(up[chunk * factor // 4: 3 * chunk * factor // 4]))))
     return db(peak)
 
 

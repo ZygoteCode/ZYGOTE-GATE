@@ -124,12 +124,28 @@ public:
 
     [[nodiscard]] double output (int r) const noexcept
     {
-        const auto& c = phases[(std::size_t) r];
-        const double* x = history.data() + pos;
-        double acc = 0.0;
-        for (int q = 0; q < taps; ++q)
-            acc += c[(std::size_t) q] * x[q];
-        return acc;
+        return dot (phases[(std::size_t) r].data(), history.data() + pos, taps);
+    }
+
+    /** The base sample K pushes ago (equal to output (0) for the Nyquist designs used here, exact). */
+    [[nodiscard]] double delayed() const noexcept { return history[(std::size_t) (pos + k)]; }
+
+    /** Dot product with four independent partial sums: deterministic order (no fast-math needed)
+        and lets the compiler use SIMD lanes. */
+    static double dot (const double* a, const double* b, int n) noexcept
+    {
+        double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+        int i = 0;
+        for (; i + 3 < n; i += 4)
+        {
+            s0 += a[i] * b[i];
+            s1 += a[i + 1] * b[i + 1];
+            s2 += a[i + 2] * b[i + 2];
+            s3 += a[i + 3] * b[i + 3];
+        }
+        for (; i < n; ++i)
+            s0 += a[i] * b[i];
+        return (s0 + s1) + (s2 + s3);
     }
 
     [[nodiscard]] int factor() const noexcept { return m; }
@@ -168,10 +184,7 @@ public:
     double process (const double* highRate) noexcept
     {
         pushOne (highRate[0]);
-        const double* x = history.data() + pos;
-        double acc = 0.0;
-        for (int i = 0; i < n; ++i)
-            acc += h[(std::size_t) i] * x[i];
+        const double acc = PolyphaseInterpolator::dot (h.data(), history.data() + pos, n);
         for (int i = 1; i < m; ++i)
             pushOne (highRate[i]);
         return acc;
@@ -200,10 +213,18 @@ private:
 class TruePeakEstimator
 {
 public:
-    void prepare (int factor)
+    void prepare (int factor, double attenuationDb = 80.0, double passEdge = 0.45, double stopEdge = 0.55)
     {
-        interp.prepare (std::max (2, factor), 80.0, 0.45, 0.55);
+        interp.prepare (std::max (2, factor), attenuationDb, passEdge, stopEdge);
         reset();
+    }
+
+    /** Keeps the history current without computing the estimate (used while the estimate is not
+        needed, so that switching it on later starts from a warm filter). */
+    void pushOnly (double x) noexcept
+    {
+        interp.push (x);
+        prev2 = prev1 = x;
     }
 
     void reset() noexcept
@@ -219,7 +240,7 @@ public:
         const int m = interp.factor();
         for (int r = 0; r < m; ++r)
         {
-            const double s = interp.output (r);
+            const double s = (r == 0) ? interp.delayed() : interp.output (r); // phase 0 = the sample itself
             peak = std::max (peak, std::abs (s));
             // prev1 is a local extremum of the signed sequence: refine with the parabola vertex.
             if ((prev1 >= prev2 && prev1 >= s) || (prev1 <= prev2 && prev1 <= s))

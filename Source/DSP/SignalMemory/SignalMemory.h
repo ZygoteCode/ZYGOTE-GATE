@@ -78,7 +78,10 @@ private:
 class SignalMemory
 {
 public:
-    static constexpr double kFloorBiasDb = 1.0; // windowed minimum of a fluctuating level reads low
+    // The windowed minimum of a fluctuating level reads low by about k x sigma, where sigma is the
+    // standard deviation of the short-term level in pauses (minimum-statistics bias); measured and
+    // calibrated in Analysis/Reports/M12_REPORT.md.
+    static constexpr double kBiasPerSigma = 2.5;
     static constexpr double kMinFloorDb = -110.0;
 
     struct Settings
@@ -102,6 +105,8 @@ public:
         hangoverSamples = (long) std::lround (0.200 * fs);
         acquisitionSamples = (long) std::lround (1.0 * fs);
         startupSamples = (long) std::lround (0.050 * fs);
+        settleSamples = (long) std::lround (0.300 * fs);
+        aStat = onePoleCoefficient (2.0, fs);
         aTail = onePoleCoefficient (0.020, fs);
         aNear = onePoleCoefficient (3.0, fs);
         aOnset = onePoleCoefficient (1.0, fs);
@@ -128,6 +133,10 @@ public:
         activeRun = inactiveRun = 0;
         blocksSinceProgram = 0;
         programSeconds = 0.0;
+        pauseMean = -90.0;
+        pauseSquare = 8100.0;
+        pauseSeen = false;
+        biasDb = 0.5;
     }
 
     void process (const SharedAnalysis::Features& f, const Settings& s) noexcept
@@ -155,6 +164,21 @@ public:
         activeRun = active ? activeRun + 1 : 0;
         inactiveRun = active ? 0 : inactiveRun + 1;
 
+        // Level fluctuation inside pauses (>= 300 ms into a pause): drives the bias correction.
+        if (! active && inactiveRun > settleSamples && lst > kMinFloorDb)
+        {
+            if (! pauseSeen)
+            {
+                pauseMean = lst; // start from the first pause value: no start-up transient in the variance
+                pauseSquare = lst * lst;
+                pauseSeen = true;
+            }
+            pauseMean = lst + aStat * (pauseMean - lst);
+            pauseSquare = lst * lst + aStat * (pauseSquare - lst * lst);
+        }
+        const double sigma = pauseSeen ? std::sqrt (std::max (0.0, pauseSquare - pauseMean * pauseMean)) : 0.0;
+        biasDb = std::clamp (kBiasPerSigma * sigma, 0.5, 4.0);
+
         // Activity evidence: clearly above the floor AND modulated like speech or music. A steady
         // signal (new noise source, hum) does not freeze the floor, so it is acquired.
         const bool modulated = f.modulationDb > 1.5;
@@ -174,7 +198,7 @@ public:
             block = window.push (std::max (lst, kMinFloorDb));
             for (int b = 0; b < 3; ++b)
                 if (bandWindows[(std::size_t) b].push (std::max (f.bandDb[(std::size_t) b], kMinFloorDb)))
-                    bandFloorDb[(std::size_t) b] = bandWindows[(std::size_t) b].value() + kFloorBiasDb;
+                    bandFloorDb[(std::size_t) b] = bandWindows[(std::size_t) b].value() + biasDb;
         }
 
         if (block)
@@ -214,7 +238,7 @@ public:
             {
                 if (window.hasValue())
                 {
-                    double target = window.value() + kFloorBiasDb;
+                    double target = window.value() + biasDb;
                     if (activeSeen)
                         target = std::min (target, activeLevelDb - s.belowActiveDb);
                     const double boost = acquiring ? 10.0 : 1.0;
@@ -274,8 +298,9 @@ private:
     bool active = false, activeSeen = false, prevOnset = false;
     long hang = 0, hangoverSamples = 0, acquisitionSamples = 0, startupSamples = 0, samples = 0, activeRun = 0, inactiveRun = 0;
     double activeLevelDb = -40.0, evidenceValue = 0.0, tailValue = 0.0, nearFraction = 0.0, onsetAcc = 0.0;
-    long blocksSinceProgram = 0;
-    double programSeconds = 0.0;
+    long blocksSinceProgram = 0, settleSamples = 0;
+    double programSeconds = 0.0, pauseMean = -90.0, pauseSquare = 8100.0, biasDb = 0.5, aStat = 0.0;
+    bool pauseSeen = false;
     double aTail = 0.0, aNear = 0.0, aOnset = 0.0;
 };
 

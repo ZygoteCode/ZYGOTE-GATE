@@ -133,7 +133,7 @@ struct LimiterParameters
     double releaseMs          = 60.0;
     double lookaheadMs        = 1.5;   // attack window
     bool truePeak             = true;
-    Oversampling oversampling = Oversampling::X4;
+    Oversampling oversampling = Oversampling::X1; // true-peak detection is at least 4x anyway
     double softClip           = 0.0;   // 0..1, pre-limiter soft clipper amount
     double transient          = 0.5;   // 0..1, transient-aware trajectory amount
     double link               = 1.0;   // 0..1, stereo link of the limiter

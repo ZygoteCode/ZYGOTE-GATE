@@ -28,13 +28,21 @@ namespace zygote::dsp
         release   GR_f = max(GR_att, a_f GR_f[n-1])           (dB-exponential release)
         sustained GR_s2 integrates GR_f (30 ms) and decays slowly (release x slowFactor)
         output    GR = max(GR_f, A GR_s2)                     (A = transient awareness)
+    Release hold: before the release stage GR is held for H (about half the period of the lowest
+    fundamental of interest, 5-15 ms by mode), so the gain does not ripple between the peaks of a
+    sustained low-frequency waveform (the main source of limiter THD/IMD on bass and voices).
     Transient awareness A in [0, 1] blends in: shorter attack window and faster release for short
     high-crest events (tau_x = S(crest; 6, 12) (1 - S(duration; 5, 20 ms))), slower release for
     sustained limiting. A = 0 is a conventional single-window, single-release limiter.
+    True-peak verification: applying a fast-changing gain at the base rate creates new inter-sample
+    peaks (measured: up to +0.56 dB over the ceiling on white noise limited by 17 dB). A second,
+    small stage therefore estimates the true peak of the limited signal again and removes the
+    residual with its own provably safe lookahead path (window W_v = max(16, K_tp)); its gain
+    changes are tiny, so it creates almost no new overs. With true peak off it is a pure delay.
     A final clamp at the ceiling catches only what the guarantee does not cover (parameter jumps,
     estimation error); every intervention is counted.
     Latency (constant while lookahead and oversampling are unchanged; independent of the true-peak
-    and soft-clip switches): L = 2 K_os(M) + K_tp + W. */
+    and soft-clip switches): L = 2 K_os(M) + K_tp + W + K_tp + W_v. */
 class LimiterEngine
 {
 public:
@@ -58,6 +66,7 @@ public:
         double releaseFastFactor = 0.35;
         double shortWindowFraction = 0.25;
         double truePeakMarginDb = 0.0;
+        double releaseHoldS = 0.010;
     };
 
     struct Status
@@ -93,7 +102,12 @@ private:
         DelayLine audio;                           // TP alignment + lookahead
         DelayLine grDelay;                         // short attack path alignment
         HoldAverage longPath, shortPath;
-        double prevTp = 0.0, grFast = 0.0, grSlow = 0.0;
+        SlidingMax releaseHold;                    // holds GR before the release (LF distortion)
+        // true-peak verification stage
+        std::array<TruePeakEstimator, 2> verifyTp;
+        DelayLine verifyDelay;
+        HoldAverage verifyPath;
+        double prevTp = 0.0, grFast = 0.0, grSlow = 0.0, verifyPrevTp = 0.0, verifyGr = 0.0;
     };
 
     static int osIndex (Oversampling o) noexcept { return o == Oversampling::X2 ? 0 : (o == Oversampling::X4 ? 1 : 2); }
@@ -105,9 +119,9 @@ private:
     int channelsPrepared = 2;
     std::array<Channel, kMaxChannels> ch;
     Config cfg;
-    int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, osLatency = 0, currentLatency = 0;
+    int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, osLatency = 0, verifyWindow = 0, currentLatency = 0;
     double drive = 1.0, driveTarget = 1.0, ceilingDb = -1.0, ceilingTarget = -1.0, thresholdDb = -1.0, thresholdTarget = -1.0;
-    double aParam = 0.0, aFast = 0.0, aSlow = 0.0, aInt = 0.0;
+    double aParam = 0.0, aFast = 0.0, aSlow = 0.0, aInt = 0.0, aVerify = 0.0;
     double pkEnv = 0.0, msEnv = 0.0, aPk = 0.0, aMs = 0.0;
     long grRun = 0, quietRun = 0;
     double transientness = 0.0;

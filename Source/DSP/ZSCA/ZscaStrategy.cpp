@@ -25,6 +25,7 @@ ZscaStrategy strategyFor (ZscaMode mode) noexcept
     s.releaseFastFactor   = 0.35;
     s.shortWindowFraction = 0.25;
     s.truePeakMarginDb    = 0.0;
+    s.releaseHoldMs       = 10.0;
     s.tailRelief          = 1.0;
 
     switch (mode)
@@ -56,6 +57,7 @@ ZscaStrategy strategyFor (ZscaMode mode) noexcept
             s.adaptiveReleaseMax = 4.0;
             s.floorWindowS = 5.0;
             s.floorRiseDbPerS = 8.0;
+            s.releaseHoldMs = 12.0;
             s.floorBelowActiveDb = 18.0;
             break;
         case ZscaMode::Streaming:
@@ -86,12 +88,14 @@ ZscaStrategy strategyFor (ZscaMode mode) noexcept
             s.releaseFastFactor = 0.25;
             s.shortWindowFraction = 0.15;
             s.releaseSlowFactor = 3.0;
+            s.releaseHoldMs = 5.0;
             break;
         case ZscaMode::Transparent:
             s.gapHoldFactor = 1.3;
             s.adaptiveReleaseMax = 2.0;
             s.releaseSlowFactor = 3.0;
             s.releaseFastFactor = 0.5;
+            s.releaseHoldMs = 15.0;
             break;
         case ZscaMode::Count:
             break;
@@ -113,37 +117,37 @@ ZscaParameters modeDefaults (ZscaMode mode) noexcept
         case ZscaMode::VocalCleanup:
             g = { true, -52.0, 30.0, 1.0, 50.0, 180.0, 6.0, -120.0, DetectorMode::Hybrid, 0.6, 0.3 };
             e = { true, -45.0, 2.0, 6.0, 3.0, 150.0, 15.0, DetectorMode::Rms, ExpanderCharacter::Moderate, 10.0, 0.5 };
-            l = { true, 0.0, -1.0, -1.0, 60.0, 1.5, true, Oversampling::X4, 0.0, 0.5, 1.0 };
+            l = { true, 0.0, -1.0, -1.0, 60.0, 1.5, true, Oversampling::X1, 0.0, 0.5, 1.0 };
             break;
         case ZscaMode::Podcast:
             p.sidechainHpfHz = 100.0;
             g = { true, -50.0, 24.0, 1.5, 80.0, 250.0, 8.0, -120.0, DetectorMode::Hybrid, 0.7, 0.5 };
             e = { true, -45.0, 2.0, 6.0, 3.0, 200.0, 12.0, DetectorMode::Rms, ExpanderCharacter::Adaptive, 10.0, 0.6 };
-            l = { true, 0.0, -1.0, -1.0, 80.0, 1.5, true, Oversampling::X4, 0.0, 0.5, 1.0 };
+            l = { true, 0.0, -1.0, -1.0, 80.0, 1.5, true, Oversampling::X1, 0.0, 0.5, 1.0 };
             break;
         case ZscaMode::Broadcast:
             p.sidechainHpfHz = 100.0;
             g = { true, -45.0, 40.0, 0.8, 60.0, 150.0, 6.0, -120.0, DetectorMode::Hybrid, 0.5, 0.2 };
             e = { true, -40.0, 2.5, 8.0, 2.0, 120.0, 20.0, DetectorMode::Rms, ExpanderCharacter::Moderate, 10.0, 0.4 };
-            l = { true, 2.0, -3.0, -1.0, 50.0, 1.5, true, Oversampling::X4, 0.0, 0.5, 1.0 };
+            l = { true, 2.0, -3.0, -1.0, 50.0, 1.5, true, Oversampling::X1, 0.0, 0.5, 1.0 };
             break;
         case ZscaMode::Singing:
             g = { true, -55.0, 20.0, 2.0, 120.0, 400.0, 8.0, -120.0, DetectorMode::Hybrid, 0.85, 0.6 };
             e = { true, -50.0, 1.5, 12.0, 5.0, 300.0, 10.0, DetectorMode::Rms, ExpanderCharacter::Gentle, 10.0, 0.7 };
-            l = { true, 0.0, -1.0, -1.0, 100.0, 2.0, true, Oversampling::X4, 0.0, 0.6, 1.0 };
+            l = { true, 0.0, -1.0, -1.0, 100.0, 2.0, true, Oversampling::X1, 0.0, 0.6, 1.0 };
             break;
         case ZscaMode::Streaming:
             p.sidechainHpfHz = 100.0;
             g = { true, -48.0, 30.0, 1.0, 100.0, 250.0, 8.0, -120.0, DetectorMode::Hybrid, 0.6, 0.3 };
             e = { true, -45.0, 2.0, 6.0, 3.0, 180.0, 18.0, DetectorMode::Rms, ExpanderCharacter::Adaptive, 12.0, 0.5 };
-            l = { true, 3.0, -4.0, -1.0, 80.0, 1.5, true, Oversampling::X4, 0.0, 0.5, 1.0 };
+            l = { true, 3.0, -4.0, -1.0, 80.0, 1.5, true, Oversampling::X1, 0.0, 0.5, 1.0 };
             break;
         case ZscaMode::Instrumental:
             p.sidechainHpfHz = 20.0;
             p.lookaheadMs = 1.0;
             g = { true, -50.0, 40.0, 0.5, 40.0, 120.0, 6.0, -120.0, DetectorMode::Hybrid, 0.4, 0.0 };
             e = { false, -45.0, 2.0, 6.0, 2.0, 100.0, 20.0, DetectorMode::Rms, ExpanderCharacter::Custom, 10.0, 0.3 };
-            l = { true, 0.0, -1.0, -1.0, 40.0, 1.5, true, Oversampling::X4, 0.0, 0.6, 1.0 };
+            l = { true, 0.0, -1.0, -1.0, 40.0, 1.5, true, Oversampling::X1, 0.0, 0.6, 1.0 };
             break;
         case ZscaMode::TransientControl:
             p.sidechainHpfHz = 20.0;
@@ -156,7 +160,7 @@ ZscaParameters modeDefaults (ZscaMode mode) noexcept
             p.sidechainHpfHz = 60.0;
             g = { true, -60.0, 12.0, 2.0, 100.0, 300.0, 8.0, -120.0, DetectorMode::Hybrid, 0.8, 0.6 };
             e = { true, -55.0, 1.5, 12.0, 5.0, 250.0, 8.0, DetectorMode::Rms, ExpanderCharacter::Gentle, 10.0, 0.6 };
-            l = { true, 0.0, -0.5, -0.5, 100.0, 2.0, true, Oversampling::X4, 0.0, 0.4, 1.0 };
+            l = { true, 0.0, -0.5, -0.5, 100.0, 2.0, true, Oversampling::X1, 0.0, 0.4, 1.0 };
             break;
         case ZscaMode::Count:
             break;

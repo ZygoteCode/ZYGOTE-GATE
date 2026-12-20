@@ -122,23 +122,31 @@ class Speech:
 
 
 def speech_like(fs: float, seconds: float, word_db: float = -18.0, floor_db: float = -66.0, seed: int = 7,
-                t60_s: float = 0.25, breath_db: float = -42.0, f0: float = 140.0, noise: str = "pink") -> Speech:
+                t60_s: float = 0.25, breath_db: tuple[float, float] = (-54.0, -44.0), f0: float = 140.0,
+                noise: str = "pink", late_tail_threshold_db: float = -51.0) -> Speech:
     """Synthetic labelled speech: words of 2-4 syllables with natural offsets and a reverberant tail
-    (exponential decay at 60 dB / t60), word-final fricatives, breaths before phrases and pauses
-    with stationary noise. Levels are peak dBFS for words, RMS dBFS for floor and breaths."""
+    (exponential decay at 60 dB / t60), word-final fricatives, breaths before phrases (RMS level
+    drawn from breath_db, i.e. 16-29 dB below the words as reported for real breaths) and pauses
+    with stationary noise. Levels are peak dBFS for words, RMS dBFS for floor and breaths.
+
+    Labels: word, tail (whole decay), late_tail (part of the decay whose peak level lies between
+    late_tail_threshold_db and floor + 10 dB: what a classic gate cuts), consonant, breath and
+    pause (noise only: after the tail has decayed, before the next breath)."""
     rng = np.random.default_rng(seed)
     n = int(round(seconds * fs))
     y = np.zeros(n)
     segs: list[Segment] = []
     pos = int(0.5 * fs)
+    last_tail_end = pos
     while pos < n - int(1.5 * fs):
         # Breath before a phrase (200-450 ms, broadband noise shaped by a raised cosine).
         bl = int(rng.uniform(0.2, 0.45) * fs)
+        b_db = float(rng.uniform(*breath_db))
         breath = rng.normal(size=bl) * np.sin(np.pi * np.arange(bl) / bl) ** 2
         breath = np.convolve(breath, np.ones(8) / 8, mode="same")
-        breath *= db_to_amp(breath_db) / np.sqrt(np.mean(breath ** 2) + 1e-20)
+        breath *= db_to_amp(b_db) / np.sqrt(np.mean(breath ** 2) + 1e-20)
         y[pos:pos + bl] += breath
-        segs.append(Segment("breath", pos, pos + bl, breath_db))
+        segs.append(Segment("breath", pos, pos + bl, b_db))
         pos += bl + int(rng.uniform(0.05, 0.15) * fs)
         # Phrase: 3-6 words separated by short gaps.
         for _ in range(int(rng.integers(3, 7))):
@@ -160,6 +168,14 @@ def speech_like(fs: float, seconds: float, word_db: float = -18.0, floor_db: flo
             tail = _vowel(fs, tl, f0, rng) * decay * db_to_amp(lvl - 6.0)
             y[end:end + tl] += tail[: max(0, min(tl, n - end))]
             segs.append(Segment("tail", end, min(n, end + tl), lvl - 6.0))
+            rate = 60.0 / t60_s
+            t_a = (lvl - 6.0 - late_tail_threshold_db) / rate
+            t_b = (lvl - 6.0 - (floor_db + 10.0)) / rate
+            if t_a > 0 and t_b - t_a > 0.02:
+                a, b = end + int(t_a * fs), min(end + tl, end + int(t_b * fs))
+                if b - a > int(0.02 * fs):
+                    segs.append(Segment("late_tail", a, min(n, b), late_tail_threshold_db))
+            last_tail_end = end + tl
             # Word-final fricative now and then (weak, high-frequency noise, 60-120 ms).
             if rng.uniform() < 0.4:
                 fl = int(rng.uniform(0.06, 0.12) * fs)
@@ -168,8 +184,12 @@ def speech_like(fs: float, seconds: float, word_db: float = -18.0, floor_db: flo
                 y[end:end + fl] += fr[: max(0, min(fl, n - end))]
                 segs.append(Segment("consonant", end, min(n, end + fl), lvl - 24.0))
             pos = end + int(rng.uniform(0.08, 0.25) * fs)
-        segs.append(Segment("pause", pos, min(n, pos + int(0.9 * fs)), floor_db))
-        pos += int(rng.uniform(0.8, 1.4) * fs)
+        gap = int(rng.uniform(0.9, 1.5) * fs)
+        quiet_from = max(pos, last_tail_end) + int(0.1 * fs)
+        quiet_to = pos + gap - int(0.02 * fs)
+        if quiet_to - quiet_from > int(0.2 * fs):
+            segs.append(Segment("pause", quiet_from, min(n, quiet_to), floor_db))
+        pos += gap
     bg = pink_noise(fs, seconds, floor_db, seed + 100)[0] if noise == "pink" else white_noise(fs, seconds, floor_db, seed + 100)[0]
     return Speech(x=(y + bg)[None, :], segments=segs)
 

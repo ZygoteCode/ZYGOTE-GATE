@@ -96,6 +96,8 @@ private:
     double gateMix = 1.0, expMix = 0.0, limMix = 1.0, switchStep = 0.0;
     double bypassMix = 0.0, bypassStep = 0.0;
     double listenMix = 0.0;
+    bool limiterRunning = true;
+    int limiterWarmup = 0;
 
     // Latency management.
     int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0;

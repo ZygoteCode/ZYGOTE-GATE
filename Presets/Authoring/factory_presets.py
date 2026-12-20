@@ -38,7 +38,7 @@ def exp(on, thr, ratio, knee, att, rel, rng, det="RMS", char="Custom", offset=10
             "expFloorOffset": offset, "expAdaptiveRelease": adapt}
 
 
-def lim(on, inp, thr, ceil, rel, la, tp=True, os="4x", soft=0.0, trans=0.5, link=1.0):
+def lim(on, inp, thr, ceil, rel, la, tp=True, os="1x", soft=0.0, trans=0.5, link=1.0):
     return {"limOn": on, "limInput": inp, "limThreshold": thr, "limCeiling": ceil, "limRelease": rel,
             "limLookahead": la, "limTruePeak": tp, "limOversampling": os, "limSoftClip": soft,
             "limTransient": trans, "limLink": link}
@@ -66,7 +66,7 @@ MODES = {
     "Transient Control": {**COMMON, "scHpf": 20.0, "lookahead": 1.0,
                           **gate(True, -40, 50, 0.2, 20, 80, 6, det="Peak", pres=0.3),
                           **exp(False, -40, 3.0, 4, 1, 80, 25, det="Peak", adapt=0.2),
-                          **lim(True, 0, -1, -1, 30, 1.0, soft=0.3, trans=0.9)},
+                          **lim(True, 0, -1, -1, 30, 1.0, os="4x", soft=0.3, trans=0.9)},
     "Transparent": {**COMMON, "scHpf": 60.0, **gate(True, -60, 12, 2.0, 100, 300, 8, pres=0.8, breath=0.6),
                     **exp(True, -55, 1.5, 12, 5, 250, 8, char="Gentle", adapt=0.6),
                     **lim(True, 0, -0.5, -0.5, 100, 2.0, trans=0.4)},
@@ -79,6 +79,8 @@ def preset(category, name, mode, description, source, expected, limitations, **p
     p = copy.deepcopy(MODES[mode])
     p["mode"] = mode
     p.update(params)
+    if p.get("limSoftClip", 0.0) > 0.0 and p.get("limOversampling") == "1x":
+        p["limOversampling"] = "4x"  # the soft clipper is oversampled; 1x would alias
     PRESETS.append({"category": category, "name": name, "description": description, "intendedSource": source,
                     "expectedBehavior": expected, "limitations": limitations, "parameters": p})
 

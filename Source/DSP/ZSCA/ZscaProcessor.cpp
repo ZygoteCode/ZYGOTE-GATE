@@ -40,7 +40,7 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
         c.listen.prepare (maxGate + maxLimiter);
         c.gate.prepare (fs);
         c.expander.prepare (fs);
-        c.outputTp.prepare (kOutputTpFactor);
+        c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40, 0.60); // metering only: shorter filter
     }
     analysis.prepare (fs);
     memory.prepare (fs);
@@ -74,6 +74,8 @@ void ZscaProcessor::reset() noexcept
     gateMix = target.gate.enabled ? 1.0 : 0.0;
     expMix = target.expander.enabled ? 1.0 : 0.0;
     limMix = target.limiter.enabled ? 1.0 : 0.0;
+    limiterRunning = target.limiter.enabled;
+    limiterWarmup = 0;
     bypassMix = target.bypass ? 1.0 : 0.0;
     listenMix = target.sidechainListen ? 1.0 : 0.0;
     fade = 1.0;
@@ -188,6 +190,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.releaseFastFactor = s.releaseFastFactor;
     lc.shortWindowFraction = s.shortWindowFraction;
     lc.truePeakMarginDb = s.truePeakMarginDb;
+    lc.releaseHoldS = s.releaseHoldMs * 1.0e-3;
     limiter.setConfig (lc);
 
     if (latencyChange)
@@ -279,7 +282,19 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         gOut = gOutTarget + aGain * (gOut - gOutTarget);
         gateMix = stepTowards (gateMix, active.gate.enabled ? 1.0 : 0.0, switchStep);
         expMix = stepTowards (expMix, active.expander.enabled ? 1.0 : 0.0, switchStep);
-        limMix = stepTowards (limMix, active.limiter.enabled ? 1.0 : 0.0, switchStep);
+        // A switched-off limiter costs nothing: it is reset when switched on again and its output
+        // is crossfaded in only after its delay line is full (no dip during the warm-up).
+        if (active.limiter.enabled && ! limiterRunning)
+        {
+            limiter.reset();
+            limiterRunning = true;
+            limiterWarmup = limiterLatency + 8;
+        }
+        if (limiterWarmup > 0)
+            --limiterWarmup;
+        limMix = stepTowards (limMix, (active.limiter.enabled && limiterWarmup == 0) ? 1.0 : 0.0, switchStep);
+        if (! active.limiter.enabled && limMix <= 0.0)
+            limiterRunning = false;
         bypassMix = stepTowards (bypassMix, bypassTarget, bypassStep);
         listenMix = stepTowards (listenMix, listenTarget, switchStep);
 
@@ -386,7 +401,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         double lim[kMaxChannels] {};
         for (int c = 0; c < C; ++c)
             lim[c] = z[c];
-        limiter.process (lim, C);
+        if (limiterRunning)
+            limiter.process (lim, C);
         for (int c = 0; c < C; ++c)
         {
             auto& k = ch[(std::size_t) c];

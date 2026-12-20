@@ -71,23 +71,23 @@ public:
         ++time;
         while (count > 0 && values[back()] <= v)
         {
-            tail = (tail + capacity - 1) % capacity;
+            tail = (tail == 0) ? capacity - 1 : tail - 1;
             --count;
         }
         values[tail] = v;
         stamps[tail] = time;
-        tail = (tail + 1) % capacity;
+        tail = (tail + 1 == capacity) ? 0 : tail + 1;
         ++count;
         while (stamps[head] < time - window)
         {
-            head = (head + 1) % capacity;
+            head = (head + 1 == capacity) ? 0 : head + 1;
             --count;
         }
         return values[head];
     }
 
 private:
-    [[nodiscard]] std::size_t back() const noexcept { return (tail + capacity - 1) % capacity; }
+    [[nodiscard]] std::size_t back() const noexcept { return (tail == 0) ? capacity - 1 : tail - 1; }
 
     std::vector<double> values { 0.0 };
     std::vector<long long> stamps { 0 };
@@ -147,7 +147,8 @@ public:
             sum = m;
             return m;
         }
-        const double leaving = ring[(write + capacity - (std::size_t) (window + 1)) % capacity];
+        const std::size_t back = (std::size_t) (window + 1);
+        const double leaving = ring[write >= back ? write - back : write + capacity - back];
         ring[write] = m;
         sum += m - leaving;
         if (++sinceRecompute >= capacity)

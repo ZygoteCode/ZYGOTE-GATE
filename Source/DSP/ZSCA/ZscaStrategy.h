@@ -35,6 +35,7 @@ struct ZscaStrategy
     double releaseFastFactor;   // short-peak release = release x factor (at full transient awareness)
     double shortWindowFraction; // short attack window / lookahead
     double truePeakMarginDb;    // internal margin below the ceiling in true-peak mode
+    double releaseHoldMs;       // GR hold before the release: >= half the lowest fundamental period
 
     // Coordination (section 8)
     double tailRelief;          // 0..1, how much a preserved gate tail relieves the expander
