@@ -1,0 +1,83 @@
+#include "DSP/ZSCA/ZscaParameters.h"
+
+namespace zygote::dsp
+{
+const char* modeName (ZscaMode m) noexcept
+{
+    switch (m)
+    {
+        case ZscaMode::VocalCleanup:     return "Vocal Cleanup";
+        case ZscaMode::Podcast:          return "Podcast";
+        case ZscaMode::Broadcast:        return "Broadcast";
+        case ZscaMode::Singing:          return "Singing";
+        case ZscaMode::Streaming:        return "Streaming";
+        case ZscaMode::Instrumental:     return "Instrumental";
+        case ZscaMode::TransientControl: return "Transient Control";
+        case ZscaMode::Transparent:      return "Transparent";
+        case ZscaMode::Count:            break;
+    }
+    return "Vocal Cleanup";
+}
+
+const char* detectorName (DetectorMode d) noexcept
+{
+    switch (d)
+    {
+        case DetectorMode::Peak:   return "Peak";
+        case DetectorMode::Rms:    return "RMS";
+        case DetectorMode::Hybrid: return "Hybrid";
+        case DetectorMode::Count:  break;
+    }
+    return "Hybrid";
+}
+
+const char* expanderCharacterName (ExpanderCharacter c) noexcept
+{
+    switch (c)
+    {
+        case ExpanderCharacter::Custom:     return "Custom";
+        case ExpanderCharacter::Gentle:     return "Gentle";
+        case ExpanderCharacter::Moderate:   return "Moderate";
+        case ExpanderCharacter::Aggressive: return "Aggressive";
+        case ExpanderCharacter::Adaptive:   return "Adaptive";
+        case ExpanderCharacter::Count:      break;
+    }
+    return "Custom";
+}
+
+const char* floorModeName (FloorMode f) noexcept
+{
+    switch (f)
+    {
+        case FloorMode::Auto:   return "Auto";
+        case FloorMode::Hold:   return "Hold";
+        case FloorMode::Manual: return "Manual";
+        case FloorMode::Count:  break;
+    }
+    return "Auto";
+}
+
+const char* sidechainSourceName (SidechainSource s) noexcept
+{
+    return s == SidechainSource::External ? "External" : "Internal";
+}
+
+const char* coordinationName (Coordination c) noexcept
+{
+    return c == Coordination::Serial ? "Serial" : "Coordinated";
+}
+
+const char* oversamplingName (Oversampling o) noexcept
+{
+    switch (o)
+    {
+        case Oversampling::X1:    return "1x";
+        case Oversampling::X2:    return "2x";
+        case Oversampling::X4:    return "4x";
+        case Oversampling::X8:    return "8x";
+        case Oversampling::Count: break;
+    }
+    return "4x";
+}
+
+} // namespace zygote::dsp

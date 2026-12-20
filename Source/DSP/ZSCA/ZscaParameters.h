@@ -1,0 +1,163 @@
+#pragma once
+
+#include <cstdint>
+
+namespace zygote::dsp
+{
+/** Operating modes. Each mode is a processing *strategy* (internal constants of the analysis,
+    tail-preservation, floor-tracking and limiter engines; docs/DSP_MATHEMATICS.md section 10),
+    not merely a set of user-parameter values. */
+enum class ZscaMode : std::uint8_t
+{
+    VocalCleanup = 0,
+    Podcast,
+    Broadcast,
+    Singing,
+    Streaming,
+    Instrumental,
+    TransientControl,
+    Transparent,
+    Count
+};
+inline constexpr int kNumModes = static_cast<int> (ZscaMode::Count);
+
+/** Level detector used by the gate and by the expander.
+      Peak   - sample peak with instantaneous attack and a short release (dBFS);
+      Rms    - mean-square power, AES17 scale (a full-scale sine reads 0 dBFS);
+      Hybrid - decisions to open on the peak level, decisions to close on the RMS level. */
+enum class DetectorMode : std::uint8_t
+{
+    Peak = 0,
+    Rms,
+    Hybrid,
+    Count
+};
+
+/** Expander curve family. Custom uses ratio and knee as set; Gentle/Moderate/Aggressive are fixed
+    documented curves; Adaptive derives threshold and ratio from the tracked noise floor. */
+enum class ExpanderCharacter : std::uint8_t
+{
+    Custom = 0,
+    Gentle,
+    Moderate,
+    Aggressive,
+    Adaptive,
+    Count
+};
+
+/** Noise-floor estimate used by Dynamic Floor Management (and by the gate's floor target).
+      Auto   - tracked continuously, frozen during signal activity;
+      Hold   - frozen at the current estimate;
+      Manual - the value of floorValueDb. */
+enum class FloorMode : std::uint8_t
+{
+    Auto = 0,
+    Hold,
+    Manual,
+    Count
+};
+
+enum class SidechainSource : std::uint8_t
+{
+    Internal = 0,
+    External,
+    Count
+};
+
+/** How the downward gains of gate and expander are combined (docs/DSP_MATHEMATICS.md section 8).
+      Coordinated - the deeper of the two attenuations applies, tail preservation relieves both;
+      Serial      - classic chain: attenuations add in dB (product of linear gains). */
+enum class Coordination : std::uint8_t
+{
+    Coordinated = 0,
+    Serial,
+    Count
+};
+
+/** Oversampling factor of the limiter's true-peak detector and soft clipper: 1 << index. */
+enum class Oversampling : std::uint8_t
+{
+    X1 = 0,
+    X2,
+    X4,
+    X8,
+    Count
+};
+
+const char* modeName (ZscaMode) noexcept;
+const char* detectorName (DetectorMode) noexcept;
+const char* expanderCharacterName (ExpanderCharacter) noexcept;
+const char* floorModeName (FloorMode) noexcept;
+const char* sidechainSourceName (SidechainSource) noexcept;
+const char* coordinationName (Coordination) noexcept;
+const char* oversamplingName (Oversampling) noexcept;
+inline int oversamplingFactor (Oversampling o) noexcept { return 1 << static_cast<int> (o); }
+
+/** User-facing parameters in natural units (always honoured exactly). */
+struct GateParameters
+{
+    bool enabled          = true;
+    double thresholdDb    = -50.0;  // open threshold, dBFS (detector scale)
+    double rangeDb        = 40.0;   // attenuation when closed (0 = no gating)
+    double attackMs       = 1.0;    // duration of the opening ramp
+    double holdMs         = 60.0;
+    double releaseMs      = 150.0;  // duration of the closing ramp
+    double hysteresisDb   = 6.0;    // close threshold = threshold - hysteresis
+    double floorDb        = -120.0; // residual-noise target (dBFS); -120 = off
+    DetectorMode detector = DetectorMode::Hybrid;
+    double preservation   = 0.5;    // 0..1, Vocal Tail Preservation amount
+    double breath         = 0.0;    // 0..1, keeps low-level content above the floor (breaths)
+};
+
+struct ExpanderParameters
+{
+    bool enabled                = false;
+    double thresholdDb          = -45.0;
+    double ratio                = 2.0;  // 1..10 (downward, R:1 below threshold)
+    double kneeDb               = 6.0;
+    double attackMs             = 3.0;  // gain recovery when the level rises
+    double releaseMs            = 120.0;// gain decrease when the level falls
+    double rangeDb              = 20.0; // maximum attenuation
+    DetectorMode detector       = DetectorMode::Rms;
+    ExpanderCharacter character = ExpanderCharacter::Custom;
+    double floorOffsetDb        = 10.0; // Adaptive: threshold above the tracked floor
+    double adaptiveRelease      = 0.5;  // 0..1, release lengthening on coherent tails
+};
+
+struct LimiterParameters
+{
+    bool enabled              = true;
+    double inputDb            = 0.0;   // drive into the limiter
+    double thresholdDb        = -1.0;  // start of soft limiting (clamped to the ceiling)
+    double ceilingDb          = -1.0;  // maximum output peak (sample or true peak)
+    double releaseMs          = 60.0;
+    double lookaheadMs        = 1.5;   // attack window
+    bool truePeak             = true;
+    Oversampling oversampling = Oversampling::X4;
+    double softClip           = 0.0;   // 0..1, pre-limiter soft clipper amount
+    double transient          = 0.5;   // 0..1, transient-aware trajectory amount
+    double link               = 1.0;   // 0..1, stereo link of the limiter
+};
+
+struct ZscaParameters
+{
+    ZscaMode mode               = ZscaMode::VocalCleanup;
+    double inputGainDb          = 0.0;
+    double outputGainDb         = 0.0;
+    double stereoLink           = 1.0;   // 0..1, gate/expander detection link
+    bool bypass                 = false;
+    SidechainSource sidechain   = SidechainSource::Internal;
+    double sidechainHpfHz       = 20.0;  // 20 = off
+    double sidechainLpfHz       = 20000.0; // 20000 = off
+    bool sidechainListen        = false;
+    double lookaheadMs          = 1.0;   // gate/expander lookahead
+    Coordination coordination   = Coordination::Coordinated;
+    FloorMode floorMode         = FloorMode::Auto;
+    double floorValueDb         = -70.0; // Manual floor
+
+    GateParameters gate;
+    ExpanderParameters expander;
+    LimiterParameters limiter;
+};
+
+} // namespace zygote::dsp

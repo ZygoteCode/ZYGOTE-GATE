@@ -1,0 +1,81 @@
+// JUCE-side integration tests: parameters, state, bus layouts, processing through the plugin class.
+#include "PluginProcessor/PluginProcessor.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <set>
+
+using zygote::ZygoteGateProcessor;
+namespace id = zygote::params::id;
+
+TEST_CASE ("Plugin exposes every parameter with a unique stable ID", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor p;
+    const auto& params = p.getParameters();
+    REQUIRE (params.size() == zygote::params::kNumParameters);
+    std::set<juce::String> ids;
+    for (auto* param : params)
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param);
+        REQUIRE (ranged != nullptr);
+        ids.insert (ranged->getParameterID());
+    }
+    CHECK ((int) ids.size() == zygote::params::kNumParameters);
+    for (const auto* pid : zygote::params::kAllIds)
+        CHECK (ids.count (pid) == 1);
+    CHECK (p.getBypassParameter() != nullptr);
+}
+
+TEST_CASE ("Plugin supports mono and stereo, rejects mismatched layouts", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor p;
+    juce::AudioProcessor::BusesLayout stereo, mono, mismatch;
+    stereo.inputBuses.add (juce::AudioChannelSet::stereo());
+    stereo.inputBuses.add (juce::AudioChannelSet::disabled());
+    stereo.outputBuses.add (juce::AudioChannelSet::stereo());
+    mono.inputBuses.add (juce::AudioChannelSet::mono());
+    mono.inputBuses.add (juce::AudioChannelSet::mono());
+    mono.outputBuses.add (juce::AudioChannelSet::mono());
+    mismatch.inputBuses.add (juce::AudioChannelSet::mono());
+    mismatch.outputBuses.add (juce::AudioChannelSet::stereo());
+    CHECK (p.checkBusesLayoutSupported (stereo));
+    CHECK (p.checkBusesLayoutSupported (mono));
+    CHECK_FALSE (p.checkBusesLayoutSupported (mismatch));
+}
+
+TEST_CASE ("Plugin state round-trips through get/setStateInformation", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor a, b;
+    auto* thr = a.getValueTreeState().getParameter (id::gateThreshold);
+    auto* ceil = a.getValueTreeState().getParameter (id::limCeiling);
+    thr->setValueNotifyingHost (thr->convertTo0to1 (-37.5f));
+    ceil->setValueNotifyingHost (ceil->convertTo0to1 (-2.0f));
+    juce::MemoryBlock block;
+    a.getStateInformation (block);
+    b.setStateInformation (block.getData(), (int) block.getSize());
+    auto* thrB = b.getValueTreeState().getParameter (id::gateThreshold);
+    auto* ceilB = b.getValueTreeState().getParameter (id::limCeiling);
+    CHECK (std::abs (thrB->convertFrom0to1 (thrB->getValue()) + 37.5f) < 0.05f);
+    CHECK (std::abs (ceilB->convertFrom0to1 (ceilB->getValue()) + 2.0f) < 0.01f);
+}
+
+TEST_CASE ("Plugin processes a stereo block with finite output", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::Random rng (7);
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < 512; ++i)
+            buffer.setSample (c, i, 0.25f * (rng.nextFloat() * 2.0f - 1.0f));
+    juce::MidiBuffer midi;
+    p.processBlock (buffer, midi);
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < 512; ++i)
+            REQUIRE (std::isfinite (buffer.getSample (c, i)));
+}
