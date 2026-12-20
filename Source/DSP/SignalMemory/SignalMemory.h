@@ -73,7 +73,7 @@ private:
                   activity only (stationary noise can never become 'program' and block the floor)
       tail        tail confidence in [0, 1]: decaying (slope < -decayMin) and above the floor,
                   S(L_st - F; 3, 9); smoothed 20 ms
-      confidence  of the floor estimate: S(near-floor time fraction; 0.05, 0.25) x S(A - F; 8, 20)
+      confidence  of the floor estimate: S(near-floor time fraction over ~3 s; 0.03, 0.15) x S(A - F; 8, 20)
       onsetRate   leaky count of onsets (tau 1 s), events per second */
 class SignalMemory
 {
@@ -250,7 +250,7 @@ public:
     [[nodiscard]] double tail() const noexcept { return tailValue; }
     [[nodiscard]] double confidence() const noexcept
     {
-        return smoothstep (nearFraction, 0.05, 0.25) * smoothstep (activeLevelDb - floorDb, 8.0, 20.0);
+        return smoothstep (nearFraction, 0.03, 0.15) * smoothstep (activeLevelDb - floorDb, 8.0, 20.0);
     }
     [[nodiscard]] double onsetRate() const noexcept { return onsetAcc * (1.0 - aOnset) * fs; }
     [[nodiscard]] double activeSeconds() const noexcept { return (double) activeRun / fs; }

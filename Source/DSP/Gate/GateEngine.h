@@ -24,7 +24,7 @@ namespace zygote::dsp
                   floor; T_tail = T_c - P max(0, T_c - (F + m_t)). A plateau (noise, room tone)
                   ends the tail, so a low T_tail never holds the gate open on noise.
       adaptive hold  hold_eff = hold + lookahead + P k_g g_med, g_med = median of the recent
-                  inter-word gaps (< 0.6 s), learned from this signal: short gaps of the current
+                  inter-word gaps (< 0.35 s, bounded to 20-250 ms), learned from this signal: short gaps of the current
                   speaker are bridged instead of chopped.
       re-open window for 'w' after closing starts, the open threshold is lowered to
                   T_ro = max(T_o - P d_ro, F + m_t + 3): weak word-final consonants re-open.
@@ -232,12 +232,13 @@ private:
         sinceClose = 0;
     }
 
-    /** Median tracker of short gaps (< 0.6 s) between speech segments, 5 ms steps. */
+    /** Median tracker of inter-word gaps (< 0.35 s; phrase pauses are longer and must not be learned),
+        5 ms steps, bounded to 20-250 ms. */
     void learnGap() noexcept
     {
         const double gap = (double) belowSamples / fs;
-        if (gap > 0.005 && gap < 0.6)
-            gapMedianS = std::clamp (gapMedianS + (gap > gapMedianS ? 0.005 : -0.005), 0.02, 0.4);
+        if (gap > 0.005 && gap < 0.35)
+            gapMedianS = std::clamp (gapMedianS + (gap > gapMedianS ? 0.005 : -0.005), 0.02, 0.25);
     }
 
     double fs = 48000.0, aRange = 0.0;

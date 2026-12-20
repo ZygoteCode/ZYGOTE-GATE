@@ -1,5 +1,7 @@
 #include "PluginProcessor/PluginProcessor.h"
 
+#include "PluginEditor/PluginEditor.h"
+
 namespace zygote
 {
 ZygoteGateProcessor::ZygoteGateProcessor()
@@ -7,12 +9,18 @@ ZygoteGateProcessor::ZygoteGateProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state (*this, nullptr, "ZYGOTE_GATE_STATE", params::createParameterLayout()),
+      state (*this, &undoManager, "ZYGOTE_GATE_STATE", params::createParameterLayout()),
       reader (state)
 {
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (params::id::bypass));
     jassert (bypassParameter != nullptr);
     zsca.setParameters (reader.read());
+    startTimerHz (4);
+}
+
+ZygoteGateProcessor::~ZygoteGateProcessor()
+{
+    stopTimer();
 }
 
 const juce::String ZygoteGateProcessor::getName() const
@@ -41,6 +49,7 @@ void ZygoteGateProcessor::prepareToPlay (double sampleRate, int maximumExpectedS
 {
     zsca.setParameters (reader.read());
     zsca.prepare (sampleRate, maximumExpectedSamplesPerBlock, juce::jmax (1, getMainBusNumInputChannels()));
+    latencyFromDsp.store (zsca.getLatencySamples());
     setLatencySamples (zsca.getLatencySamples());
 }
 
@@ -66,11 +75,102 @@ void ZygoteGateProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     zsca.setParameters (reader.read());
     zsca.process (main.getArrayOfWritePointers(), numMain, sc, numSc, numSamples);
+    latencyFromDsp.store (zsca.getLatencySamples(), std::memory_order_relaxed);
+    publishMeters();
+}
+
+void ZygoteGateProcessor::publishMeters() noexcept
+{
+    const auto& t = zsca.getBlockTelemetry();
+    constexpr auto relaxed = std::memory_order_relaxed;
+    for (int c = 0; c < 2; ++c)
+    {
+        MeterState::raise (meters.inputPeak[c], t.inputPeak[c]);
+        MeterState::raise (meters.outputPeak[c], t.outputPeak[c]);
+    }
+    MeterState::raise (meters.outputTruePeak, t.outputTruePeak);
+    MeterState::raise (meters.gateGr, t.gateGrMax);
+    MeterState::raise (meters.expanderGr, t.expanderGrMax);
+    MeterState::raise (meters.downwardGr, t.downwardGrMax);
+    MeterState::raise (meters.limiterGr, t.limiterGrMax);
+    MeterState::raise (meters.transientness, t.transientness);
+    if (t.active)
+    {
+        meters.activeSeen.store (true, relaxed);
+        meters.autoActiveSeen.store (true, relaxed);
+        MeterState::raise (meters.autoInputPeak, juce::jmax (t.inputPeak[0], t.inputPeak[1]));
+    }
+    meters.onsetRate.store ((float) zsca.getSignalMemory().onsetRate(), relaxed);
+    meters.inputRmsDb.store (t.inputRmsDb, relaxed);
+    meters.outputRmsDb.store (t.outputRmsDb, relaxed);
+    meters.floorDb.store (t.floorDb, relaxed);
+    meters.floorConfidence.store (t.floorConfidence, relaxed);
+    meters.tail.store (t.tail, relaxed);
+    meters.holdProgress.store (t.holdProgress, relaxed);
+    meters.gateOpenDb.store (t.gateOpenDb, relaxed);
+    meters.expanderLevelDb.store (t.expanderLevelDb, relaxed);
+    meters.programLevelDb.store ((float) zsca.getSignalMemory().activeLevel(), relaxed);
+    meters.gateState.store (t.gateState, relaxed);
+    meters.safetyClamps.store (t.safetyClamps, relaxed);
+    meters.ceilingOvers.fetch_add (t.ceilingOvers, relaxed);
+    meters.numChannels.store (juce::jmin (2, getMainBusNumInputChannels()), relaxed);
+}
+
+void ZygoteGateProcessor::timerCallback()
+{
+    // Latency follows the lookahead / oversampling parameters; reported from the message thread.
+    const int latency = latencyFromDsp.load (std::memory_order_relaxed);
+    if (latency != getLatencySamples())
+        setLatencySamples (latency);
+    if (++timerTicks % 2 == 0)
+        autoController.update();
 }
 
 juce::AudioProcessorParameter* ZygoteGateProcessor::getBypassParameter() const
 {
     return bypassParameter;
+}
+
+presets::PresetManager& ZygoteGateProcessor::getPresetManager()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (presetManager == nullptr)
+        presetManager = std::make_unique<presets::PresetManager> (state);
+    return *presetManager;
+}
+
+void ZygoteGateProcessor::toggleComparison()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    auto current = state.copyState();
+    if (! otherSlot.isValid())
+        otherSlot = current.createCopy();
+    const auto incoming = otherSlot;
+    otherSlot = current;
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() != params::id::bypass)
+        {
+            const auto child = incoming.getChildWithProperty ("id", ranged->getParameterID());
+            if (child.isValid())
+            {
+                ranged->beginChangeGesture();
+                ranged->setValueNotifyingHost (ranged->convertTo0to1 ((float) (double) child.getProperty ("value")));
+                ranged->endChangeGesture();
+            }
+        }
+    comparingB = ! comparingB;
+}
+
+void ZygoteGateProcessor::resetToDefaults()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    for (auto* p : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() != params::id::bypass)
+        {
+            ranged->beginChangeGesture();
+            ranged->setValueNotifyingHost (ranged->getDefaultValue());
+            ranged->endChangeGesture();
+        }
 }
 
 void ZygoteGateProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -85,12 +185,15 @@ void ZygoteGateProcessor::setStateInformation (const void* data, int sizeInBytes
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (state.state.getType()))
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            state.replaceState (juce::ValueTree::fromXml (*xml)); // v1: no migration needed yet
+            undoManager.clearUndoHistory();
+        }
 }
 
 juce::AudioProcessorEditor* ZygoteGateProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new ZygoteGateEditor (*this);
 }
 
 } // namespace zygote

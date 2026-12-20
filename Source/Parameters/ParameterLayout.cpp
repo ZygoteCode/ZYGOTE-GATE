@@ -1,5 +1,7 @@
 #include "Parameters/ParameterLayout.h"
 
+#include "DSP/ZSCA/ZscaStrategy.h"
+
 namespace zygote::params
 {
 namespace
@@ -121,6 +123,67 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addFloat (layout, id::limTransient, "Transient Awareness", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) l.transient, formatPercent, "");
     addFloat (layout, id::limLink, "Limiter Link", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) l.link, formatPercent, "");
     return layout;
+}
+
+//==================================================================================================
+void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode mode)
+{
+    const auto d = dsp::modeDefaults (mode);
+    auto set = [&state] (const char* pid, double value) {
+        if (auto* p = state.getParameter (pid))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+            p->endChangeGesture();
+        }
+    };
+    auto setBool = [&set] (const char* pid, bool v) { set (pid, v ? 1.0 : 0.0); };
+    auto setChoice = [&set] (const char* pid, int index) { set (pid, (double) index); };
+
+    set (id::scHpf, d.sidechainHpfHz);
+    set (id::scLpf, d.sidechainLpfHz);
+    set (id::lookahead, d.lookaheadMs);
+    set (id::stereoLink, d.stereoLink);
+    setChoice (id::coordination, (int) d.coordination);
+
+    const auto& g = d.gate;
+    setBool (id::gateOn, g.enabled);
+    set (id::gateThreshold, g.thresholdDb);
+    set (id::gateRange, g.rangeDb);
+    set (id::gateAttack, g.attackMs);
+    set (id::gateHold, g.holdMs);
+    set (id::gateRelease, g.releaseMs);
+    set (id::gateHysteresis, g.hysteresisDb);
+    set (id::gateFloor, g.floorDb);
+    setChoice (id::gateDetector, (int) g.detector);
+    set (id::gatePreserve, g.preservation);
+    set (id::gateBreath, g.breath);
+
+    const auto& e = d.expander;
+    setBool (id::expOn, e.enabled);
+    set (id::expThreshold, e.thresholdDb);
+    set (id::expRatio, e.ratio);
+    set (id::expKnee, e.kneeDb);
+    set (id::expAttack, e.attackMs);
+    set (id::expRelease, e.releaseMs);
+    set (id::expRange, e.rangeDb);
+    setChoice (id::expDetector, (int) e.detector);
+    setChoice (id::expCharacter, (int) e.character);
+    set (id::expFloorOffset, e.floorOffsetDb);
+    set (id::expAdaptiveRelease, e.adaptiveRelease);
+
+    const auto& l = d.limiter;
+    setBool (id::limOn, l.enabled);
+    set (id::limInput, l.inputDb);
+    set (id::limThreshold, l.thresholdDb);
+    set (id::limCeiling, l.ceilingDb);
+    set (id::limRelease, l.releaseMs);
+    set (id::limLookahead, l.lookaheadMs);
+    setBool (id::limTruePeak, l.truePeak);
+    setChoice (id::limOversampling, (int) l.oversampling);
+    set (id::limSoftClip, l.softClip);
+    set (id::limTransient, l.transient);
+    set (id::limLink, l.link);
 }
 
 //==================================================================================================

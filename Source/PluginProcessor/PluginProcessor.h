@@ -4,18 +4,51 @@
 
 #include "DSP/ZSCA/ZscaProcessor.h"
 #include "Parameters/ParameterLayout.h"
+#include "Presets/PresetManager.h"
+#include "Utilities/AutoController.h"
 
 namespace zygote
 {
+/** Lock-free meter values published by the audio thread once per block and read by the GUI.
+    "Accumulated" fields hold the maximum since the GUI last read them (raise with a
+    compare-exchange loop, read-and-clear with exchange), so no short event is lost whatever the
+    host block size. The other fields hold the latest value. */
+struct MeterState
+{
+    // accumulated maxima
+    std::atomic<float> inputPeak[2] {}, outputPeak[2] {}, outputTruePeak {};
+    std::atomic<float> gateGr {}, expanderGr {}, downwardGr {}, limiterGr {};
+    std::atomic<float> transientness {};
+    std::atomic<bool> activeSeen { false };
+    // AUTO analysis (read only by the AutoController, so the GUI cannot steal its values)
+    std::atomic<float> autoInputPeak {};
+    std::atomic<bool> autoActiveSeen { false };
+    std::atomic<float> onsetRate {};
+    // latest values
+    std::atomic<float> inputRmsDb { -120.0f }, outputRmsDb { -120.0f };
+    std::atomic<float> floorDb { -120.0f }, floorConfidence {}, tail {}, holdProgress {};
+    std::atomic<float> gateOpenDb { -120.0f }, expanderLevelDb { -120.0f }, programLevelDb { -120.0f };
+    std::atomic<int> gateState { 0 }, numChannels { 2 };
+    std::atomic<long> safetyClamps { 0 }, ceilingOvers { 0 };
+
+    static void raise (std::atomic<float>& a, float v) noexcept
+    {
+        float current = a.load (std::memory_order_relaxed);
+        while (v > current && ! a.compare_exchange_weak (current, v, std::memory_order_relaxed)) {}
+    }
+    static float take (std::atomic<float>& a) noexcept { return a.exchange (0.0f, std::memory_order_relaxed); }
+};
+
 /** ZYGOTE GATE audio processor (JUCE side).
 
     All signal processing lives in the JUCE-independent zygote_gate_dsp library; this class only
-    adapts host callbacks, buses (main + optional external sidechain), parameters and state. */
-class ZygoteGateProcessor final : public juce::AudioProcessor
+    adapts host callbacks, buses (main + optional external sidechain), parameters, state, latency
+    reporting, presets, undo/redo, A/B comparison and meters to it. */
+class ZygoteGateProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
     ZygoteGateProcessor();
-    ~ZygoteGateProcessor() override = default;
+    ~ZygoteGateProcessor() override;
 
     //==============================================================================
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
@@ -41,18 +74,42 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorParameter* getBypassParameter() const override;
+
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept { return state; }
+    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
+    const MeterState& getMeters() const noexcept { return meters; }
+
+    /** Created on first use, on the message thread (it reads preset files). */
+    presets::PresetManager& getPresetManager();
+    AutoController& getAutoController() noexcept { return autoController; }
+
+    /** A/B comparison (message thread): swaps the current settings with the other slot. */
+    void toggleComparison();
+    [[nodiscard]] bool isComparingB() const noexcept { return comparingB; }
+
+    /** Writes every parameter's default value (message thread). */
+    void resetToDefaults();
 
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
 private:
     juce::AudioProcessorEditor* createEditor() override;
+    void publishMeters() noexcept;
+    void timerCallback() override;
 
+    juce::UndoManager undoManager { 30000, 30 };
     juce::AudioProcessorValueTreeState state;
     params::ParameterReader reader;
     dsp::ZscaProcessor zsca;
+    MeterState meters;
     juce::AudioParameterBool* bypassParameter = nullptr;
+    std::unique_ptr<presets::PresetManager> presetManager;
+    AutoController autoController { *this };
+    std::atomic<int> latencyFromDsp { 0 };
+    juce::ValueTree otherSlot;
+    bool comparingB = false;
+    int timerTicks = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ZygoteGateProcessor)
 };

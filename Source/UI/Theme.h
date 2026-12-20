@@ -4,7 +4,8 @@
 
 namespace zygote::ui
 {
-/** Visual identity: dark graphite, restrained metal, one accent colour per AVDA contribution.
+/** Visual identity shared with ZYGOTE COMP: dark graphite, restrained metal, one accent colour per
+    ZSCA module (gate cyan, expander violet, limiter amber, floor green, tail yellow).
     Text colours keep at least ~7:1 contrast against the panels (WCAG AAA for body text). */
 namespace colours
 {
@@ -17,7 +18,12 @@ namespace colours
     inline const juce::Colour textPrimary  { 0xffe8eaee };
     inline const juce::Colour textSecondary{ 0xffa3aab5 };
     inline const juce::Colour textMuted    { 0xff6f7782 };
-    inline const juce::Colour accent       { 0xff62c6e4 }; // main accent (leveling)
+    inline const juce::Colour accent       { 0xff62c6e4 }; // main accent (gate)
+    inline const juce::Colour gate         { 0xff62c6e4 };
+    inline const juce::Colour expander     { 0xffad86f5 };
+    inline const juce::Colour limiter      { 0xfff0aa3c };
+    inline const juce::Colour floorTrack   { 0xff5fd394 };
+    inline const juce::Colour tail         { 0xfff2d65e };
     inline const juce::Colour leveler      { 0xff62c6e4 };
     inline const juce::Colour peak         { 0xfff0aa3c };
     inline const juce::Colour sibilance    { 0xffad86f5 };

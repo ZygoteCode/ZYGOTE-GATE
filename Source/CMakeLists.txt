@@ -18,7 +18,14 @@ endif()
 
 target_sources(zygate_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/PluginProcessor/PluginProcessor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/PluginEditor/PluginEditor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Parameters/ParameterLayout.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Presets/PresetManager.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Utilities/AutoController.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/PresetBar.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/ZygoteLookAndFeel.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/Meters.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
 )
 
 target_include_directories(zygate_plugin_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")

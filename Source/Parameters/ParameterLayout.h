@@ -97,6 +97,18 @@ inline constexpr int kStateVersion = 1;
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
+/** Parameters that describe the session or monitoring rather than a sound, and are therefore never
+    stored in or recalled from presets: bypass, sidechain source (routing) and sidechain listen. */
+inline bool isExcludedFromPresets (const juce::String& parameterId)
+{
+    return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen;
+}
+
+/** Writes the user-parameter values suggested by a mode (dsp::modeDefaults) into the state, as
+    host-visible parameter changes. Global gains, bypass, sidechain routing and listen are kept.
+    Message thread only. */
+void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode mode);
+
 /** Cached raw-value pointers, read once per audio block into DSP parameters (RT-safe). */
 class ParameterReader
 {
