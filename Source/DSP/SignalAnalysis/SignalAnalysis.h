@@ -2,9 +2,11 @@
 
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/OnePole.h"
+#include "DSP/Filters/Polyphase.h"
 #include "DSP/Filters/Svf.h"
 
 #include <array>
+#include <vector>
 
 namespace zygote::dsp
 {
@@ -56,7 +58,12 @@ private:
       hfOnset   L_HF(2 ms) - L_HF(30 ms): onsets of high-frequency energy (fricatives, plosive bursts)
       tilt      L_HF - L_MID: spectral balance; voiced speech about -20 to -35 dB (steep formant
                 roll-off), breaths about -12 to -3 dB (broadband noise), fricatives >= 0 dB
-    Cost: 3 SVFs and ~12 one-poles per sample. No FFT. */
+      harmonicity  h in [0, 1] (4.4): largest normalised autocorrelation of the mid band over the
+                lags of 80-800 Hz, on a ~6 kHz boxcar-decimated copy, 25 ms window, every 10 ms,
+                smoothed 50 ms. Sung or played tones and voiced speech read 0.6-0.95, broadband
+                noise below 0.2: the floor tracker uses it to tell sustained tonal program from a
+                new stationary noise source.
+    Cost: 3 SVFs and ~12 one-poles per sample, plus ~70 short dot products every 10 ms. No FFT. */
 class SharedAnalysis
 {
 public:
@@ -65,6 +72,7 @@ public:
         double shortTermDb, onsetDb, decayDbPerS, modulationDb;
         std::array<double, 3> bandDb;
         double hfOnsetDb, tiltDb;
+        double harmonicity;
     };
 
     /** The band levels, the HF onset and the tilt are converted to dB every kSpectralInterval
@@ -87,6 +95,17 @@ public:
         lf.setParameters (250.0, 0.7071067811865476, fs);
         mid.setParameters (1000.0, 0.5, fs);
         hf.setParameters (4000.0, 0.7071067811865476, fs);
+        // harmonicity: decimate to ~6 kHz, 25 ms window (a multiple of 8 for the SIMD dot), lags
+        // of 80-800 Hz
+        decim = std::max (1, (int) std::lround (fs / 6000.0));
+        const double rate = fs / decim;
+        acWindow = ((int) std::lround (0.025 * rate) + 7) & ~7;
+        lagMin = std::max (2, (int) std::floor (rate / 800.0));
+        lagMax = std::max (lagMin + 1, (int) std::ceil (rate / 80.0));
+        acLength = acWindow + lagMax + 8;
+        acHistory.assign ((std::size_t) (2 * acLength), 0.0f);
+        acEvery = std::max (1, (int) std::lround (0.010 * rate));
+        aHarm = onePoleCoefficient (0.050, rate / acEvery); // 50 ms at the update rate (~100 Hz)
         reset();
     }
 
@@ -100,6 +119,12 @@ public:
         bands = { 0.0, 0.0, 0.0 };
         hfFast = hfSlow = 0.0;
         spectralCounter = kSpectralInterval - 1; // first sample computes the dB values
+        std::fill (acHistory.begin(), acHistory.end(), 0.0f);
+        acPos = 0;
+        decimAcc = 0.0;
+        decimCount = acCount = 0;
+        harmonicity = 0.0;
+        f.harmonicity = 0.0;
         f.bandDb = { -120.0, -120.0, -120.0 };
         f.hfOnsetDb = 0.0;
         f.tiltDb = 0.0;
@@ -149,6 +174,21 @@ public:
             bands[(std::size_t) b] = in[b] + aSt * (bands[(std::size_t) b] - in[b]);
         hfFast = in[2] + aFast * (hfFast - in[2]);
         hfSlow = in[2] + aSlow * (hfSlow - in[2]);
+        // harmonicity of the mid band (boxcar decimation, autocorrelation every ~10 ms)
+        decimAcc += b1;
+        if (++decimCount >= decim)
+        {
+            pushDecimated ((float) (decimAcc / decim));
+            decimAcc = 0.0;
+            decimCount = 0;
+            if (++acCount >= acEvery)
+            {
+                acCount = 0;
+                const double raw = updateHarmonicity();
+                harmonicity = raw + aHarm * (harmonicity - raw);
+                f.harmonicity = clamp01 (harmonicity);
+            }
+        }
         if (++spectralCounter >= kSpectralInterval)
         {
             spectralCounter = 0;
@@ -163,6 +203,34 @@ public:
     [[nodiscard]] const Features& features() const noexcept { return f; }
 
 private:
+    void pushDecimated (float v) noexcept
+    {
+        acPos = (acPos == 0) ? acLength - 1 : acPos - 1;
+        acHistory[(std::size_t) acPos] = v;
+        acHistory[(std::size_t) (acPos + acLength)] = v; // mirrored: contiguous windows
+    }
+
+    /** Largest normalised autocorrelation over the lag range (0 for silence). */
+    double updateHarmonicity() noexcept
+    {
+        const float* x = acHistory.data() + acPos; // x[0] = newest
+        const double e0 = PolyphaseInterpolatorF::dot (x, x, acWindow);
+        if (e0 < 1.0e-10 * acWindow)
+            return 0.0;
+        double eLag = PolyphaseInterpolatorF::dot (x + lagMin, x + lagMin, acWindow);
+        double best = 0.0;
+        for (int lag = lagMin; lag <= lagMax; ++lag)
+        {
+            const double r = PolyphaseInterpolatorF::dot (x, x + lag, acWindow);
+            if (r > 0.0 && eLag > 0.0)
+                best = std::max (best, r / std::sqrt (e0 * eLag));
+            // slide the energy of the lagged window by one sample
+            const double out = x[lag], in = x[lag + acWindow];
+            eLag += in * in - out * out;
+        }
+        return best;
+    }
+
     double fs = 48000.0;
     double aSt = 0.0, aFast = 0.0, aSlow = 0.0, aSlope = 0.0, aSlow100 = 0.0, aMod = 0.0;
     double st = 0.0, fast = 0.0, slow = 0.0, slope = 0.0, level100 = -120.0, modulation = 0.0;
@@ -170,6 +238,11 @@ private:
     std::array<double, 3> bands { 0.0, 0.0, 0.0 };
     double hfFast = 0.0, hfSlow = 0.0;
     int spectralCounter = 0;
+    // harmonicity
+    std::vector<float> acHistory = std::vector<float> (64, 0.0f);
+    int decim = 8, acWindow = 152, lagMin = 7, lagMax = 75, acLength = 235, acEvery = 60;
+    int acPos = 0, decimCount = 0, acCount = 0;
+    double decimAcc = 0.0, harmonicity = 0.0, aHarm = 0.0;
     int slopeDelay = 1;
     DelayLine levelHistory;
     Svf lf, mid, hf;

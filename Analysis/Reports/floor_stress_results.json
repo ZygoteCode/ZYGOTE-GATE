@@ -1,0 +1,40 @@
+[
+  {
+    "signal": "continuous singing (VocalSet)",
+    "floor_error_mean_db": -30.099873503063666,
+    "floor_error_max_db": -25.274147033691406,
+    "time_floor_over_6db_pct": 0.0,
+    "downward_gain_on_program_mean_db": 0.0,
+    "downward_gain_on_program_p5_db": 0.0
+  },
+  {
+    "signal": "continuous music (synthetic)",
+    "floor_error_mean_db": -31.421491847208774,
+    "floor_error_max_db": -31.048324584960938,
+    "time_floor_over_6db_pct": 0.0,
+    "downward_gain_on_program_mean_db": 0.0,
+    "downward_gain_on_program_p5_db": 0.0
+  },
+  {
+    "signal": "speech with pauses (reference)",
+    "floor_error_mean_db": -1.9699181189594848,
+    "floor_error_max_db": -0.028713226318359375,
+    "time_floor_over_6db_pct": 0.0,
+    "downward_gain_on_program_mean_db": -0.05104875519394975,
+    "downward_gain_on_program_p5_db": -0.003676207223907112
+  },
+  {
+    "signal": "noise lead-in, then continuous singing",
+    "floor_error_mean_db": -3.806331009013725,
+    "floor_error_max_db": -1.9615821838378906,
+    "time_floor_over_6db_pct": 0.0,
+    "downward_gain_on_program_mean_db": -0.0017864360883298883,
+    "downward_gain_on_program_p5_db": 0.0
+  },
+  {
+    "signal": "steady hum appears at 10 s",
+    "time_to_acquire_hum_s": 6.93,
+    "floor_at_35_40s_db": -42.887136608902615,
+    "hum_aes17_db": -42.0
+  }
+]

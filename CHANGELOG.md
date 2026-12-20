@@ -55,6 +55,13 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   keyboard navigation (Tab, arrow keys, Ctrl+Z / Ctrl+Y) with visible focus; checked at 1x and 2x pixel
   density at the minimum, default and maximum window sizes. Default window 1280 x 860.
 
+- **Floor tracking on continuous program**: a harmonicity measure (normalised autocorrelation of the mid band,
+  80-800 Hz) and a long-term stationarity check now freeze the floor during sustained singing and legato music,
+  which have little syllabic modulation. Stress test with continuous VocalSet singing and continuous synthetic
+  music plus -60 dBFS noise: the floor was over-estimated by 11 / 27 dB on average (soft passages attenuated by
+  up to 9 dB); now never over-estimated and 0.0 dB applied to the program. A steady hum is still acquired as
+  the new floor (6.9 s). Speech-with-pauses tracking unchanged.
+
 ### Not added (measured)
 - **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
   realizable low-latency crossover a 3-band expander removed only 0.05-0.2 dB more noise during speech than the

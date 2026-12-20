@@ -67,10 +67,17 @@ private:
       active      voice/signal activity with hysteresis (on: L_st > F + 9 dB, off after 200 ms
                   below F + 6 dB, ITU-T P.56-style hangover)
       activeLevel median of L_st while active (quantile tracker, 10 ms updates)
-      evidence    activity evidence in [0, 1]: S(L_st - F; 6, 12) x S(mod; 1, 2.5): only signals that
-                  are clearly above the floor AND modulated like speech or music freeze the rise, so a
-                  new steady noise source is acquired; the program level A is learned from modulated
-                  activity only (stationary noise can never become 'program' and block the floor)
+      evidence    activity evidence in [0, 1], the larger of
+                    modulated  S(L_st - F; 6, 12) x S(mod; 1, 2.5)  (speech, rhythmic music)
+                    tonal      S(L_st - F; 6, 12) x S(h; 0.35, 0.5) x (1 - S(T_stat; 1.5, 3 s))
+                  where h is the harmonicity (4.4: noise <= 0.27, chords >= 0.5, voices and solo
+                  instruments 0.8-0.99, measured) and T_stat the time the level has stayed
+                  stationary (2 s standard deviation of the 10 ms level below 1 dB). Sustained
+                  singing and legato music (little syllabic modulation, clearly tonal, changing)
+                  freeze the rise; a new steady noise source is acquired, and so is a steady hum or
+                  buzz once it has been stationary for a few seconds. The program level A is learned
+                  from modulated activity or from tonal activity that is still changing (T_stat <
+                  0.5 s), so a steady hum never becomes 'program'.
       tail        tail confidence in [0, 1]: decaying (slope < -decayMin) and above the floor,
                   S(L_st - F; 3, 9); smoothed 20 ms
       confidence  of the floor estimate: S(near-floor time fraction over ~3 s; 0.03, 0.15) x S(A - F; 8, 20)
@@ -103,6 +110,7 @@ public:
         for (auto& b : bandWindows)
             b.prepare (fs, 6.0);
         hangoverSamples = (long) std::lround (0.200 * fs);
+        ltDecimation = std::max (1, (int) std::lround (0.010 * fs));
         acquisitionSamples = (long) std::lround (1.0 * fs);
         startupSamples = (long) std::lround (0.050 * fs);
         settleSamples = (long) std::lround (0.300 * fs);
@@ -133,10 +141,16 @@ public:
         activeRun = inactiveRun = 0;
         blocksSinceProgram = 0;
         programSeconds = 0.0;
+        tonalSeconds = 0.0;
         pauseMean = -90.0;
         pauseSquare = 8100.0;
         pauseSeen = false;
         biasDb = 0.5;
+        ltRing.fill (0.0);
+        ltPos = ltCount = ltFilled = 0;
+        ltAcc = ltSum = ltSquare = 0.0;
+        ltSigma = 0.0;
+        stationarySeconds = 0.0;
     }
 
     void process (const SharedAnalysis::Features& f, const Settings& s) noexcept
@@ -179,10 +193,53 @@ public:
         const double sigma = pauseSeen ? std::sqrt (std::max (0.0, pauseSquare - pauseMean * pauseMean)) : 0.0;
         biasDb = std::clamp (kBiasPerSigma * sigma, 0.5, 4.0);
 
-        // Activity evidence: clearly above the floor AND modulated like speech or music. A steady
-        // signal (new noise source, hum) does not freeze the floor, so it is acquired.
+        // Long-term stationarity: standard deviation of the 10 ms mean level over 2 s, and how long
+        // it has stayed below 1 dB (hysteresis 1 / 1.5 dB).
+        ltAcc += lst;
+        if (++ltCount >= ltDecimation)
+        {
+            const double m = ltAcc / ltCount;
+            ltAcc = 0.0;
+            ltCount = 0;
+            const double old = ltRing[(std::size_t) ltPos];
+            ltRing[(std::size_t) ltPos] = m;
+            ltPos = (ltPos + 1) % kLtBlocks;
+            if (ltFilled < kLtBlocks)
+            {
+                ++ltFilled;
+                ltSum += m;
+                ltSquare += m * m;
+            }
+            else
+            {
+                ltSum += m - old;
+                ltSquare += m * m - old * old;
+            }
+            if (ltPos == 0) // exact recomputation once per cycle: no drift of the running sums
+            {
+                ltSum = ltSquare = 0.0;
+                for (double v : ltRing)
+                {
+                    ltSum += v;
+                    ltSquare += v * v;
+                }
+            }
+            const double mean = ltSum / ltFilled;
+            ltSigma = std::sqrt (std::max (0.0, ltSquare / ltFilled - mean * mean));
+            if (ltSigma < 1.0)
+                stationarySeconds += 0.010;
+            else if (ltSigma > 1.5)
+                stationarySeconds = 0.0;
+        }
+
+        // Activity evidence: clearly above the floor AND modulated like speech, or tonal and
+        // changing like singing or music. A steady signal (new noise source, and after a few
+        // seconds also a steady hum) does not freeze the floor, so it is acquired.
         const bool modulated = f.modulationDb > 1.5;
-        evidenceValue = smoothstep (lst - floorDb, 6.0, 12.0) * smoothstep (f.modulationDb, 1.0, 2.5);
+        const double above = smoothstep (lst - floorDb, 6.0, 12.0);
+        const double tonalEvidence = above * smoothstep (f.harmonicity, 0.35, 0.5) * (1.0 - smoothstep (stationarySeconds, 1.5, 3.0));
+        const bool tonal = f.harmonicity > 0.42 && stationarySeconds < 0.5; // tonal AND changing
+        evidenceValue = std::max (above * smoothstep (f.modulationDb, 1.0, 2.5), tonalEvidence);
 
         // --- Dynamic Floor Management -----------------------------------------------------------
         // Acquisition (first second): short window and fast rates; the first 50 ms (start-up of
@@ -206,9 +263,16 @@ public:
             // Program confidence: seconds of modulated activity clearly above the floor, leaky
             // (tau 5 s). The program level only caps the floor after >= 1 s of such evidence.
             programSeconds *= 0.998; // 10 ms blocks: tau = 5 s
-            if (active && modulated && ! acquiring && lst > floorDb + 12.0)
+            tonalSeconds *= 0.998;
+            const bool clear = active && ! acquiring && lst > floorDb + 12.0;
+            const bool modulatedLike = clear && modulated, tonalLike = clear && tonal;
+            if (modulatedLike)
                 programSeconds += 0.010;
-            if (active && modulated && ! acquiring && lst > floorDb + 12.0 && programSeconds > 1.0)
+            if (tonalLike)
+                tonalSeconds += 0.010;
+            // Tonal-only evidence needs 3 s: the onset step of a steady hum keeps the 2 s level
+            // deviation high for 2 s and must not teach the hum as program.
+            if ((modulatedLike && programSeconds > 1.0) || (tonalLike && tonalSeconds > 3.0))
             {
                 // Median of the program level (quantile tracker, 0.25 dB steps every 10 ms); only
                 // modulated activity clearly above the floor counts, never the start-up phase, so
@@ -281,6 +345,8 @@ public:
         been observed while the confidence is still near 0 (the user interface shows "learning"). */
     [[nodiscard]] bool isLearning() const noexcept { return samples < (long) (3.0 * fs) || (! pauseSeen && confidence() < 0.05); }
     [[nodiscard]] double activeSeconds() const noexcept { return (double) activeRun / fs; }
+    /** Seconds the level has been stationary (2 s standard deviation below 1 dB). */
+    [[nodiscard]] double stationaryTime() const noexcept { return stationarySeconds; }
     [[nodiscard]] double inactiveSeconds() const noexcept { return (double) inactiveRun / fs; }
 
     /** Largest excess of a band over its own floor (dB): the "local spectral" signal-to-floor cue. */
@@ -302,8 +368,13 @@ private:
     long hang = 0, hangoverSamples = 0, acquisitionSamples = 0, startupSamples = 0, samples = 0, activeRun = 0, inactiveRun = 0;
     double activeLevelDb = -40.0, evidenceValue = 0.0, tailValue = 0.0, nearFraction = 0.0, onsetAcc = 0.0;
     long blocksSinceProgram = 0, settleSamples = 0;
-    double programSeconds = 0.0, pauseMean = -90.0, pauseSquare = 8100.0, biasDb = 0.5, aStat = 0.0;
+    double programSeconds = 0.0, tonalSeconds = 0.0, pauseMean = -90.0, pauseSquare = 8100.0, biasDb = 0.5, aStat = 0.0;
     bool pauseSeen = false;
+    // long-term stationarity (2 s of 10 ms block means)
+    static constexpr int kLtBlocks = 200;
+    std::array<double, kLtBlocks> ltRing {};
+    int ltPos = 0, ltCount = 0, ltFilled = 0, ltDecimation = 480;
+    double ltAcc = 0.0, ltSum = 0.0, ltSquare = 0.0, ltSigma = 0.0, stationarySeconds = 0.0;
     double aTail = 0.0, aNear = 0.0, aOnset = 0.0;
 };
 

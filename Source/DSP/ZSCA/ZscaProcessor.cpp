@@ -752,6 +752,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             r[kTelBreathCue]       = (float) breathCue;
             r[kTelConsonantCue]    = (float) consonantCue;
             r[kTelGateThreshold]   = (float) gateCfg.thresholdDb;
+            r[kTelHarmonicity]     = (float) f.harmonicity;
+            r[kTelStationary]      = (float) memory.stationaryTime();
         }
         block.gateOpenDb = (float) openL0;
         block.expanderLevelDb = (float) expL0;

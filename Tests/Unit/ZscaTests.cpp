@@ -660,6 +660,56 @@ TEST_CASE ("Floor tracker converges on stationary noise and ignores speech-like 
     CHECK (std::abs (floorAt (11.5) - (-57.0)) < 3.0);
 }
 
+TEST_CASE ("Floor tracker: continuous tonal program never raises the floor, a steady hum is acquired", "[zsca][floor]")
+{
+    const double fs = 48000.0;
+    auto p = gateOnly();
+    p.gate.enabled = false;
+    p.floorMode = FloorMode::Auto;
+    p.mode = ZscaMode::Singing;
+    // 3 s of noise (-60 dBFS RMS: -57 on the AES17 scale), then 30 s of legato "singing" without
+    // pauses: a harmonic tone gliding between notes, with vibrato and slow dynamics.
+    const auto n = (std::size_t) (33.0 * fs);
+    Signal x = whiteNoise (fs, 33.0, -60.0, 101);
+    double phase = 0.0;
+    for (std::size_t i = (std::size_t) (3.0 * fs); i < n; ++i)
+    {
+        const double t = (double) i / fs;
+        const double note = 196.0 * std::pow (2.0, (double) ((int) (t * 1.3) % 7) / 12.0);
+        phase += 2.0 * kPi * note * (1.0 + 0.006 * std::sin (2.0 * kPi * 5.5 * t)) / fs;
+        double v = 0.0;
+        for (int k = 1; k <= 10; ++k)
+            v += std::sin (k * phase) / k;
+        x[i] += (float) (0.12 * v * std::pow (10.0, (-6.0 * (1.0 + std::sin (2.0 * kPi * t / 7.0))) / 20.0));
+    }
+    const auto out = render (p, x, x, fs, 512, 0, true);
+    double worst = -200.0;
+    for (std::size_t i = (std::size_t) (4.0 * fs); i < n; i += 480)
+        worst = std::max (worst, (double) out.tel[i * kTelNumColumns + kTelFloor]);
+    INFO ("highest floor estimate during the singing " << worst << " dB (noise -57 dB)");
+    CHECK (worst < -57.0 + 6.0);
+
+    // A steady 100 Hz hum with harmonics appears at 5 s (-45 dBFS RMS): acquired within 10 s.
+    const auto m = (std::size_t) (25.0 * fs);
+    Signal h = whiteNoise (fs, 25.0, -60.0, 102);
+    std::vector<double> hum (m, 0.0);
+    double e = 0.0;
+    for (std::size_t i = 0; i < m; ++i)
+    {
+        const double t = (double) i / fs;
+        for (int k = 1; k <= 11; ++k)
+            hum[i] += std::sin (2.0 * kPi * 100.0 * k * t) / k;
+        e += hum[i] * hum[i];
+    }
+    const double g = dbAmp (-45.0) / std::sqrt (e / (double) m);
+    for (std::size_t i = (std::size_t) (5.0 * fs); i < m; ++i)
+        h[i] += (float) (g * hum[i]);
+    const auto outH = render (p, h, h, fs, 512, 0, true);
+    const double at15 = outH.tel[(std::size_t) (15.0 * fs) * kTelNumColumns + kTelFloor];
+    INFO ("floor 10 s after the hum started " << at15 << " dB (hum -42 dB AES17)");
+    CHECK (at15 > -42.0 - 3.0);
+}
+
 TEST_CASE ("Reported latency equals the measured delay of an impulse", "[zsca]")
 {
     const double fs = GENERATE (44100.0, 96000.0);
