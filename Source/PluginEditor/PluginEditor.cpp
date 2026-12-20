@@ -248,10 +248,20 @@ void ZygoteGateEditor::resized()
         juce::Component* cells[] = { &stereoLink, &scSource, &scHpf, &scLpf, &scListen, &lookahead, &coordination, &floorMode,
                                      &floorValue, &gateDetector, &gateFloor, &expDetector, &expAdaptiveRelease, nullptr };
         const int n = (int) std::size (cells);
-        const int w = adv.getWidth() / n;
+        // Combo boxes get more width than knobs so that their texts are not truncated.
+        auto weight = [this] (const juce::Component* comp) {
+            return (comp == &scSource || comp == &coordination || comp == &floorMode || comp == &gateDetector
+                    || comp == &expDetector) ? 1.45f : (comp == &scListen ? 1.4f : 1.0f);
+        };
+        float total = 0.0f;
+        for (auto* comp : cells)
+            total += weight (comp);
+        float x = (float) adv.getX();
         for (int i = 0; i < n; ++i)
         {
-            const juce::Rectangle<int> cell (adv.getX() + i * w, adv.getY(), w, adv.getHeight());
+            const float w = (float) adv.getWidth() * weight (cells[i]) / total;
+            const juce::Rectangle<int> cell (juce::roundToInt (x), adv.getY(), juce::roundToInt (x + w) - juce::roundToInt (x), adv.getHeight());
+            x += w;
             if (cells[i] == &scListen)
             {
                 cells[i]->setBounds (cell.withSizeKeepingCentre (cell.getWidth() - 4, px (24.0f)));
