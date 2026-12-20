@@ -126,4 +126,17 @@ const char* stereoModeName (StereoMode m) noexcept
     return m == StereoMode::MidSide ? "M/S" : "L/R";
 }
 
+const char* deltaListenName (DeltaListen d) noexcept
+{
+    switch (d)
+    {
+        case DeltaListen::Off:      return "Off";
+        case DeltaListen::Downward: return "Gate+Exp";
+        case DeltaListen::Limiter:  return "Limiter";
+        case DeltaListen::Total:    return "All";
+        case DeltaListen::Count:    break;
+    }
+    return "Off";
+}
+
 } // namespace zygote::dsp

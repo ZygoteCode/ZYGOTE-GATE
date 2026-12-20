@@ -145,6 +145,16 @@ enum class StereoMode : std::uint8_t
     Count
 };
 
+/** Delta listen: hear what the processing removes (time-aligned difference signals). */
+enum class DeltaListen : std::uint8_t
+{
+    Off = 0,
+    Downward, // what the gate and the expander remove
+    Limiter,  // what the limiter (and soft clipper) remove
+    Total,    // everything
+    Count
+};
+
 const char* modeName (ZscaMode) noexcept;
 const char* detectorName (DetectorMode) noexcept;
 const char* expanderCharacterName (ExpanderCharacter) noexcept;
@@ -158,6 +168,7 @@ const char* gateFunctionName (GateFunction) noexcept;
 const char* thresholdModeName (ThresholdMode) noexcept;
 const char* expanderModeName (ExpanderMode) noexcept;
 const char* stereoModeName (StereoMode) noexcept;
+const char* deltaListenName (DeltaListen) noexcept;
 inline int oversamplingFactor (Oversampling o) noexcept { return 1 << static_cast<int> (o); }
 
 /** User-facing parameters in natural units (always honoured exactly). */
@@ -234,6 +245,8 @@ struct ZscaParameters
     LatencyMode latencyMode     = LatencyMode::Standard;
     bool fixedLatency           = false; // report the largest possible latency, always
     bool outputSafe             = true;  // positive output gain is applied before the limiter
+    DeltaListen deltaListen     = DeltaListen::Off;
+    bool loudnessMatch          = false; // bypass is matched to the processed loudness (10 s gated)
 
     GateParameters gate;
     ExpanderParameters expander;

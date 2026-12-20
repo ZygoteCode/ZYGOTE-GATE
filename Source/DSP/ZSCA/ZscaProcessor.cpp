@@ -62,6 +62,11 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
         c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40, 0.60); // metering only: shorter filter
     }
     preGain.prepare (maxLatency + 2);
+    for (auto& c : ch)
+        c.deltaDelay.prepare (maxLimiter + 2);
+    outMeter.prepare (fs, preparedChannels);
+    procMeter.prepare (fs, preparedChannels);
+    dryMeter.prepare (fs, preparedChannels);
     analysis.prepare (fs);
     memory.prepare (fs);
     prepared = true;
@@ -79,6 +84,7 @@ void ZscaProcessor::resetLatencyState() noexcept
         c.limBypass.reset();
         c.gainAlign.reset();
         c.pad.reset();
+        c.deltaDelay.reset();
         c.dry.reset();
         c.listen.reset();
     }
@@ -113,6 +119,12 @@ void ZscaProcessor::reset() noexcept
     listenMix = target.sidechainListen ? 1.0 : 0.0;
     fade = 1.0;
     reconfigurePending = false;
+    deltaMix = target.deltaListen != DeltaListen::Off ? 1.0 : 0.0;
+    outMeter.reset();
+    procMeter.reset();
+    dryMeter.reset();
+    matchGainDb = 0.0;
+    matchGainTarget = matchGain = 1.0;
     sampleCounter = 0;
     block = {};
     safetyBase = limiter.status().safetyClamps;
@@ -325,6 +337,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         return;
 
     ScopedFlushDenormals noDenormals;
+    if (loudnessReset.exchange (false, std::memory_order_relaxed))
+        outMeter.resetIntegrated();
     block = {};
     block.safetyClamps = limiter.status().safetyClamps - safetyBase;
     double sumIn = 0.0, sumOut = 0.0;
@@ -335,6 +349,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     const bool bellOn = std::abs (target.sidechainBellDb) > 0.01;
     const bool duck = active.gate.function == GateFunction::Duck;
     const bool ms = C == 2 && active.stereoMode == StereoMode::MidSide;
+    const double deltaTarget = active.deltaListen != DeltaListen::Off ? 1.0 : 0.0;
     const bool adaptiveThreshold = active.gate.thresholdMode == ThresholdMode::Adaptive;
     const double lambda = target.stereoLink;
     const double bypassTarget = target.bypass ? 1.0 : 0.0;
@@ -385,6 +400,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             limiterRunning = false;
         bypassMix = stepTowards (bypassMix, bypassTarget, bypassStep);
         listenMix = stepTowards (listenMix, listenTarget, switchStep);
+        deltaMix = stepTowards (deltaMix, deltaTarget, switchStep);
+        matchGain = matchGainTarget + aGain * (matchGain - matchGainTarget);
 
         // Ceiling-safe output: the positive part of the output gain goes in front of the limiter. The
         // post gain divides by the pre gain that the sample now leaving the pipeline received.
@@ -472,7 +489,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         }
 
         //-- C/D. gate and expander, F. coordination, audio path --------------------------------
-        double z[kMaxChannels] {}, gdAligned[kMaxChannels] {}, xin[kMaxChannels] {};
+        double z[kMaxChannels] {}, gdAligned[kMaxChannels] {}, xin[kMaxChannels] {}, dDown[kMaxChannels] {};
         double gateG0 = 0.0, expG0 = 0.0, downG0 = 0.0, openL0 = 0.0, closeL0 = 0.0, expL0 = 0.0;
         for (int c = 0; c < C; ++c)
         {
@@ -535,12 +552,16 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 // the input) is delayed by D - La, the limiter sees the input before it.
                 k.gainAlign.push (gDown);
                 gdAligned[c] = k.gainAlign.read (limiterLatency - gateLookahead);
-                z[c] = k.audio.read (limiterLatency) * dbToAmplitude (gdAligned[c]);
+                const double xa = k.audio.read (limiterLatency);
+                z[c] = xa * dbToAmplitude (gdAligned[c]);
+                dDown[c] = xa - z[c];
                 xin[c] = xp;
             }
             else
             {
-                z[c] = k.audio.read (gateLookahead) * dbToAmplitude (gD);
+                const double xa = k.audio.read (gateLookahead);
+                z[c] = xa * dbToAmplitude (gD);
+                dDown[c] = xa - z[c];
             }
             if (c == 0)
             {
@@ -559,7 +580,11 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
 
         //-- E. limiter (always on left/right) ---------------------------------------------------
         if (ms)
+        {
             decodeMidSide (z);
+            decodeMidSide (dDown);
+        }
+        double dLim[kMaxChannels] {};
         if (compact)
         {
             double lim[kMaxChannels] {};
@@ -581,7 +606,11 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 limiter.compactOutput (lim, C);
             }
             for (int c = 0; c < C; ++c)
-                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? z[c] : z[c] + limMix * (lim[c] - z[c]));
+            {
+                const double zb = z[c]; // the limiter-free signal at the output time
+                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? zb : zb + limMix * (lim[c] - zb));
+                dLim[c] = zb - z[c];
+            }
         }
         else
         {
@@ -596,12 +625,16 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 k.limBypass.push (z[c]);
                 const double bypassed = k.limBypass.read (limiterLatency);
                 z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? bypassed : bypassed + limMix * (lim[c] - bypassed));
+                dLim[c] = bypassed - z[c];
+                k.deltaDelay.push (dDown[c]);
+                dDown[c] = k.deltaDelay.read (limiterLatency); // aligned to the limiter output
             }
         }
 
         //-- output, listen, bypass, G. verification -------------------------------------------
-        const bool ceilingApplies = limMix >= 1.0 && bypassMix <= 0.0 && listenMix <= 0.0 && fade >= 1.0
+        const bool ceilingApplies = limMix >= 1.0 && bypassMix <= 0.0 && listenMix <= 0.0 && deltaMix <= 0.0 && fade >= 1.0
                                     && (active.outputSafe || gOutTarget <= 1.0);
+        double processed[kMaxChannels] {}, outFinal[kMaxChannels] {};
         double lis[kMaxChannels] {};
         for (int c = 0; c < C; ++c)
         {
@@ -614,8 +647,16 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         {
             auto& k = ch[(std::size_t) c];
             double y = z[c] * gPost;
+            processed[c] = y;
             if (ceilingApplies && std::abs (y) > ceilingLin)
                 ++block.ceilingOvers; // checked before the fixed-latency pad (a pure delay)
+            if (deltaMix > 0.0)
+            {
+                const double delta = active.deltaListen == DeltaListen::Downward ? dDown[c]
+                                   : active.deltaListen == DeltaListen::Limiter  ? dLim[c]
+                                                                                 : dDown[c] + dLim[c];
+                y += deltaMix * (delta * gPost - y);
+            }
             if (padDelay > 0)
             {
                 k.pad.push (y);
@@ -624,11 +665,13 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             if (listenMix > 0.0)
                 y += listenMix * (lis[c] - y);
             k.dry.push (u[c]);
-            if (bypassMix >= 1.0)
-                y = k.dry.read (outputLatency);
-            else if (bypassMix > 0.0)
-                y += bypassMix * (k.dry.read (outputLatency) - y);
+            if (bypassMix > 0.0)
+            {
+                const double dry = k.dry.read (outputLatency) * (active.loudnessMatch ? matchGain : 1.0);
+                y = bypassMix >= 1.0 ? dry : y + bypassMix * (dry - y);
+            }
             y *= fade;
+            outFinal[c] = y;
             channels[c][n] = (float) y;
 
             block.inputPeak[c] = std::max (block.inputPeak[c], (float) std::abs (u[c]));
@@ -636,6 +679,20 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             block.outputTruePeak = std::max (block.outputTruePeak, (float) k.outputTp.push (y));
             sumIn += u[c] * u[c];
             sumOut += y * y;
+        }
+
+        // Loudness: output meter; processed and dry for the loudness-matched bypass (both meters
+        // complete their 100 ms sub-blocks on the same sample).
+        outMeter.process (outFinal, C);
+        dryMeter.process (u, C);
+        if (procMeter.process (processed, C))
+        {
+            const double lp = procMeter.windowedLufs(), ld = dryMeter.windowedLufs();
+            if (lp > LoudnessMeter::kAbsoluteGate && ld > LoudnessMeter::kAbsoluteGate)
+            {
+                matchGainDb += 0.1 * (std::clamp (lp - ld, -24.0, 24.0) - matchGainDb); // ~1 s smoothing
+                matchGainTarget = dbToAmplitude (matchGainDb);
+            }
         }
 
         const auto& ls = limiter.status();

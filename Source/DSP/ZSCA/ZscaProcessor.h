@@ -6,6 +6,7 @@
 #include "DSP/Filters/Svf.h"
 #include "DSP/Gate/GateEngine.h"
 #include "DSP/Limiter/LimiterEngine.h"
+#include "DSP/Meters/Loudness.h"
 #include "DSP/Meters/Telemetry.h"
 #include "DSP/SignalAnalysis/SignalAnalysis.h"
 #include "DSP/SignalMemory/SignalMemory.h"
@@ -13,6 +14,7 @@
 #include "DSP/ZSCA/ZscaStrategy.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 namespace zygote::dsp
@@ -68,6 +70,18 @@ public:
     [[nodiscard]] int getMaxLatencySamples() const noexcept { return maxLatency; }
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
+
+    /** Output loudness (LUFS, BS.1770) and the current loudness-match gain of the bypass. */
+    struct Loudness
+    {
+        double momentary = -200.0, shortTerm = -200.0, integrated = -200.0, matchGainDb = 0.0;
+    };
+    [[nodiscard]] Loudness getLoudness() const noexcept
+    {
+        return { outMeter.momentaryLufs(), outMeter.shortTermLufs(), outMeter.integratedLufs(), matchGainDb };
+    }
+    /** Restarts the integrated loudness at the next block (any thread). */
+    void requestLoudnessReset() noexcept { loudnessReset.store (true, std::memory_order_relaxed); }
     [[nodiscard]] const SignalMemory& getSignalMemory() const noexcept { return memory; }
 
 private:
@@ -82,6 +96,7 @@ private:
         DelayLine limBypass; // limiter latency while the limiter is switched off
         DelayLine gainAlign; // Compact: downward gain delayed to the shared delay
         DelayLine pad;       // fixed latency: output padding
+        DelayLine deltaDelay;// delta listen: downward delta aligned to the limiter output
         DelayLine dry;       // bypass path (output latency)
         DelayLine listen;    // sidechain listen (output latency)
         TruePeakEstimator outputTp;
@@ -137,6 +152,12 @@ private:
     double fade = 1.0, fadeStep = 0.0;
     bool reconfigurePending = false;
     DelayLine preGain;   // ceiling-safe output: pre-limiter gain history (compensation)
+
+    // Loudness: output meter, and the processed / dry pair of the loudness-matched bypass.
+    LoudnessMeter outMeter, procMeter, dryMeter;
+    double matchGainDb = 0.0, matchGainTarget = 1.0, matchGain = 1.0;
+    std::atomic<bool> loudnessReset { false };
+    double deltaMix = 0.0;
 
     double appliedHpf = -1.0, appliedLpf = -1.0, appliedBellHz = -1.0, appliedBellDb = -100.0, appliedBellQ = -1.0;
     std::uint64_t sampleCounter = 0;

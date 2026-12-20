@@ -18,6 +18,8 @@ namespace id
     inline constexpr const char* outputGain   = "outputGain";
     inline constexpr const char* stereoLink   = "stereoLink";
     inline constexpr const char* stereoMode   = "stereoMode";
+    inline constexpr const char* deltaListen  = "deltaListen";
+    inline constexpr const char* loudnessMatch = "loudnessMatch";
     inline constexpr const char* bypass       = "bypass";
     inline constexpr const char* scSource     = "scSource";
     inline constexpr const char* scHpf        = "scHpf";
@@ -81,7 +83,7 @@ namespace id
 enum class P : int
 {
     mode, inputGain, outputGain, stereoLink, bypass, scSource, scHpf, scLpf, scListen, lookahead, coordination,
-    floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ, stereoMode,
+    floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ, stereoMode, deltaListen, loudnessMatch,
     gateOn, gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gateFloor, gateDetector,
     gatePreserve, gateBreath, gateFunction, gateThreshMode, gateOffset,
     expOn, expThreshold, expRatio, expKnee, expAttack, expRelease, expRange, expDetector, expCharacter,
@@ -97,7 +99,7 @@ inline constexpr int kNumParameters = static_cast<int> (P::count);
 inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::mode, id::inputGain, id::outputGain, id::stereoLink, id::bypass, id::scSource, id::scHpf, id::scLpf,
     id::scListen, id::lookahead, id::coordination, id::floorMode, id::floorValue, id::latencyMode, id::fixedLatency,
-    id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ, id::stereoMode,
+    id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ, id::stereoMode, id::deltaListen, id::loudnessMatch,
     id::gateOn, id::gateThreshold, id::gateRange, id::gateAttack, id::gateHold, id::gateRelease, id::gateHysteresis,
     id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath, id::gateFunction, id::gateThreshMode, id::gateOffset,
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
@@ -113,11 +115,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 /** Parameters that describe the session, the workflow or monitoring rather than a sound, and are
     therefore never stored in or recalled from presets: bypass, sidechain source (routing), sidechain
-    listen and the latency settings (a preset must never change the session's latency). */
+    listen, delta listen, loudness-matched bypass and the latency settings (a preset must never
+    change the session's latency). */
 inline bool isExcludedFromPresets (const juce::String& parameterId)
 {
     return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen
-           || parameterId == id::latencyMode || parameterId == id::fixedLatency;
+           || parameterId == id::latencyMode || parameterId == id::fixedLatency || parameterId == id::deltaListen
+           || parameterId == id::loudnessMatch;
 }
 
 /** Writes the user-parameter values suggested by a mode (dsp::modeDefaults) into the state, as

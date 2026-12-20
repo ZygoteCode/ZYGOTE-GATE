@@ -550,6 +550,98 @@ TEST_CASE ("True-peak limiting of broadband noise up to Nyquist stays within 0.0
     CHECK (out.safetyClamps == 0);
 }
 
+TEST_CASE ("Loudness: K-weighting and the EBU Tech 3341 reference cases", "[loudness]")
+{
+    // K-weighting equals the BS.1770 48 kHz coefficients
+    LoudnessMeter m;
+    m.prepare (48000.0, 2);
+    Biquad s1 { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 };
+    Biquad s2 { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 };
+    for (const double f : { 20.0, 50.0, 100.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 })
+        CHECK (std::abs (m.kWeightingDb (f) - amplitudeToDb (s1.magnitudeAt (f / 48000.0) * s2.magnitudeAt (f / 48000.0))) < 0.01);
+
+    const double fs = GENERATE (44100.0, 48000.0);
+    auto measure = [fs] (std::initializer_list<std::pair<double, double>> parts) { // (seconds, dBFS) of 1 kHz
+        LoudnessMeter lm;
+        lm.prepare (fs, 2);
+        std::size_t i = 0;
+        for (const auto& [sec, db] : parts)
+            for (std::size_t k = 0; k < (std::size_t) (sec * fs); ++k, ++i)
+            {
+                const double v = dbAmp (db) * std::sin (2.0 * kPi * 1000.0 * (double) i / fs);
+                const double x[2] = { v, v };
+                lm.process (x, 2);
+            }
+        return lm;
+    };
+    const auto a = measure ({ { 20.0, -23.0 } });   // case 1: -23 dBFS stereo -> -23.0 LUFS
+    CHECK (std::abs (a.momentaryLufs() + 23.0) < 0.1);
+    CHECK (std::abs (a.shortTermLufs() + 23.0) < 0.1);
+    CHECK (std::abs (a.integratedLufs() + 23.0) < 0.1);
+    const auto b = measure ({ { 10.0, -36.0 }, { 60.0, -23.0 }, { 10.0, -36.0 } }); // case 3: relative gate
+    CHECK (std::abs (b.integratedLufs() + 23.0) < 0.1);
+    const auto c = measure ({ { 10.0, -72.0 }, { 10.0, -36.0 }, { 60.0, -23.0 }, { 10.0, -36.0 }, { 10.0, -72.0 } }); // case 4
+    CHECK (std::abs (c.integratedLufs() + 23.0) < 0.1);
+}
+
+TEST_CASE ("Delta listen: processed output plus the delta equals the input", "[zsca][delta]")
+{
+    const double fs = 48000.0;
+    const auto lm = GENERATE (LatencyMode::Standard, LatencyMode::Compact);
+    auto l = concat ({ whiteNoise (fs, 0.3, -55.0, 81), vowel (fs, 0.5, 150.0, -3.0), whiteNoise (fs, 0.4, -55.0, 82) });
+    auto r = concat ({ whiteNoise (fs, 0.3, -57.0, 83), vowel (fs, 0.5, 180.0, -4.0), whiteNoise (fs, 0.4, -56.0, 84) });
+    auto p = modeDefaults (ZscaMode::Podcast);
+    p.latencyMode = lm;
+    p.limiter.truePeak = false;
+    p.limiter.inputDb = 6.0; // the limiter works on the vowel
+    p.limiter.softClip = 0.0;
+    const auto y = render (p, l, r, fs);
+    p.deltaListen = DeltaListen::Total;
+    const auto d = render (p, l, r, fs);
+    p.deltaListen = DeltaListen::Downward;
+    const auto dd = render (p, l, r, fs);
+    p.deltaListen = DeltaListen::Limiter;
+    const auto dl = render (p, l, r, fs);
+    const auto lat = (std::size_t) y.latency;
+    double worst = 0.0, worstParts = 0.0;
+    for (std::size_t i = lat + 4800; i < l.size(); ++i)
+    {
+        worst = std::max (worst, std::abs ((double) y.l[i] + d.l[i] - l[i - lat]));
+        worstParts = std::max (worstParts, std::abs ((double) dd.l[i] + dl.l[i] - d.l[i]));
+    }
+    INFO ("latency mode " << latencyModeName (lm) << " worst |y + delta - x| " << worst);
+    CHECK (worst < 1.0e-5);
+    CHECK (worstParts < 1.0e-5);
+}
+
+TEST_CASE ("Loudness-matched bypass plays the dry signal at the processed loudness", "[zsca][loudness]")
+{
+    const double fs = 48000.0;
+    auto p = allOff();
+    p.outputGainDb = -6.0; // the "processing" makes it 6 dB quieter
+    p.loudnessMatch = true;
+    ZscaProcessor proc;
+    proc.setParameters (p);
+    proc.prepare (fs, 512, 2);
+    auto noise = whiteNoise (fs, 16.0, -20.0, 91);
+    Signal l = noise, r = noise;
+    for (std::size_t off = 0; off < l.size(); off += 512)
+    {
+        if (off == (std::size_t) (12.0 * fs) / 512 * 512)
+        {
+            p.bypass = true;
+            proc.setParameters (p);
+        }
+        float* ch[] = { l.data() + off, r.data() + off };
+        proc.process (ch, 2, nullptr, 0, (int) std::min<std::size_t> (512, l.size() - off));
+    }
+    INFO ("match gain " << proc.getLoudness().matchGainDb << " dB");
+    CHECK (std::abs (proc.getLoudness().matchGainDb + 6.0) < 0.2);
+    const double before = rmsDb (l, (std::size_t) (10.0 * fs), (std::size_t) (11.5 * fs));
+    const double after = rmsDb (l, (std::size_t) (14.0 * fs), (std::size_t) (15.5 * fs));
+    CHECK (std::abs (after - before) < 0.3); // bypassed, but at the processed loudness
+}
+
 TEST_CASE ("Floor tracker converges on stationary noise and ignores speech-like bursts", "[zsca][floor]")
 {
     const double fs = 48000.0;

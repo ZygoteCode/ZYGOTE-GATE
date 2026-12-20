@@ -38,6 +38,14 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 - **Surround** up to 7.1 (LCR, quad, 5.0, 5.1, 7.0, 7.1): all channels linked by Stereo Link; a sidechain with
   fewer channels than the bus is used as a mono key.
 
+- **Loudness meter** after ITU-R BS.1770-5 / EBU R128: momentary, short-term and integrated LUFS (gated,
+  resettable), K-weighting derived at every sample rate, surround channel weights; verified on the EBU Tech
+  3341 reference cases (within 0.1 LU).
+- **Loudness-matched bypass**: when enabled, the bypassed signal is played at the processed loudness (gated
+  loudness of the last 10 s), so A/B comparisons are not fooled by level.
+- **Delta listen**: hear what the gate and expander remove, what the limiter removes, or everything
+  (time-aligned; processed output + delta = input).
+
 ### Not added (measured)
 - **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
   realizable low-latency crossover a 3-band expander removed only 0.05-0.2 dB more noise during speech than the

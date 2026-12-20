@@ -90,6 +90,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addFloat (layout, id::scBellGain, "Key EQ Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), (float) d.sidechainBellDb, formatDb, "dB");
     addFloat (layout, id::scBellQ, "Key EQ Q", skewed (0.3f, 10.0f, 1.5f, 0.01f), (float) d.sidechainBellQ, formatRatioPlain, "");
     addChoice (layout, id::stereoMode, "Stereo Mode", StereoMode::Count, stereoModeName, d.stereoMode);
+    addChoice (layout, id::deltaListen, "Delta Listen", DeltaListen::Count, deltaListenName, d.deltaListen);
+    addBool (layout, id::loudnessMatch, "Loudness-Matched Bypass", d.loudnessMatch);
 
     // Gate
     const auto& g = d.gate;
@@ -245,6 +247,8 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     p.sidechainBellDb = v (P::scBellGain);
     p.sidechainBellQ  = v (P::scBellQ);
     p.stereoMode      = choice (P::stereoMode, StereoMode::Count);
+    p.deltaListen     = choice (P::deltaListen, DeltaListen::Count);
+    p.loudnessMatch   = on (P::loudnessMatch);
 
     auto& g = p.gate;
     g.enabled      = on (P::gateOn);

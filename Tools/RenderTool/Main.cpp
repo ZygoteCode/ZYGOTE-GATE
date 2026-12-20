@@ -116,7 +116,7 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         { "bypass", &p.bypass }, { "listen", &p.sidechainListen }, { "gate.on", &p.gate.enabled },
         { "exp.on", &p.expander.enabled }, { "lim.on", &p.limiter.enabled }, { "lim.truePeak", &p.limiter.truePeak },
         { "lim.tpGuard", &p.limiter.tpGuard }, { "fixedLatency", &p.fixedLatency }, { "outputSafe", &p.outputSafe },
-        { "diag.consonantCue", &p.diagnostics.consonantCue }, { "diag.spectralBreathCue", &p.diagnostics.spectralBreathCue } };
+        { "loudnessMatch", &p.loudnessMatch }, { "diag.consonantCue", &p.diagnostics.consonantCue }, { "diag.spectralBreathCue", &p.diagnostics.spectralBreathCue } };
 
     for (const auto& [k, v] : o.sets)
     {
@@ -135,6 +135,7 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         else if (k == "lim.os") ok = parseChoice (v, Oversampling::Count, oversamplingName, p.limiter.oversampling);
         else if (k == "lim.releaseStyle") ok = parseChoice (v, ReleaseStyle::Count, releaseStyleName, p.limiter.releaseStyle);
         else if (k == "latencyMode") ok = parseChoice (v, LatencyMode::Count, latencyModeName, p.latencyMode);
+        else if (k == "delta") ok = parseChoice (v, DeltaListen::Count, deltaListenName, p.deltaListen);
         else if (k == "stereoMode") ok = parseChoice (v, StereoMode::Count, stereoModeName, p.stereoMode);
         else if (k == "exp.mode") ok = parseChoice (v, ExpanderMode::Count, expanderModeName, p.expander.direction);
         else if (k == "gate.function") ok = parseChoice (v, GateFunction::Count, gateFunctionName, p.gate.function);
@@ -240,7 +241,8 @@ int main (int argc, char** argv)
             std::ofstream meta (o.telemetry + ".json");
             meta << "{\"dsp_version\":\"" << dsp::DspInfo::versionString() << "\",\"processor\":\"zsca\",\"sample_rate\":"
                  << audio.sampleRate << ",\"latency\":" << zsca.getLatencySamples() << ",\"safety_clamps\":"
-                 << zsca.getBlockTelemetry().safetyClamps << ",\"columns\":[";
+                 << zsca.getBlockTelemetry().safetyClamps << ",\"lufs_integrated\":" << zsca.getLoudness().integrated
+                 << ",\"lufs_short_term\":" << zsca.getLoudness().shortTerm << ",\"columns\":[";
             for (int c = 0; c < dsp::kTelNumColumns; ++c)
                 meta << (c ? "," : "") << "\"" << dsp::kTelemetryNames[(std::size_t) c] << "\"";
             meta << "],\"settings\":" << zscaJson (params) << "}\n";
