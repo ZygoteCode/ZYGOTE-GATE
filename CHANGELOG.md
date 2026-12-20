@@ -35,7 +35,7 @@ First public release.
 - 33 automated test cases: DSP guarantees, all module combinations, presets, plugin state and real VST3 hosting.
 
 ### Known limitations
-- True-peak mode can exceed the ceiling by a few tenths of a dB on broadband noise that extends up to Nyquist
-  (band-limited estimator, as in ITU-R BS.1770 meters); sample peaks never exceed the ceiling.
+- True-peak mode can exceed the ceiling on white noise that extends up to Nyquist (measured worst case +0.71 dB at 4x,
+  +0.51 dB at 8x; band-limited estimator, as in ITU-R BS.1770 meters); sample peaks never exceed the ceiling.
 - Validation so far uses deterministic synthetic signals; listening tests on licensed real recordings are planned.
 - Windows x64 only; binaries are not code-signed; no installer yet.

@@ -61,7 +61,7 @@ with textbook baseline processors implemented in the same code base under matche
 | Expander static curve vs theory (2:1 hard, 4:1 knee 12 dB) | ≤ 0.09 dB error | — |
 | Noise-floor estimate error (pink noise + speech) | 0.06 dB mean | — |
 | Limiter maximum sample peak (ceiling −1 dBFS, +6 dB drive, stress signals) | −1.000 dBFS | −0.64 dBFS (lookahead), +6.65 dBFS (no lookahead) |
-| Limiter true peak, true-peak mode (HF tones, speech, impulses) | ≤ +0.03 dB over the ceiling | — |
+| Limiter true peak, true-peak mode (HF tones, speech, impulses) | ≤ +0.03 dB over the ceiling | +1.86 dB (lookahead, sample peak only) |
 | THD, 100 Hz tone limited by 6 dB | −163 dB (numerical floor) | −50.7 dB (lookahead) |
 | SMPTE IMD (60 Hz + 7 kHz) limited by 6 dB | −68.8 dB | −39.5 dB |
 | Energy change 3 ms before a drum hit (lookahead pre-dip) | −0.09 dB (transient awareness 100 %) | −0.54 dB |
@@ -69,9 +69,9 @@ with textbook baseline processors implemented in the same code base under matche
 | CPU, stereo 48 kHz, Podcast defaults (Ryzen 5 3600, one core) | 4.4 % | — |
 
 What these numbers do **not** show yet: listening tests on real recordings (planned, see the measurement protocol)
-and behaviour in every host. With broadband noise extending up to Nyquist the true-peak mode can exceed the ceiling
-by a few tenths of a dB, because the true-peak estimator — like the ITU-R BS.1770 meter — is band-limited
-(0.45 · fs). Sample peaks are always at or below the ceiling.
+and behaviour in every host. With white noise extending up to Nyquist the true-peak mode can exceed the ceiling by up
+to 0.71 dB at 4x and 0.51 dB at 8x, because the true-peak estimator — like the ITU-R BS.1770 meter — is band-limited
+(0.45 · fs, 0.475 · fs at 8x). Sample peaks are always at or below the ceiling.
 
 ## Features at a glance
 

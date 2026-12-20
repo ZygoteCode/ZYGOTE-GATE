@@ -26,7 +26,7 @@ void LimiterEngine::prepare (double sampleRate, int numChannels)
         }
         c.osBypass.prepare (maxOs + 2);
         c.tp[0].prepare (4);
-        c.tp[1].prepare (8);
+        c.tp[1].prepare (8, 80.0, 0.475, 0.525); // 8x: wider band (more accurate near Nyquist, more latency)
         const int maxTp = std::max (c.tp[0].latency(), c.tp[1].latency());
         c.audio.prepare (maxWindow + maxTp + 2);
         c.grDelay.prepare (maxWindow + 2);
@@ -34,7 +34,7 @@ void LimiterEngine::prepare (double sampleRate, int numChannels)
         c.shortPath.prepare (maxWindow);
         c.releaseHold.prepare ((int) std::ceil (0.050 * fs) + 2);
         c.verifyTp[0].prepare (4);
-        c.verifyTp[1].prepare (8);
+        c.verifyTp[1].prepare (8, 80.0, 0.475, 0.525);
         c.verifyDelay.prepare (2 * maxTp + 2);
         c.verifyPath.prepare (maxTp + 18);
     }

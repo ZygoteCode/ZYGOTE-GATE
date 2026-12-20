@@ -50,8 +50,8 @@ riduzioni, true peak, verifica del ceiling, latenza).
   non porta mai un canale sopra il proprio guadagno sicuro).
 - **Threshold**: inizio del limiting morbido sotto il ceiling (uguale al ceiling = limiting duro).
 - **Soft Clip**: clipper morbido sovracampionato prima del limiter. **Transient**: Transient-Aware Limiting.
-- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo, 8× con l'opzione 8×). Cambia la
-  latenza: modificarlo a trasporto fermo.
+- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo; 8× usa anche uno stimatore a banda
+  più larga, più preciso vicino a Nyquist, con più latenza). Cambia la latenza: modificarlo a trasporto fermo.
 
 ## Globali (striscia ADVANCED)
 Stereo Link (detector di gate ed expander), SC Source (interna o sidechain esterna, se l'host la fornisce), SC HPF/LPF
@@ -74,6 +74,6 @@ l'oversampling.
 - Il gate non separa voce e rumore oltre ciò che il livello e le statistiche consentono: rumore più forte delle
   sillabe più deboli resta indistinguibile per livello.
 - True peak: preciso (≤ 0.03 dB misurato) per contenuto sotto 0.45 fs; rumore a banda larga esteso fino a Nyquist
-  può superare il ceiling di qualche decimo di dB (limite comune ai meter conformi a ITU-R BS.1770).
+  può superare il ceiling fino a 0.7 dB a 4× e 0.5 dB a 8× (limite comune ai meter conformi a ITU-R BS.1770).
 - Guadagno d'uscita sopra 0 dB sposta il picco oltre il ceiling.
 - Valutazione su segnali sintetici: gli ascolti su registrazioni reali non sono ancora stati svolti.

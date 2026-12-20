@@ -52,7 +52,8 @@ respiro successivo).
 ### Limiter
 - Picchi massimi (sample e true peak) su segnali di stress a 44.1/48/96 kHz con +6 dB di drive: rumore brillante a
   burst, seno 11.025 kHz + rumore, seno 15.5 kHz modulato, impulsi, parlato. Requisito: sample peak ≤ ceiling sempre;
-  true peak ≤ ceiling + 0.03 dB per contenuto sotto 0.45 fs (limite dichiarato per rumore fino a Nyquist).
+  true peak ≤ ceiling + 0.03 dB per contenuto sotto 0.45 fs (limite dichiarato per rumore fino a Nyquist: ≤ +0.71 dB a 4×,
+  ≤ +0.51 dB a 8×).
 - THD con 6 dB di riduzione (100 Hz, 1 kHz) e IMD SMPTE (60 Hz + 7 kHz, 4:1).
 - Risposta in frequenza senza riduzione (sweep 20 Hz-20 kHz, −12 dBFS) e latenza per oversampling 1×/4×/8×.
 - Transienti: variazione di energia nei 3 ms prima e nei 100 ms dopo ogni colpo (burst percussivi).

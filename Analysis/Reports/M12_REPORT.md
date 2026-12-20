@@ -59,7 +59,7 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 |---|---|---|
 | ZSCA sample-peak | -1.000 | 2.384 |
 | ZSCA true-peak 4x | -1.000 | -0.287 |
-| ZSCA true-peak 8x | -1.000 | -0.294 |
+| ZSCA true-peak 8x | -1.000 | -0.490 |
 | Baseline simple | 6.649 | 6.650 |
 | Baseline lookahead | -0.636 | 1.856 |
 
@@ -77,8 +77,8 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 | OS 1x, soft clip 20 % | 150 | 0.000 |
 | OS 4x, soft clip 0 % | 208 | 0.000 |
 | OS 4x, soft clip 20 % | 208 | 0.000 |
-| OS 8x, soft clip 0 % | 208 | 0.000 |
-| OS 8x, soft clip 20 % | 208 | 0.000 |
+| OS 8x, soft clip 0 % | 283 | 0.000 |
+| OS 8x, soft clip 20 % | 283 | 0.000 |
 
 ## Stereo - differenza di guadagno tra i canali (segnale asimmetrico)
 
@@ -97,10 +97,10 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 ```
 zygate_perf (DSP 0.1.0): real-time load in % of one core, stereo, 512-sample blocks
 configuration                        44.1 kHz     48 kHz     96 kHz    192 kHz
-all modules off                         1.76%      1.93%      3.58%      7.32%
-Podcast defaults (TP 4x)                4.46%      4.46%      8.78%     17.78%
-Podcast + soft clip 4x                  4.09%      4.82%      9.03%     17.90%
-heaviest (8x, soft clip, 5 ms)          8.54%      8.98%     19.66%     39.60%
+all modules off                         1.74%      1.85%      3.78%      7.55%
+Podcast defaults (TP 4x)                4.18%      4.56%     10.77%     24.25%
+Podcast + soft clip 4x                  5.59%      5.90%     12.06%     23.72%
+heaviest (8x, soft clip, 5 ms)         13.84%     15.03%     30.26%     51.77%
 ```
 
 ## Limiti di queste misure

@@ -134,7 +134,7 @@ arrotondamenti di log/exp e delle somme mobili: bug trovato a 96/192 kHz).
 ### 7.2 Detection
 Sample peak `|x[j]|`, oppure in modalità true peak `p_j = max(|x[j]|, TP[j−1], TP[j])`, dove `TP[j]` è il picco
 inter-campione dell'intervallo `[j, j+1)` stimato con interpolazione polifase `max(4, M)`× (FIR Kaiser lineare in
-fase progettato a run time, banda passante 0.45 fs, 80 dB) seguita da raffinamento parabolico di ogni estremo
+fase progettato a run time, 80 dB; banda passante 0.45 fs a 4×, 0.475 fs a 8×) seguita da raffinamento parabolico di ogni estremo
 locale (vertice della parabola per l'estremo e i suoi vicini). Errore < 0.05 dB su seni 1-19 kHz (test).
 
 ### 7.3 Attacco: garanzia senza sforamento
@@ -162,9 +162,9 @@ Applicare a frequenza base un guadagno che cambia rapidamente crea nuovi picchi 
 stima di nuovo il true peak del segnale limitato, `d_v = max(0, L(p_v) − C) + guardia`, e lo rimuove con il proprio
 percorso `HoldAverage` (`W_v = max(16, K_tp)`) e release di 20 ms. Le sue variazioni di guadagno sono piccole, quindi
 crea pochissimi nuovi picchi. A true peak spento è un ritardo puro.
-Misurato (riferimento FFT 32×): −1.000 dBTP su seni HF modulati, parlato, impulsi; con rumore bianco esteso fino a
-Nyquist +0.3…+0.7 dB, perché lo stimatore (come il meter ITU-R BS.1770) è limitato in banda a 0.45 fs. Limite
-dichiarato.
+Misurato (riferimento FFT 32×): −1.000 dBTP su seni HF modulati, parlato, impulsi (≤ +0.03 dB); con rumore bianco
+esteso fino a Nyquist fino a +0.71 dB a 4× e +0.51 dB a 8×, perché lo stimatore (come il meter ITU-R BS.1770) è
+limitato in banda (0.45 / 0.475 fs). Limite dichiarato.
 
 ### 7.7 Soft clipper e oversampling
 Prima del limiter (mai come ceiling finale): `u = |v|/c`, lineare fino a `k = 0.6`, poi
@@ -174,7 +174,7 @@ con `s = 0` il percorso è un ritardo esatto della stessa latenza.
 
 ### 7.8 Clamp di sicurezza e latenza
 Clamp finale al ceiling contato (`safetyClamps`): non deve mai agire (test: zero interventi a 44.1-192 kHz).
-`L_lim = 2 K_os(M) + K_tp + W + K_tp + W_v` (48 kHz, lookahead 1.5 ms: 150 campioni a 1×, 208 a 4×/8×).
+`L_lim = 2 K_os(M) + K_tp + W + K_tp + W_v` (48 kHz, lookahead 1.5 ms: 150 campioni a 1×, 208 a 4×, 283 a 8×).
 
 ## 8. F — Coordinamento dei guadagni
 
