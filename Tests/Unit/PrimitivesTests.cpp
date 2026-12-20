@@ -1,4 +1,5 @@
 #include "DSP/Core/DelayLine.h"
+#include "DSP/Filters/Halfband.h"
 #include "DSP/Filters/Polyphase.h"
 
 #include <catch2/catch_approx.hpp>
@@ -150,5 +151,59 @@ TEST_CASE ("True-peak estimator finds inter-sample peaks of sines within 0.05 dB
         worst = std::max (worst, std::abs (20.0 * std::log10 (peak)));
     }
     INFO ("fs " << fs << " f " << f << " M " << m << " worst error " << worst << " dB");
+    CHECK (worst < 0.05);
+}
+
+TEST_CASE ("Halfband cascades: phase 0 is the delayed input, up then down is a pure delay", "[primitives][halfband]")
+{
+    const int m = GENERATE (2, 4, 8);
+    HalfbandCascadeUp up;
+    HalfbandCascadeDown down;
+    up.prepare (m, 90.0, 0.45);
+    down.prepare (m, 90.0, 0.45);
+    REQUIRE (up.factor() == m);
+    const int total = up.latency() + down.latency();
+    const double fs = 48000.0;
+    std::vector<double> x (8000), y (8000);
+    for (int i = 0; i < 8000; ++i)
+        x[(std::size_t) i] = 0.5 * std::sin (2.0 * kPi * 1000.0 * i / fs) + 0.3 * std::sin (2.0 * kPi * 15000.0 * i / fs + 1.0);
+    double hi[8];
+    double phase0Err = 0.0;
+    for (int i = 0; i < 8000; ++i)
+    {
+        up.process (x[(std::size_t) i], hi);
+        if (i >= up.latency())
+            phase0Err = std::max (phase0Err, std::abs (hi[0] - (double) (float) x[(std::size_t) (i - up.latency())]));
+        y[(std::size_t) i] = down.process (hi);
+    }
+    double maxErr = 0.0;
+    for (int i = 4 * total + 10; i < 8000; ++i)
+        maxErr = std::max (maxErr, std::abs (y[(std::size_t) i] - x[(std::size_t) (i - total)]));
+    INFO ("M " << m << " latency up " << up.latency() << " down " << down.latency() << " round-trip error " << maxErr);
+    CHECK (phase0Err == 0.0);
+    CHECK (maxErr < 1.0e-3);
+}
+
+TEST_CASE ("Halfband true-peak estimator finds inter-sample peaks of sines within 0.05 dB", "[primitives][truepeak][halfband]")
+{
+    const double fs = GENERATE (44100.0, 48000.0);
+    const double f = GENERATE (997.0, 5000.0, 11025.0, 15000.0, 19000.0, 20400.0);
+    const int m = GENERATE (4, 8);
+    TruePeakEstimatorHB tp;
+    tp.prepare (m, 80.0, 0.465);
+    double worst = 0.0;
+    for (double phase : { 0.0, 0.37, 1.1, 2.0, 2.9 })
+    {
+        tp.reset();
+        double peak = 0.0;
+        for (int i = 0; i < 8000; ++i)
+        {
+            const double v = tp.push (std::sin (2.0 * kPi * f * i / fs + phase));
+            if (i > 2000)
+                peak = std::max (peak, v);
+        }
+        worst = std::max (worst, std::abs (20.0 * std::log10 (peak)));
+    }
+    INFO ("fs " << fs << " f " << f << " M " << m << " worst error " << worst << " dB, latency " << tp.latency());
     CHECK (worst < 0.05);
 }

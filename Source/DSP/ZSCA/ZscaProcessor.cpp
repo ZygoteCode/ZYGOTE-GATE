@@ -59,7 +59,7 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
         c.listen.prepare (maxLatency + 2);
         c.gate.prepare (fs);
         c.expander.prepare (fs);
-        c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40, 0.60); // metering only: shorter filter
+        c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40); // metering only: shorter filter
     }
     preGain.prepare (maxLatency + 2);
     for (auto& c : ch)
@@ -347,9 +347,25 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     const bool hpfOn = target.sidechainHpfHz > 20.5;
     const bool lpfOn = target.sidechainLpfHz < 19999.0;
     const bool bellOn = std::abs (target.sidechainBellDb) > 0.01;
+    if (hpfOn != keyHpfOn || lpfOn != keyLpfOn || bellOn != keyBellOn)
+    {
+        for (auto& k : ch)
+        {
+            if (hpfOn && ! keyHpfOn)
+                k.scHpf.reset();
+            if (lpfOn && ! keyLpfOn)
+                k.scLpf.reset();
+            if (bellOn && ! keyBellOn)
+                k.scBell.reset();
+        }
+        keyHpfOn = hpfOn;
+        keyLpfOn = lpfOn;
+        keyBellOn = bellOn;
+    }
     const bool duck = active.gate.function == GateFunction::Duck;
     const bool ms = C == 2 && active.stereoMode == StereoMode::MidSide;
     const double deltaTarget = active.deltaListen != DeltaListen::Off ? 1.0 : 0.0;
+    const double allOffMatchDb = amplitudeToDb (gInTarget * gOutTarget);
     const bool adaptiveThreshold = active.gate.thresholdMode == ThresholdMode::Adaptive;
     const double lambda = target.stereoLink;
     const double bypassTarget = target.bypass ? 1.0 : 0.0;
@@ -444,15 +460,14 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         {
             auto& k = ch[(std::size_t) c];
             double key = useExternal ? ext[c] : x[c];
-            const double hp = k.scHpf.process (key).hp;
+            // Key filters run only while switched on (they shape the detector, never the audio; a
+            // filter switched on starts from a cleared state).
             if (hpfOn)
-                key = hp;
-            const double lp = k.scLpf.process (key).lp;
+                key = k.scHpf.process (key).hp;
             if (lpfOn)
-                key = lp;
-            const double eq = k.scBell.process (key);
+                key = k.scLpf.process (key).lp;
             if (bellOn)
-                key = eq;
+                key = k.scBell.process (key);
             s[c] = key;
             k.detector.process (key);
             power = std::max (power, 2.0 * key * key);
@@ -489,6 +504,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         }
 
         //-- C/D. gate and expander, F. coordination, audio path --------------------------------
+        const bool gateRunning = active.gate.enabled || gateMix > 0.0;
+        const bool expanderRunning = active.expander.enabled || expMix > 0.0;
         double z[kMaxChannels] {}, gdAligned[kMaxChannels] {}, xin[kMaxChannels] {}, dDown[kMaxChannels] {};
         double gateG0 = 0.0, expG0 = 0.0, downG0 = 0.0, openL0 = 0.0, closeL0 = 0.0, expL0 = 0.0;
         for (int c = 0; c < C; ++c)
@@ -514,11 +531,17 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
 
             if (legacyBreath)
                 breathCue = smoothstep (closeL - floor, 6.0, 12.0);
-            double gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr, breathCue, consonantCue }, gateCfg);
-            if (duck)
-                gG = -gateCfg.rangeDb - gG; // inverse gate: attenuated while the key is above the threshold
-            block.chatter = std::max (block.chatter, (float) k.gate.chatter());
-            double gE = k.expander.process (expL, floor, memory.tail(), expCfg, memory.activeLevel());
+            // A switched-off module whose crossfade has settled is not computed (its output would
+            // be multiplied by 0); it resumes from its last state when switched on again.
+            double gG = 0.0;
+            if (gateRunning)
+            {
+                gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr, breathCue, consonantCue }, gateCfg);
+                if (duck)
+                    gG = -gateCfg.rangeDb - gG; // inverse gate: attenuated while the key is above the threshold
+                block.chatter = std::max (block.chatter, (float) k.gate.chatter());
+            }
+            const double gE = expanderRunning ? k.expander.process (expL, floor, memory.tail(), expCfg, memory.activeLevel()) : 0.0;
 
             const double gateC = gateMix * gG;
             double expC = expMix * gE;
@@ -684,14 +707,24 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         // Loudness: output meter; processed and dry for the loudness-matched bypass (both meters
         // complete their 100 ms sub-blocks on the same sample).
         outMeter.process (outFinal, C);
-        dryMeter.process (u, C);
-        if (procMeter.process (processed, C))
+        if (! gateRunning && ! expanderRunning && ! limiterRunning)
         {
-            const double lp = procMeter.windowedLufs(), ld = dryMeter.windowedLufs();
-            if (lp > LoudnessMeter::kAbsoluteGate && ld > LoudnessMeter::kAbsoluteGate)
+            // Nothing is processed: the processed signal is the input times the gains, so the match
+            // gain is known exactly and the two matching meters are not needed.
+            matchGainDb = allOffMatchDb;
+            matchGainTarget = gInTarget * gOutTarget;
+        }
+        else
+        {
+            dryMeter.process (u, C);
+            if (procMeter.process (processed, C))
             {
-                matchGainDb += 0.1 * (std::clamp (lp - ld, -24.0, 24.0) - matchGainDb); // ~1 s smoothing
-                matchGainTarget = dbToAmplitude (matchGainDb);
+                const double lp = procMeter.windowedLufs(), ld = dryMeter.windowedLufs();
+                if (lp > LoudnessMeter::kAbsoluteGate && ld > LoudnessMeter::kAbsoluteGate)
+                {
+                    matchGainDb += 0.1 * (std::clamp (lp - ld, -24.0, 24.0) - matchGainDb); // ~1 s smoothing
+                    matchGainTarget = dbToAmplitude (matchGainDb);
+                }
             }
         }
 

@@ -5,6 +5,11 @@
 #include <array>
 #include <vector>
 
+#if defined(_M_X64) || defined(__x86_64__) || defined(__SSE2__)
+    #include <emmintrin.h>
+    #define ZYGOTE_HAS_SSE2 1
+#endif
+
 namespace zygote::dsp
 {
 /** Linear-phase low-pass FIR design for integer-factor resampling (windowed sinc, Kaiser window;
@@ -205,6 +210,91 @@ private:
     std::vector<double> history { 0.0, 0.0 };
 };
 
+/** Single-precision polyphase interpolator for the true-peak estimators (estimation needs about
+    1e-4 relative accuracy; float gives 6e-8): coefficients and history in float, taps padded to a
+    multiple of 8, SSE2 dot products (x86-64 baseline: no CPU dispatch needed), fixed summation order
+    (deterministic, block-size invariant). Same design and latency as PolyphaseInterpolator. */
+class PolyphaseInterpolatorF
+{
+public:
+    void prepare (int factor, double attenuationDb = 80.0, double passEdge = 0.45, double stopEdge = 0.55)
+    {
+        m = std::max (1, factor);
+        k = (m == 1) ? 0 : FirDesign::halfLengthFor (m, attenuationDb, passEdge, stopEdge);
+        taps = 2 * k + 1;
+        padded = (taps + 7) & ~7;
+        phases.assign ((std::size_t) (m * padded), 0.0f);
+        if (m == 1)
+        {
+            phases[0] = 1.0f;
+        }
+        else
+        {
+            const auto h = FirDesign::lowpass (m, k, attenuationDb, passEdge, stopEdge, (double) m);
+            for (int r = 0; r < m; ++r)
+                for (int q = 0; q < taps; ++q)
+                {
+                    const int idx = q * m + r;
+                    phases[(std::size_t) (r * padded + q)] = idx < (int) h.size() ? (float) h[(std::size_t) idx] : 0.0f;
+                }
+        }
+        history.assign ((std::size_t) (taps + padded), 0.0f);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        std::fill (history.begin(), history.end(), 0.0f);
+        pos = 0;
+    }
+
+    void push (double x) noexcept
+    {
+        pos = (pos == 0) ? taps - 1 : pos - 1;
+        history[(std::size_t) pos] = (float) x;
+        history[(std::size_t) (pos + taps)] = (float) x; // mirrored copy: a contiguous window
+    }
+
+    [[nodiscard]] double output (int r) const noexcept
+    {
+        return (double) dot (phases.data() + (std::size_t) (r * padded), history.data() + pos, padded);
+    }
+
+    [[nodiscard]] double delayed() const noexcept { return (double) history[(std::size_t) (pos + k)]; }
+    [[nodiscard]] int factor() const noexcept { return m; }
+    [[nodiscard]] int latency() const noexcept { return k; }
+
+    /** n must be a multiple of 8. */
+    static float dot (const float* a, const float* b, int n) noexcept
+    {
+#if ZYGOTE_HAS_SSE2
+        __m128 s0 = _mm_setzero_ps(), s1 = _mm_setzero_ps();
+        for (int i = 0; i < n; i += 8)
+        {
+            s0 = _mm_add_ps (s0, _mm_mul_ps (_mm_loadu_ps (a + i), _mm_loadu_ps (b + i)));
+            s1 = _mm_add_ps (s1, _mm_mul_ps (_mm_loadu_ps (a + i + 4), _mm_loadu_ps (b + i + 4)));
+        }
+        __m128 s = _mm_add_ps (s0, s1);
+        __m128 hi = _mm_movehl_ps (s, s);
+        s = _mm_add_ps (s, hi);
+        hi = _mm_shuffle_ps (s, s, 1);
+        s = _mm_add_ss (s, hi);
+        return _mm_cvtss_f32 (s);
+#else
+        float s[8] {};
+        for (int i = 0; i < n; i += 8)
+            for (int j = 0; j < 8; ++j)
+                s[j] += a[i + j] * b[i + j];
+        return ((s[0] + s[4]) + (s[1] + s[5])) + ((s[2] + s[6]) + (s[3] + s[7]));
+#endif
+    }
+
+private:
+    int m = 1, k = 0, taps = 1, padded = 8, pos = 0;
+    std::vector<float> phases = std::vector<float> (8, 0.0f);
+    std::vector<float> history = std::vector<float> (9, 0.0f);
+};
+
 /** Inter-sample ("true") peak estimator: M-times polyphase interpolation followed by parabolic
     refinement of every local extremum of the high-rate sequence (vertex of the parabola through the
     extremum and its two neighbours). The refinement removes most of the under-read that plain M-times
@@ -263,7 +353,7 @@ public:
     [[nodiscard]] int factor() const noexcept { return interp.factor(); }
 
 private:
-    PolyphaseInterpolator interp;
+    PolyphaseInterpolatorF interp;
     double prev2 = 0.0, prev1 = 0.0;
 };
 

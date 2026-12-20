@@ -99,7 +99,7 @@ private:
         DelayLine deltaDelay;// delta listen: downward delta aligned to the limiter output
         DelayLine dry;       // bypass path (output latency)
         DelayLine listen;    // sidechain listen (output latency)
-        TruePeakEstimator outputTp;
+        TruePeakEstimatorHB outputTp;
     };
 
     /** Latency layout of a parameter set. */
@@ -160,6 +160,7 @@ private:
     double deltaMix = 0.0;
 
     double appliedHpf = -1.0, appliedLpf = -1.0, appliedBellHz = -1.0, appliedBellDb = -100.0, appliedBellQ = -1.0;
+    bool keyHpfOn = false, keyLpfOn = false, keyBellOn = false;
     std::uint64_t sampleCounter = 0;
     BlockTelemetry block;
     long safetyBase = 0;

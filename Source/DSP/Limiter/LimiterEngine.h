@@ -3,6 +3,7 @@
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Core/OnePole.h"
 #include "DSP/Filters/Cheby2.h"
+#include "DSP/Filters/Halfband.h"
 #include "DSP/Filters/Polyphase.h"
 #include "DSP/ZSCA/ZscaParameters.h"
 
@@ -39,12 +40,14 @@ namespace zygote::dsp
     Release hold: before the release stage GR is held for H (about half the period of the lowest
     fundamental of interest, 5-15 ms by mode or release style).
     True-peak verification: a second, small stage estimates the true peak of the limited signal again
-    and removes the residual with its own provably safe lookahead path (window W_v = max(16, K_tp)).
+    and removes the residual with its own provably safe lookahead path (window W_v = max(16, K_v)).
+    While the limited signal leaves with exactly unity gain it is the detected signal delayed, so the
+    verification reuses the detection estimate instead of interpolating again.
     A final clamp at the ceiling catches only what the guarantee does not cover; every intervention
     is counted.
 
     Topologies (docs/DSP_MATHEMATICS.md section 9):
-      Standard: L = 2 K_os(M) + K_tp + W + K_tp + W_v, constant while lookahead and oversampling are
+      Standard: L = K_os,up + K_os,down + K_tp + W + K_v + W_v, constant while lookahead and oversampling are
                 unchanged (independent of the true-peak and soft-clip switches).
       Compact:  sample peak only. The limiter receives the input BEFORE the caller's downward gains
                 (each <= 0 dB, so its demand is an upper bound) and shares the caller's lookahead:
@@ -130,23 +133,26 @@ public:
 private:
     struct Channel
     {
-        std::array<PolyphaseInterpolator, 3> up;   // M = 2, 4, 8
-        std::array<PolyphaseDecimator, 3> down;
+        std::array<HalfbandCascadeUp, 3> up;       // M = 2, 4, 8 (halfband cascades, section 7.7)
+        std::array<HalfbandCascadeDown, 3> down;
         DelayLine osBypass;                        // exact delay of the oversampler latency
         Cheby2Lowpass<kGuardOrder / 2> guard;      // true-peak band guard
-        std::array<TruePeakEstimator, 2> tp;       // 4x, 8x
+        std::array<TruePeakEstimatorHB, 2> tp;     // 4x, 8x detection (halfband cascades)
         DelayLine audio;                           // TP alignment + lookahead
         DelayLine grDelay;                         // short attack path alignment
         DelayLine compactAlign;                    // Compact: GR alignment to the shared delay
         HoldAverage longPath, shortPath;
         SlidingMax releaseHold;                    // holds GR before the release (LF distortion)
-        // true-peak verification stage
+        // true-peak verification stage (direct polyphase: storing the input keeps it warm, so it can
+        // be skipped while the gain is exactly unity and resume instantly)
         std::array<TruePeakEstimator, 2> verifyTp;
         DelayLine verifyDelay;
         HoldAverage verifyPath;
         double prevTp = 0.0, grFast = 0.0, grSlow = 0.0, verifyPrevTp = 0.0, verifyGr = 0.0;
         double clipPrev = 0.0;                     // ADAA state (previous clipper input)
         double grNow = 0.0;                        // Compact: GR for the sample at the output
+        DelayLine detectTp;                        // detection TP history (verification reuse)
+        long unityRun = 0;                         // samples in a row output with exactly unity gain
     };
 
     static int osIndex (Oversampling o) noexcept { return o == Oversampling::X2 ? 0 : (o == Oversampling::X4 ? 1 : 2); }
@@ -162,7 +168,7 @@ private:
     int channelsPrepared = 2;
     std::array<Channel, kMaxChannels> ch;
     Config cfg;
-    int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, osLatency = 0, verifyWindow = 0, currentLatency = 0;
+    int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, verifyTpLatency = 0, osLatency = 0, verifyWindow = 0, currentLatency = 0;
     int compactAudioDelay = 0, compactAlignDelay = 0;
     double drive = 1.0, driveTarget = 1.0, ceilingDb = -1.0, ceilingTarget = -1.0, thresholdDb = -1.0, thresholdTarget = -1.0;
     double aParam = 0.0, aFast = 0.0, aSlow = 0.0, aInt = 0.0, aVerify = 0.0;

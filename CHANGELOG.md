@@ -53,7 +53,13 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   1.3-3.4 dB. Not worth the phase, latency and CPU cost (Analysis/Python/research/multiband_expander_study.py).
 
 ### Changed
-- True-peak interpolators use band edges 0.465/0.535 fs at 4x and 8x (8x latency shorter, 4x slightly longer).
+- **CPU**: halfband cascades (single precision, SSE2) for the soft-clipper oversampling, the true-peak
+  detection and the output true-peak meter; the verification stage reuses the detection estimate while the
+  gain is exactly unity; switched-off modules, key filters and the loudness-match meters are not computed;
+  fewer logarithms per sample. Measured back to back on the same (busy) machine: Podcast defaults -44 %,
+  true peak 8x -56 %, heaviest configuration -58 %, all modules off -22 %.
+- True-peak interpolation uses band edges 0.465/0.535 fs (detection on halfband cascades, verification on a
+  direct polyphase design).
 
 ## [0.1.0] - 2026-12-20
 

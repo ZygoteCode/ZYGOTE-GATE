@@ -62,10 +62,15 @@ class SharedAnalysis
 public:
     struct Features
     {
-        double shortTermDb, fastDb, slowDb, onsetDb, decayDbPerS, modulationDb;
+        double shortTermDb, onsetDb, decayDbPerS, modulationDb;
         std::array<double, 3> bandDb;
         double hfOnsetDb, tiltDb;
     };
+
+    /** The band levels, the HF onset and the tilt are converted to dB every kSpectralInterval
+        samples (their powers are smoothed every sample; the slowest relevant change, the 2 ms HF
+        onset, is far longer than the interval). Cuts 5 logarithms per sample. */
+    static constexpr int kSpectralInterval = 8;
 
     void prepare (double sampleRate)
     {
@@ -94,6 +99,10 @@ public:
         samples = 0;
         bands = { 0.0, 0.0, 0.0 };
         hfFast = hfSlow = 0.0;
+        spectralCounter = kSpectralInterval - 1; // first sample computes the dB values
+        f.bandDb = { -120.0, -120.0, -120.0 };
+        f.hfOnsetDb = 0.0;
+        f.tiltDb = 0.0;
         levelHistory.reset();
         lf.reset();
         mid.reset();
@@ -109,9 +118,7 @@ public:
         fast = power + aFast * (fast - power);
         slow = power + aSlow * (slow - power);
         f.shortTermDb = powerToDb (st);
-        f.fastDb = powerToDb (fast);
-        f.slowDb = powerToDb (slow);
-        f.onsetDb = f.fastDb - f.slowDb;
+        f.onsetDb = 10.0 * std::log10 (std::max (fast, kMinPower) / std::max (slow, kMinPower)); // = L(2 ms) - L(30 ms)
 
         levelHistory.push (f.shortTermDb);
         const double rawSlope = (f.shortTermDb - levelHistory.read (slopeDelay)) / (slopeDelay / fs);
@@ -139,14 +146,17 @@ public:
         const double b2 = hf.process (mono).hp;
         const double in[3] = { 2.0 * b0 * b0, 2.0 * b1 * b1, 2.0 * b2 * b2 };
         for (int b = 0; b < 3; ++b)
-        {
             bands[(std::size_t) b] = in[b] + aSt * (bands[(std::size_t) b] - in[b]);
-            f.bandDb[(std::size_t) b] = powerToDb (bands[(std::size_t) b]);
-        }
         hfFast = in[2] + aFast * (hfFast - in[2]);
         hfSlow = in[2] + aSlow * (hfSlow - in[2]);
-        f.hfOnsetDb = powerToDb (hfFast) - powerToDb (hfSlow);
-        f.tiltDb = f.bandDb[2] - f.bandDb[1];
+        if (++spectralCounter >= kSpectralInterval)
+        {
+            spectralCounter = 0;
+            for (int b = 0; b < 3; ++b)
+                f.bandDb[(std::size_t) b] = powerToDb (bands[(std::size_t) b]);
+            f.hfOnsetDb = 10.0 * std::log10 (std::max (hfFast, kMinPower) / std::max (hfSlow, kMinPower));
+            f.tiltDb = f.bandDb[2] - f.bandDb[1];
+        }
         return f;
     }
 
@@ -159,6 +169,7 @@ private:
     long samples = 0, warmupSamples = 0;
     std::array<double, 3> bands { 0.0, 0.0, 0.0 };
     double hfFast = 0.0, hfSlow = 0.0;
+    int spectralCounter = 0;
     int slopeDelay = 1;
     DelayLine levelHistory;
     Svf lf, mid, hf;
