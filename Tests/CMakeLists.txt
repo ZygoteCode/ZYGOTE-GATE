@@ -22,6 +22,7 @@ catch_discover_tests(zygate_tests DISCOVERY_MODE PRE_TEST)
 if (ZYGOTE_BUILD_PLUGIN)
     add_executable(zygate_plugin_tests
         Integration/PluginProcessorTests.cpp
+        Integration/PresetTests.cpp
     )
     target_link_libraries(zygate_plugin_tests PRIVATE zygate_plugin_shared Catch2::Catch2WithMain)
     set_target_properties(zygate_plugin_tests PROPERTIES FOLDER "ZYGOTE/Tests")

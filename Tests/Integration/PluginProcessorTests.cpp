@@ -1,4 +1,5 @@
 // JUCE-side integration tests: parameters, state, bus layouts, processing through the plugin class.
+#include "DSP/ZSCA/ZscaStrategy.h"
 #include "PluginProcessor/PluginProcessor.h"
 
 #include <catch2/catch_test_macros.hpp>
