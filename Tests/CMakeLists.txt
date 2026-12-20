@@ -8,6 +8,7 @@ add_executable(zygate_tests
     Unit/SmokeTests.cpp
     Unit/PrimitivesTests.cpp
     Unit/BaselineTests.cpp
+    Unit/ZscaTests.cpp
 )
 target_include_directories(zygate_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zygate_tests PRIVATE zygote_gate_dsp Catch2::Catch2WithMain)

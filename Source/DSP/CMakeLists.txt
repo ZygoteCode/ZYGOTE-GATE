@@ -3,7 +3,9 @@
 
 add_library(zygote_gate_dsp STATIC
     Core/DspInfo.cpp
+    Limiter/LimiterEngine.cpp
     ZSCA/ZscaParameters.cpp
+    ZSCA/ZscaStrategy.cpp
     ZSCA/ZscaProcessor.cpp
 )
 

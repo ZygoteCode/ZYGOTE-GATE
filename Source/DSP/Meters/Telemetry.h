@@ -1,0 +1,62 @@
+#pragma once
+
+#include <array>
+
+namespace zygote::dsp
+{
+/** Per-sample telemetry written by ZscaProcessor when a telemetry buffer is supplied (offline
+    renderer and measurement harness). Gains are in dB (<= 0 for attenuation); channel 0 when the
+    channels differ. */
+enum TelemetryColumn : int
+{
+    kTelGateGain = 0,     // dB, gate contribution
+    kTelExpanderGain,     // dB, expander contribution
+    kTelDownwardGain,     // dB, coordinated gate + expander gain applied
+    kTelLimiterGr,        // dB (>= 0), limiter gain reduction
+    kTelGateState,        // 0 closed, 1 opening, 2 open, 3 hold, 4 tail, 5 closing
+    kTelFloor,            // dBFS, noise-floor estimate
+    kTelFloorConfidence,  // 0..1
+    kTelActivity,         // 0 / 1
+    kTelTail,             // 0..1 tail confidence
+    kTelOpenLevel,        // dBFS, gate opening detector (link-blended)
+    kTelCloseLevel,       // dBFS, gate closing detector (link-blended)
+    kTelExpanderLevel,    // dBFS, expander detector
+    kTelLimiterDemand,    // dB, raw limiter demand
+    kTelTransientness,    // 0..1
+    kTelDecaySlope,       // dB/s
+    kTelBandSnr,          // dB, largest band excess over its floor
+    kTelNumColumns
+};
+
+inline constexpr std::array<const char*, kTelNumColumns> kTelemetryNames {
+    "gate_gain", "expander_gain", "downward_gain", "limiter_gr", "gate_state", "floor", "floor_confidence",
+    "activity", "tail", "open_level", "close_level", "expander_level", "limiter_demand", "transientness",
+    "decay_slope", "band_snr"
+};
+
+/** Block summary for meters (filled by every process() call; plain data, no atomics). */
+struct BlockTelemetry
+{
+    float inputPeak[2]  {};
+    float outputPeak[2] {};
+    float outputTruePeak = 0.0f;   // linear, largest of both channels
+    float inputRmsDb  = -120.0f;
+    float outputRmsDb = -120.0f;
+    float gateGrMax     = 0.0f;    // dB (>= 0)
+    float expanderGrMax = 0.0f;
+    float downwardGrMax = 0.0f;
+    float limiterGrMax  = 0.0f;
+    int   gateState     = 0;       // last sample, channel 0
+    float holdProgress  = 0.0f;
+    float floorDb       = -120.0f;
+    float floorConfidence = 0.0f;
+    float tail          = 0.0f;
+    float transientness = 0.0f;
+    float gateOpenDb    = -120.0f; // detector levels (for threshold displays)
+    float expanderLevelDb = -120.0f;
+    bool  active        = false;
+    long  safetyClamps  = 0;       // cumulative limiter safety interventions
+    long  ceilingOvers  = 0;       // cumulative output samples above the ceiling (verification)
+};
+
+} // namespace zygote::dsp
