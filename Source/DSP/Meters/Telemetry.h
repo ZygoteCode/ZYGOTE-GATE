@@ -25,13 +25,16 @@ enum TelemetryColumn : int
     kTelTransientness,    // 0..1
     kTelDecaySlope,       // dB/s
     kTelBandSnr,          // dB, largest band excess over its floor
+    kTelBreathCue,        // 0..1 breath-like content (section 4.3)
+    kTelConsonantCue,     // 0..1 high-frequency onset (section 4.3)
+    kTelGateThreshold,    // dBFS, effective open threshold (Adaptive: floor + offset)
     kTelNumColumns
 };
 
 inline constexpr std::array<const char*, kTelNumColumns> kTelemetryNames {
     "gate_gain", "expander_gain", "downward_gain", "limiter_gr", "gate_state", "floor", "floor_confidence",
     "activity", "tail", "open_level", "close_level", "expander_level", "limiter_demand", "transientness",
-    "decay_slope", "band_snr"
+    "decay_slope", "band_snr", "breath_cue", "consonant_cue", "gate_threshold"
 };
 
 /** Block summary for meters (filled by every process() call; plain data, no atomics). */
@@ -54,6 +57,8 @@ struct BlockTelemetry
     float transientness = 0.0f;
     float gateOpenDb    = -120.0f; // detector levels (for threshold displays)
     float expanderLevelDb = -120.0f;
+    float chatter       = 0.0f;    // gate short re-open cycles per second (>= 3: chattering)
+    float gateThresholdDb = -50.0f;// effective open threshold (Adaptive: floor + offset)
     bool  active        = false;
     long  safetyClamps  = 0;       // cumulative limiter safety interventions
     long  ceilingOvers  = 0;       // cumulative output samples above the ceiling (verification)

@@ -72,6 +72,7 @@ private:
     struct ChannelState
     {
         Svf scHpf, scLpf;
+        Bell scBell;
         LevelDetector detector;
         GateEngine gate;
         ExpanderEngine expander;
@@ -135,7 +136,7 @@ private:
     bool reconfigurePending = false;
     DelayLine preGain;   // ceiling-safe output: pre-limiter gain history (compensation)
 
-    double appliedHpf = -1.0, appliedLpf = -1.0;
+    double appliedHpf = -1.0, appliedLpf = -1.0, appliedBellHz = -1.0, appliedBellDb = -100.0, appliedBellQ = -1.0;
     std::uint64_t sampleCounter = 0;
     BlockTelemetry block;
     long safetyBase = 0;

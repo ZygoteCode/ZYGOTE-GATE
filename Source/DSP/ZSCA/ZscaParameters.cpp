@@ -106,4 +106,14 @@ const char* releaseStyleName (ReleaseStyle r) noexcept
     return "Mode";
 }
 
+const char* gateFunctionName (GateFunction f) noexcept
+{
+    return f == GateFunction::Duck ? "Duck" : "Gate";
+}
+
+const char* thresholdModeName (ThresholdMode m) noexcept
+{
+    return m == ThresholdMode::Adaptive ? "Adaptive" : "Absolute";
+}
+
 } // namespace zygote::dsp

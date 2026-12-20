@@ -19,6 +19,17 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 - **ADAA** (first-order antiderivative anti-aliasing) on the soft clipper's distortion residual: aliases about
   22-25 dB lower at 1x, the linear part passes unfiltered.
 
+- **Adaptive gate threshold**: the open threshold follows the tracked noise floor plus an offset.
+- **Duck mode**: inverse gate, the signal is attenuated by the range while the key (typically the external
+  sidechain) is above the threshold.
+- **Key EQ**: peaking filter on the sidechain (frequency, gain, Q) in addition to the HPF/LPF.
+- **Breath cue**: breath relief now needs a breath-like spectral balance (high band vs mid band) clearly above
+  the floor, so noise peaks in pauses and soft voiced sounds get none (pauses 0.45 dB deeper at breath 60 %,
+  breaths preserved as before).
+- **Consonant cue**: an onset of high-frequency energy refreshes the hold and re-opens the gate inside the
+  re-open window, so weak word-final fricatives and plosive bursts are not cut.
+- **Chatter indicator**: short re-open cycles per second (3 or more means the gate is flapping).
+
 ### Changed
 - True-peak interpolators use band edges 0.465/0.535 fs at 4x and 8x (8x latency shorter, 4x slightly longer).
 

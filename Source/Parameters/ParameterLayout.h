@@ -22,6 +22,9 @@ namespace id
     inline constexpr const char* scHpf        = "scHpf";
     inline constexpr const char* scLpf        = "scLpf";
     inline constexpr const char* scListen     = "scListen";
+    inline constexpr const char* scBellFreq   = "scBellFreq";
+    inline constexpr const char* scBellGain   = "scBellGain";
+    inline constexpr const char* scBellQ      = "scBellQ";
     inline constexpr const char* lookahead    = "lookahead";
     inline constexpr const char* coordination = "coordination";
     inline constexpr const char* floorMode    = "floorMode";
@@ -41,6 +44,9 @@ namespace id
     inline constexpr const char* gateDetector   = "gateDetector";
     inline constexpr const char* gatePreserve   = "gatePreserve";
     inline constexpr const char* gateBreath     = "gateBreath";
+    inline constexpr const char* gateFunction   = "gateFunction";
+    inline constexpr const char* gateThreshMode = "gateThreshMode";
+    inline constexpr const char* gateOffset     = "gateOffset";
     // Expander
     inline constexpr const char* expOn              = "expOn";
     inline constexpr const char* expThreshold       = "expThreshold";
@@ -73,9 +79,9 @@ namespace id
 enum class P : int
 {
     mode, inputGain, outputGain, stereoLink, bypass, scSource, scHpf, scLpf, scListen, lookahead, coordination,
-    floorMode, floorValue, latencyMode, fixedLatency, outputSafe,
+    floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ,
     gateOn, gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gateFloor, gateDetector,
-    gatePreserve, gateBreath,
+    gatePreserve, gateBreath, gateFunction, gateThreshMode, gateOffset,
     expOn, expThreshold, expRatio, expKnee, expAttack, expRelease, expRange, expDetector, expCharacter,
     expFloorOffset, expAdaptiveRelease,
     limOn, limInput, limThreshold, limCeiling, limRelease, limLookahead, limTruePeak, limOversampling, limSoftClip,
@@ -89,9 +95,9 @@ inline constexpr int kNumParameters = static_cast<int> (P::count);
 inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::mode, id::inputGain, id::outputGain, id::stereoLink, id::bypass, id::scSource, id::scHpf, id::scLpf,
     id::scListen, id::lookahead, id::coordination, id::floorMode, id::floorValue, id::latencyMode, id::fixedLatency,
-    id::outputSafe,
+    id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ,
     id::gateOn, id::gateThreshold, id::gateRange, id::gateAttack, id::gateHold, id::gateRelease, id::gateHysteresis,
-    id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath,
+    id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath, id::gateFunction, id::gateThreshMode, id::gateOffset,
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
     id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease,
     id::limOn, id::limInput, id::limThreshold, id::limCeiling, id::limRelease, id::limLookahead, id::limTruePeak,

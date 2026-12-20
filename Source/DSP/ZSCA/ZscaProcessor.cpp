@@ -75,6 +75,7 @@ void ZscaProcessor::reset() noexcept
     {
         c.scHpf.reset();
         c.scLpf.reset();
+        c.scBell.reset();
         c.detector.reset();
         c.gate.reset();
         c.expander.reset();
@@ -197,9 +198,11 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     gateCfg.attackS = std::clamp (g.attackMs, 0.01, 1000.0) * 1.0e-3;
     gateCfg.holdS = std::clamp (g.holdMs, 0.0, 10000.0) * 1.0e-3;
     gateCfg.releaseS = std::clamp (g.releaseMs, 1.0, 20000.0) * 1.0e-3;
-    gateCfg.floorTargetDb = g.floorDb;
+    gateCfg.floorTargetDb = g.function == GateFunction::Duck ? -120.0 : g.floorDb;
     gateCfg.preservation = clamp01 (g.preservation);
-    gateCfg.breath = clamp01 (g.breath);
+    gateCfg.breath = g.function == GateFunction::Duck ? 0.0 : clamp01 (g.breath);
+    if (g.thresholdMode == ThresholdMode::Adaptive)
+        gateCfg.thresholdDb = std::clamp (memory.floor() + std::clamp (g.floorOffsetDb, 0.0, 60.0), -90.0, -6.0);
     gateCfg.lookaheadS = plan.gateLookahead / fs;
     gateCfg.tailMarginDb = s.tailMarginDb;
     gateCfg.decayMinDbPerS = s.decayMinDbPerS;
@@ -277,6 +280,17 @@ void ZscaProcessor::updateFilters (bool force) noexcept
             c.scLpf.setParameters (std::min (lpf, 0.45 * fs), kButterworthQ, fs);
         appliedLpf = lpf;
     }
+    const double bf = std::clamp (target.sidechainBellHz, 20.0, 0.45 * fs);
+    const double bg = std::clamp (target.sidechainBellDb, -30.0, 30.0);
+    const double bq = std::clamp (target.sidechainBellQ, 0.1, 20.0);
+    if (force || bf != appliedBellHz || bg != appliedBellDb || bq != appliedBellQ)
+    {
+        for (auto& c : ch)
+            c.scBell.setParameters (bf, bq, bg, fs);
+        appliedBellHz = bf;
+        appliedBellDb = bg;
+        appliedBellQ = bq;
+    }
 }
 
 void ZscaProcessor::controlTick() noexcept
@@ -300,6 +314,9 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     const bool useExternal = target.sidechain == SidechainSource::External && sidechain != nullptr && numSidechainChannels > 0;
     const bool hpfOn = target.sidechainHpfHz > 20.5;
     const bool lpfOn = target.sidechainLpfHz < 19999.0;
+    const bool bellOn = std::abs (target.sidechainBellDb) > 0.01;
+    const bool duck = active.gate.function == GateFunction::Duck;
+    const bool adaptiveThreshold = active.gate.thresholdMode == ThresholdMode::Adaptive;
     const double lambda = target.stereoLink;
     const double bypassTarget = target.bypass ? 1.0 : 0.0;
     const double listenTarget = target.sidechainListen ? 1.0 : 0.0;
@@ -373,6 +390,9 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             const double lp = k.scLpf.process (key).lp;
             if (lpfOn)
                 key = lp;
+            const double eq = k.scBell.process (key);
+            if (bellOn)
+                key = eq;
             s[c] = key;
             k.detector.process (key);
             power = std::max (power, 2.0 * key * key);
@@ -385,6 +405,15 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         memory.process (f, memCfg);
         const double floor = memory.floor();
         const double bandSnr = memory.bandSnrDb (f);
+        // Breath and consonant cues (DSP_MATHEMATICS 4.3): spectral balance and HF onsets.
+        const double aboveFloor = f.shortTermDb - floor;
+        double breathCue = smoothstep (aboveFloor, 4.0, 9.0) * smoothstep (f.tiltDb, -20.0, -10.0);
+        double consonantCue = smoothstep (f.hfOnsetDb, 3.0, 9.0) * smoothstep (f.bandDb[2] - memory.bandFloor (2), 10.0, 18.0);
+        if (! active.diagnostics.consonantCue)
+            consonantCue = 0.0;
+        const bool legacyBreath = ! active.diagnostics.spectralBreathCue;
+        if (adaptiveThreshold)
+            gateCfg.thresholdDb = std::clamp (floor + active.gate.floorOffsetDb, -90.0, -6.0);
 
         //-- link-blended detector levels ----------------------------------------------------------
         double pf[kMaxChannels] {}, ps[kMaxChannels] {}, rm[kMaxChannels] {};
@@ -423,7 +452,12 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             else if (active.expander.detector == DetectorMode::Hybrid)
                 expL = std::max (lrm, lpf - 6.0);
 
-            const double gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr }, gateCfg);
+            if (legacyBreath)
+                breathCue = smoothstep (closeL - floor, 6.0, 12.0);
+            double gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr, breathCue, consonantCue }, gateCfg);
+            if (duck)
+                gG = -gateCfg.rangeDb - gG; // inverse gate: attenuated while the key is above the threshold
+            block.chatter = std::max (block.chatter, (float) k.gate.chatter());
             double gE = k.expander.process (expL, floor, memory.tail(), expCfg);
 
             const double gateC = gateMix * gG;
@@ -555,6 +589,9 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             r[kTelTransientness]   = (float) ls.transientness;
             r[kTelDecaySlope]      = (float) f.decayDbPerS;
             r[kTelBandSnr]         = (float) bandSnr;
+            r[kTelBreathCue]       = (float) breathCue;
+            r[kTelConsonantCue]    = (float) consonantCue;
+            r[kTelGateThreshold]   = (float) gateCfg.thresholdDb;
         }
         block.gateOpenDb = (float) openL0;
         block.expanderLevelDb = (float) expL0;
@@ -570,6 +607,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     block.tail = (float) memory.tail();
     block.transientness = (float) limiter.status().transientness;
     block.active = memory.isActive();
+    block.gateThresholdDb = (float) gateCfg.thresholdDb;
     block.safetyClamps = limiter.status().safetyClamps - safetyBase;
 }
 

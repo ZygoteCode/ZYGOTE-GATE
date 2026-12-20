@@ -101,7 +101,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
     const std::map<std::string, double*> numbers {
         { "inputGain", &p.inputGainDb }, { "outputGain", &p.outputGainDb }, { "link", &p.stereoLink },
         { "hpf", &p.sidechainHpfHz }, { "lpf", &p.sidechainLpfHz }, { "lookahead", &p.lookaheadMs },
-        { "floorValue", &p.floorValueDb },
+        { "floorValue", &p.floorValueDb }, { "bell.freq", &p.sidechainBellHz }, { "bell.gain", &p.sidechainBellDb },
+        { "bell.q", &p.sidechainBellQ }, { "gate.offset", &p.gate.floorOffsetDb },
         { "gate.threshold", &p.gate.thresholdDb }, { "gate.range", &p.gate.rangeDb }, { "gate.attack", &p.gate.attackMs },
         { "gate.hold", &p.gate.holdMs }, { "gate.release", &p.gate.releaseMs }, { "gate.hysteresis", &p.gate.hysteresisDb },
         { "gate.floor", &p.gate.floorDb }, { "gate.preserve", &p.gate.preservation }, { "gate.breath", &p.gate.breath },
@@ -114,7 +115,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
     const std::map<std::string, bool*> flags {
         { "bypass", &p.bypass }, { "listen", &p.sidechainListen }, { "gate.on", &p.gate.enabled },
         { "exp.on", &p.expander.enabled }, { "lim.on", &p.limiter.enabled }, { "lim.truePeak", &p.limiter.truePeak },
-        { "lim.tpGuard", &p.limiter.tpGuard }, { "fixedLatency", &p.fixedLatency }, { "outputSafe", &p.outputSafe } };
+        { "lim.tpGuard", &p.limiter.tpGuard }, { "fixedLatency", &p.fixedLatency }, { "outputSafe", &p.outputSafe },
+        { "diag.consonantCue", &p.diagnostics.consonantCue }, { "diag.spectralBreathCue", &p.diagnostics.spectralBreathCue } };
 
     for (const auto& [k, v] : o.sets)
     {
@@ -133,6 +135,8 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         else if (k == "lim.os") ok = parseChoice (v, Oversampling::Count, oversamplingName, p.limiter.oversampling);
         else if (k == "lim.releaseStyle") ok = parseChoice (v, ReleaseStyle::Count, releaseStyleName, p.limiter.releaseStyle);
         else if (k == "latencyMode") ok = parseChoice (v, LatencyMode::Count, latencyModeName, p.latencyMode);
+        else if (k == "gate.function") ok = parseChoice (v, GateFunction::Count, gateFunctionName, p.gate.function);
+        else if (k == "gate.thresholdMode") ok = parseChoice (v, ThresholdMode::Count, thresholdModeName, p.gate.thresholdMode);
         else { error = "unknown ZSCA setting " + k; return false; }
         if (! ok) { error = "bad value for " + k + ": " + v; return false; }
     }

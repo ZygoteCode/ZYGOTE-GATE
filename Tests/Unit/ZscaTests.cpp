@@ -229,6 +229,188 @@ TEST_CASE ("Vocal Tail Preservation keeps a coherent decay that a classic gate c
     CHECK (kept[1] > -1.0);  // the tail is preserved
 }
 
+namespace
+{
+/** Differentiated white noise (+6 dB/octave: fricative / plosive-burst like) with a 1 ms fade. */
+Signal hfBurst (double fs, double seconds, double rmsDbValue, unsigned seed)
+{
+    auto w = whiteNoise (fs, seconds + 1.0 / fs, 0.0, seed);
+    Signal b (w.size() - 1);
+    double e = 0.0;
+    for (std::size_t i = 0; i < b.size(); ++i)
+    {
+        b[i] = w[i + 1] - w[i];
+        e += (double) b[i] * b[i];
+    }
+    const double g = dbAmp (rmsDbValue) / std::sqrt (e / (double) b.size());
+    const auto fadeN = (std::size_t) (0.001 * fs);
+    for (std::size_t i = 0; i < b.size(); ++i)
+    {
+        const double fade = std::min ({ 1.0, (double) i / (double) fadeN, (double) (b.size() - 1 - i) / (double) fadeN });
+        b[i] = (float) (b[i] * g * fade);
+    }
+    return b;
+}
+
+ZscaParameters gateOnly()
+{
+    auto p = allOff();
+    p.gate.enabled = true;
+    p.gate.breath = 0.0;
+    return p;
+}
+} // namespace
+
+TEST_CASE ("Consonant cue: a weak plosive burst after a closure re-opens the gate", "[zsca][gate][vtp]")
+{
+    const double fs = 48000.0;
+    // vowel, 150 ms closure, 25 ms burst whose peak stays below the (lowered) re-open threshold
+    auto l = concat ({ silence (fs, 0.5), vowel (fs, 0.3, 160.0, -12.0), silence (fs, 0.15), hfBurst (fs, 0.025, -47.0, 5),
+                       silence (fs, 0.5) });
+    mixInto (l, whiteNoise (fs, (double) l.size() / fs, -72.0, 6), 0);
+    const auto b0 = (std::size_t) ((0.5 + 0.3 + 0.15) * fs), b1 = b0 + (std::size_t) (0.025 * fs);
+    // Fast settings (RMS detector, short hold, moderate preservation): without the cue the gate is
+    // already closing when the burst arrives and the burst stays below the re-open threshold.
+    auto p = gateOnly();
+    p.gate.detector = DetectorMode::Rms;
+    p.gate.thresholdDb = -30.0;
+    p.gate.holdMs = 20.0;
+    p.gate.releaseMs = 100.0;
+    p.gate.preservation = 0.3;
+    const auto with = render (p, l, l, fs);
+    p.diagnostics.consonantCue = false;
+    const auto without = render (p, l, l, fs);
+    const double in = rmsDb (l, b0, b1);
+    INFO ("burst: in " << in << " dB, with cue " << rmsDb (with.l, b0, b1) << ", without " << rmsDb (without.l, b0, b1));
+    CHECK (rmsDb (with.l, b0, b1) - in > -3.0);
+    CHECK (rmsDb (without.l, b0, b1) - in < -6.0);
+}
+
+TEST_CASE ("Duck mode attenuates by the range while the external key is above the threshold", "[zsca][gate]")
+{
+    const double fs = 48000.0;
+    auto p = gateOnly();
+    p.gate.function = GateFunction::Duck;
+    p.gate.thresholdDb = -40.0;
+    p.gate.rangeDb = 12.0;
+    p.gate.holdMs = 50.0;
+    p.gate.releaseMs = 200.0;
+    p.sidechain = SidechainSource::External;
+    const auto n = (std::size_t) (2.0 * fs);
+    Signal music (n);
+    for (std::size_t i = 0; i < n; ++i)
+        music[i] = (float) (0.1 * std::sin (2.0 * kPi * 330.0 * (double) i / fs));
+    // key: voice-like tone from 0.5 s to 1.2 s
+    auto key = concat ({ silence (fs, 0.5), vowel (fs, 0.7, 180.0, -10.0), silence (fs, 0.8) });
+    ZscaProcessor proc;
+    proc.setParameters (p);
+    proc.prepare (fs, 512, 2);
+    Signal l = music, r = music;
+    for (std::size_t off = 0; off < n; off += 512)
+    {
+        const int len = (int) std::min<std::size_t> (512, n - off);
+        float* ch[] = { l.data() + off, r.data() + off };
+        const float* sc[] = { key.data() + off, key.data() + off };
+        proc.process (ch, 2, sc, 2, len);
+    }
+    const auto lat = (std::size_t) proc.getLatencySamples();
+    const auto at = [&] (double t0, double t1) { return rmsDb (l, (std::size_t) (t0 * fs) + lat, (std::size_t) (t1 * fs) + lat); };
+    const double ref = rmsDb (music, 0, n);
+    INFO ("before " << at (0.2, 0.45) - ref << " during " << at (0.7, 1.1) - ref << " after " << at (1.8, 1.95) - ref);
+    CHECK (std::abs (at (0.2, 0.45) - ref) < 0.1);       // key quiet: unity
+    CHECK (std::abs (at (0.7, 1.1) - ref + 12.0) < 0.5); // key loud: ducked by the range
+    CHECK (std::abs (at (1.8, 1.95) - ref) < 0.1);       // returned after hold + release
+}
+
+TEST_CASE ("Adaptive gate threshold follows the tracked floor plus the offset", "[zsca][gate][floor]")
+{
+    const double fs = 48000.0;
+    // 6 s of noise at -50 dBFS RMS (a level an absolute -50 threshold would chatter on), then a phrase
+    auto l = whiteNoise (fs, 8.0, -50.0, 9);
+    mixInto (l, concat ({ silence (fs, 6.0), vowel (fs, 0.6, 150.0, -10.0) }), 0);
+    auto p = gateOnly();
+    p.gate.thresholdMode = ThresholdMode::Adaptive;
+    p.gate.floorOffsetDb = 18.0;
+    p.gate.rangeDb = 30.0;
+    const auto out = render (p, l, l, fs, 512, 0, true);
+    const auto tel = [&] (double t, int col) { return out.tel[(std::size_t) (t * fs) * kTelNumColumns + (std::size_t) col]; };
+    INFO ("floor " << tel (5.0, kTelFloor) << " threshold " << tel (5.0, kTelGateThreshold));
+    CHECK (std::abs (tel (5.0, kTelGateThreshold) - (tel (5.0, kTelFloor) + 18.0)) < 0.01);
+    CHECK (rmsDb (out.l, (std::size_t) (4.0 * fs), (std::size_t) (5.8 * fs)) - rmsDb (l, (std::size_t) (4.0 * fs), (std::size_t) (5.8 * fs)) < -25.0);
+    const auto v0 = (std::size_t) (6.1 * fs) + (std::size_t) out.latency, v1 = (std::size_t) (6.5 * fs) + (std::size_t) out.latency;
+    CHECK (rmsDb (out.l, v0, v1) - rmsDb (l, v0 - (std::size_t) out.latency, v1 - (std::size_t) out.latency) > -0.5);
+}
+
+TEST_CASE ("Key EQ bell changes what the gate hears", "[zsca][gate]")
+{
+    const double fs = 48000.0;
+    const auto n = (std::size_t) fs;
+    Signal tone (n);
+    for (std::size_t i = 0; i < n; ++i)
+        tone[i] = (float) (dbAmp (-56.0) * std::sin (2.0 * kPi * 3000.0 * (double) i / fs));
+    auto p = gateOnly();
+    p.gate.thresholdDb = -50.0;
+    p.gate.rangeDb = 40.0;
+    p.sidechainHpfHz = 20.0;
+    const auto plain = render (p, tone, tone, fs);
+    p.sidechainBellHz = 3000.0;
+    p.sidechainBellDb = 12.0;
+    p.sidechainBellQ = 1.0;
+    const auto boosted = render (p, tone, tone, fs);
+    const double in = rmsDb (tone, 24000, 47000);
+    CHECK (rmsDb (plain.l, 24000, 47000) - in < -30.0);  // -56 dB tone stays gated
+    CHECK (rmsDb (boosted.l, 24000, 47000) - in > -0.5); // +12 dB on the key: the gate opens
+}
+
+TEST_CASE ("Chatter indicator: high for a level flapping around the threshold, low for speech", "[zsca][gate]")
+{
+    const double fs = 48000.0;
+    // tone whose level alternates 6 dB above / 6 dB below the threshold every 60 ms
+    const auto n = (std::size_t) (3.0 * fs);
+    Signal flap (n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const bool up = ((i / (std::size_t) (0.06 * fs)) % 2) == 0;
+        flap[i] = (float) (dbAmp (up ? -34.0 : -46.0) * std::sin (2.0 * kPi * 500.0 * (double) i / fs));
+    }
+    auto p = gateOnly();
+    p.gate.thresholdDb = -40.0;
+    p.gate.hysteresisDb = 3.0;
+    p.gate.holdMs = 5.0;
+    p.gate.releaseMs = 20.0;
+    p.gate.preservation = 0.0;
+    ZscaProcessor proc;
+    proc.setParameters (p);
+    proc.prepare (fs, 512, 2);
+    float maxChatter = 0.0f;
+    Signal l = flap, r = flap;
+    for (std::size_t off = 0; off < n; off += 512)
+    {
+        float* ch[] = { l.data() + off, r.data() + off };
+        proc.process (ch, 2, nullptr, 0, (int) std::min<std::size_t> (512, n - off));
+        if (off > (std::size_t) fs)
+            maxChatter = std::max (maxChatter, proc.getBlockTelemetry().chatter);
+    }
+    CHECK (maxChatter >= 3.0f);
+
+    auto speech = concat ({ vowel (fs, 0.35, 150.0, -12.0), silence (fs, 0.4), vowel (fs, 0.3, 170.0, -14.0), silence (fs, 0.5),
+                            vowel (fs, 0.4, 140.0, -12.0), silence (fs, 0.6) });
+    auto q = gateOnly();
+    q.gate.thresholdDb = -40.0;
+    ZscaProcessor proc2;
+    proc2.setParameters (q);
+    proc2.prepare (fs, 512, 2);
+    float speechChatter = 0.0f;
+    Signal sl = speech, sr = speech;
+    for (std::size_t off = 0; off < speech.size(); off += 512)
+    {
+        float* ch[] = { sl.data() + off, sr.data() + off };
+        proc2.process (ch, 2, nullptr, 0, (int) std::min<std::size_t> (512, speech.size() - off));
+        speechChatter = std::max (speechChatter, proc2.getBlockTelemetry().chatter);
+    }
+    CHECK (speechChatter < 2.0f); // isolated re-openings are not chatter (indicator threshold: 3)
+}
+
 TEST_CASE ("Expander static curve follows the ratio below threshold", "[zsca][expander]")
 {
     const double fs = 48000.0;

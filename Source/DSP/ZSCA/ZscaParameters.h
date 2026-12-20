@@ -110,6 +110,23 @@ enum class ReleaseStyle : std::uint8_t
     Count
 };
 
+/** Gate function: Gate attenuates below the threshold; Duck is the inverse (the signal is attenuated
+    by the range while the key, typically an external sidechain, is above the threshold). */
+enum class GateFunction : std::uint8_t
+{
+    Gate = 0,
+    Duck,
+    Count
+};
+
+/** Gate threshold: Absolute (dBFS) or Adaptive (open threshold = tracked noise floor + offset). */
+enum class ThresholdMode : std::uint8_t
+{
+    Absolute = 0,
+    Adaptive,
+    Count
+};
+
 const char* modeName (ZscaMode) noexcept;
 const char* detectorName (DetectorMode) noexcept;
 const char* expanderCharacterName (ExpanderCharacter) noexcept;
@@ -119,6 +136,8 @@ const char* coordinationName (Coordination) noexcept;
 const char* oversamplingName (Oversampling) noexcept;
 const char* latencyModeName (LatencyMode) noexcept;
 const char* releaseStyleName (ReleaseStyle) noexcept;
+const char* gateFunctionName (GateFunction) noexcept;
+const char* thresholdModeName (ThresholdMode) noexcept;
 inline int oversamplingFactor (Oversampling o) noexcept { return 1 << static_cast<int> (o); }
 
 /** User-facing parameters in natural units (always honoured exactly). */
@@ -134,7 +153,10 @@ struct GateParameters
     double floorDb        = -120.0; // residual-noise target (dBFS); -120 = off
     DetectorMode detector = DetectorMode::Hybrid;
     double preservation   = 0.5;    // 0..1, Vocal Tail Preservation amount
-    double breath         = 0.0;    // 0..1, keeps low-level content above the floor (breaths)
+    double breath         = 0.0;    // 0..1, keeps breath-like content above the floor
+    GateFunction function = GateFunction::Gate;
+    ThresholdMode thresholdMode = ThresholdMode::Absolute;
+    double floorOffsetDb  = 18.0;   // Adaptive: open threshold above the tracked floor
 };
 
 struct ExpanderParameters
@@ -180,6 +202,9 @@ struct ZscaParameters
     double sidechainHpfHz       = 20.0;  // 20 = off
     double sidechainLpfHz       = 20000.0; // 20000 = off
     bool sidechainListen        = false;
+    double sidechainBellHz      = 2500.0; // key EQ (peaking) centre
+    double sidechainBellDb      = 0.0;    // key EQ gain, 0 = off
+    double sidechainBellQ       = 1.0;
     double lookaheadMs          = 1.0;   // gate/expander lookahead
     Coordination coordination   = Coordination::Coordinated;
     FloorMode floorMode         = FloorMode::Auto;
@@ -191,6 +216,14 @@ struct ZscaParameters
     GateParameters gate;
     ExpanderParameters expander;
     LimiterParameters limiter;
+
+    /** Measurement switches (offline renderer only, never exposed in the plugin): they turn new
+        detectors off so that their effect can be measured against the previous behaviour. */
+    struct Diagnostics
+    {
+        bool consonantCue = true;      // false: no high-frequency onset cue
+        bool spectralBreathCue = true; // false: v0.1 breath relief S(L_close - F; 6, 12)
+    } diagnostics;
 };
 
 } // namespace zygote::dsp

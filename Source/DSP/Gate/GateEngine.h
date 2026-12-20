@@ -28,8 +28,15 @@ namespace zygote::dsp
                   speaker are bridged instead of chopped.
       re-open window for 'w' after closing starts, the open threshold is lowered to
                   T_ro = max(T_o - P d_ro, F + m_t + 3): weak word-final consonants re-open.
-      breath      in CLOSING/CLOSED the closed depth is relieved for low-level content clearly
-                  above the floor: R_closed = R_eff (1 - B S(L_close - F; 6, 12)), smoothed 20 ms.
+      breath      in CLOSING/CLOSED the closed depth is relieved for breath-like content:
+                  R_closed = R_eff (1 - B b), smoothed 20 ms, where the breath cue b (computed by the
+                  analysis, section 4.3) needs a noise-like spectral balance (not voiced) clearly above
+                  the floor on the RMS scale; noise peaks in pauses and soft voiced sounds get none.
+      consonant   an onset of high-frequency energy (consonant cue c > 0.5, section 4.3) refreshes
+                  the hold in HOLD/TAIL and re-opens the gate inside the re-open window, so weak
+                  word-final fricatives and plosive bursts are not cut.
+    Chatter: re-openings less than 100 ms after a closing started are counted with a 1 s leaky
+    integrator (events per second); >= 3 means the gate is flapping on a level near the threshold.
     Floor target F_t (optional): R_eff = min(R, max(0, F - F_t)), i.e. noise is attenuated only
     down to the target level and not at all if it is already below it. */
 class GateEngine
@@ -73,12 +80,15 @@ public:
         double floorDb;      // shared noise-floor estimate
         double decayDbPerS;  // shared envelope slope
         double bandSnrDb;    // largest band excess over its floor
+        double breathCue = 0.0;     // 0..1 breath-like content (section 4.3)
+        double consonantCue = 0.0;  // 0..1 high-frequency onset (section 4.3)
     };
 
     void prepare (double sampleRate) noexcept
     {
         fs = sampleRate;
         aRange = onePoleCoefficient (0.020, fs);
+        aChatter = onePoleCoefficient (1.0, fs);
         reset();
     }
 
@@ -96,6 +106,7 @@ public:
         ramping = false;
         rampStart = 0.0;
         rampPhase = 1.0;
+        chatterRate = 0.0;
         initialised = false;
     }
 
@@ -111,7 +122,7 @@ public:
         double rEff = std::max (0.0, c.rangeDb);
         if (c.floorTargetDb > -119.9)
             rEff = std::min (rEff, std::max (0.0, floor - c.floorTargetDb));
-        const double relief = clamp01 (c.breath) * smoothstep (in.closeDb - floor, 6.0, 12.0);
+        const double relief = clamp01 (c.breath) * clamp01 (in.breathCue);
         const double rTarget = rEff * (1.0 - relief);
         if (! initialised)
         {
@@ -128,15 +139,19 @@ public:
 
         const bool tailRule = P > 0.0 && in.closeDb > tTail
                               && (in.decayDbPerS < -c.decayMinDbPerS || in.bandSnrDb > 12.0);
+        const bool consonant = P > 0.0 && in.consonantCue > 0.5;
+        chatterRate *= aChatter;
 
         switch (state)
         {
             case State::Closed:
             case State::Closing:
                 ++sinceClose;
-                if (in.openDb > tReopen)
+                if (in.openDb > tReopen || (reopenWindow && consonant))
                 {
                     learnGap();
+                    if (sinceClose < (long) (0.100 * fs))
+                        chatterRate += 1.0; // one event; decays with tau 1 s, so the sum reads events/s
                     state = State::Opening;
                 }
                 break;
@@ -151,6 +166,10 @@ public:
                 {
                     learnGap();
                     state = State::Open;
+                }
+                else if (consonant)
+                {
+                    holdLeft = holdTotal; // a word-final consonant: keep the gate open through it
                 }
                 else if (--holdLeft <= 0)
                 {
@@ -170,6 +189,10 @@ public:
                 {
                     learnGap();
                     state = State::Open;
+                }
+                else if (consonant)
+                {
+                    enterHold (c, P);
                 }
                 else if (! tailRule || ++tailSamples > (long) (c.tailMaxS * fs))
                 {
@@ -234,6 +257,8 @@ public:
         return state == State::Hold ? 1.0 - (double) holdLeft / (double) std::max (1L, holdTotal) : 0.0;
     }
     [[nodiscard]] double learnedGapSeconds() const noexcept { return gapMedianS; }
+    /** Short re-open cycles per second (leaky, tau 1 s); >= 3 indicates chattering. */
+    [[nodiscard]] double chatter() const noexcept { return chatterRate; }
 
 private:
     void enterHold (const Config& c, double P) noexcept
@@ -258,7 +283,7 @@ private:
             gapMedianS = std::clamp (gapMedianS + (gap > gapMedianS ? 0.005 : -0.005), 0.02, 0.25);
     }
 
-    double fs = 48000.0, aRange = 0.0;
+    double fs = 48000.0, aRange = 0.0, aChatter = 0.0, chatterRate = 0.0;
     State state = State::Closed;
     double gainDb = -40.0, rClosed = 40.0, gapMedianS = 0.12, rampStart = 0.0, rampPhase = 1.0;
     bool ramping = false;

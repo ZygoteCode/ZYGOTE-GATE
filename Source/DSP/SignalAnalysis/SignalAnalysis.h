@@ -53,7 +53,10 @@ private:
       decay     slope of L_st over 20 ms, dB/s, smoothed 10 ms (word endings, tails)
       modulation mean |L_st - L_100ms| over 250 ms, dB (syllabic modulation vs stationary noise)
       bands     L_LF (< 250 Hz), L_MID (~400-2500 Hz), L_HF (> 4 kHz), 20 ms mean square
-    Cost: 3 SVFs and ~10 one-poles per sample. No FFT. */
+      hfOnset   L_HF(2 ms) - L_HF(30 ms): onsets of high-frequency energy (fricatives, plosive bursts)
+      tilt      L_HF - L_MID: spectral balance; voiced speech about -20 to -35 dB (steep formant
+                roll-off), breaths about -12 to -3 dB (broadband noise), fricatives >= 0 dB
+    Cost: 3 SVFs and ~12 one-poles per sample. No FFT. */
 class SharedAnalysis
 {
 public:
@@ -61,6 +64,7 @@ public:
     {
         double shortTermDb, fastDb, slowDb, onsetDb, decayDbPerS, modulationDb;
         std::array<double, 3> bandDb;
+        double hfOnsetDb, tiltDb;
     };
 
     void prepare (double sampleRate)
@@ -89,6 +93,7 @@ public:
         modulation = 0.0;
         samples = 0;
         bands = { 0.0, 0.0, 0.0 };
+        hfFast = hfSlow = 0.0;
         levelHistory.reset();
         lf.reset();
         mid.reset();
@@ -138,6 +143,10 @@ public:
             bands[(std::size_t) b] = in[b] + aSt * (bands[(std::size_t) b] - in[b]);
             f.bandDb[(std::size_t) b] = powerToDb (bands[(std::size_t) b]);
         }
+        hfFast = in[2] + aFast * (hfFast - in[2]);
+        hfSlow = in[2] + aSlow * (hfSlow - in[2]);
+        f.hfOnsetDb = powerToDb (hfFast) - powerToDb (hfSlow);
+        f.tiltDb = f.bandDb[2] - f.bandDb[1];
         return f;
     }
 
@@ -149,6 +158,7 @@ private:
     double st = 0.0, fast = 0.0, slow = 0.0, slope = 0.0, level100 = -120.0, modulation = 0.0;
     long samples = 0, warmupSamples = 0;
     std::array<double, 3> bands { 0.0, 0.0, 0.0 };
+    double hfFast = 0.0, hfSlow = 0.0;
     int slopeDelay = 1;
     DelayLine levelHistory;
     Svf lf, mid, hf;

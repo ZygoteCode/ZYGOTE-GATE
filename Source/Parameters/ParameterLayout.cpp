@@ -21,6 +21,7 @@ namespace
         return v < 10.0f ? juce::String (v, 2) + " ms" : juce::String (v, 1) + " ms";
     }
     juce::String formatRatio (float v, int) { return juce::String (v, v < 10.0f ? 2 : 1) + ":1"; }
+    juce::String formatRatioPlain (float v, int) { return juce::String (v, 2); }
     juce::String formatHz (float v, int)
     {
         return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
@@ -85,6 +86,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoice (layout, id::latencyMode, "Latency Mode", LatencyMode::Count, latencyModeName, d.latencyMode);
     addBool (layout, id::fixedLatency, "Fixed Latency", d.fixedLatency);
     addBool (layout, id::outputSafe, "Ceiling-Safe Output", d.outputSafe);
+    addFloat (layout, id::scBellFreq, "Key EQ Frequency", skewed (40.0f, 16000.0f, 1500.0f, 1.0f), (float) d.sidechainBellHz, formatHz, "Hz");
+    addFloat (layout, id::scBellGain, "Key EQ Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), (float) d.sidechainBellDb, formatDb, "dB");
+    addFloat (layout, id::scBellQ, "Key EQ Q", skewed (0.3f, 10.0f, 1.5f, 0.01f), (float) d.sidechainBellQ, formatRatioPlain, "");
 
     // Gate
     const auto& g = d.gate;
@@ -99,6 +103,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoice (layout, id::gateDetector, "Gate Detector", DetectorMode::Count, detectorName, g.detector);
     addFloat (layout, id::gatePreserve, "Tail Preservation", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) g.preservation, formatPercent, "");
     addFloat (layout, id::gateBreath, "Breath Preservation", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) g.breath, formatPercent, "");
+    addChoice (layout, id::gateFunction, "Gate Function", GateFunction::Count, gateFunctionName, g.function);
+    addChoice (layout, id::gateThreshMode, "Gate Threshold Mode", ThresholdMode::Count, thresholdModeName, g.thresholdMode);
+    addFloat (layout, id::gateOffset, "Gate Floor Offset", NormalisableRange<float> (6.0f, 40.0f, 0.1f), (float) g.floorOffsetDb, formatDb, "dB");
 
     // Expander
     const auto& e = d.expander;
@@ -149,6 +156,9 @@ void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode
 
     set (id::scHpf, d.sidechainHpfHz);
     set (id::scLpf, d.sidechainLpfHz);
+    set (id::scBellFreq, d.sidechainBellHz);
+    set (id::scBellGain, d.sidechainBellDb);
+    set (id::scBellQ, d.sidechainBellQ);
     set (id::lookahead, d.lookaheadMs);
     set (id::stereoLink, d.stereoLink);
     setChoice (id::coordination, (int) d.coordination);
@@ -165,6 +175,9 @@ void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode
     setChoice (id::gateDetector, (int) g.detector);
     set (id::gatePreserve, g.preservation);
     set (id::gateBreath, g.breath);
+    setChoice (id::gateFunction, (int) g.function);
+    setChoice (id::gateThreshMode, (int) g.thresholdMode);
+    set (id::gateOffset, g.floorOffsetDb);
 
     const auto& e = d.expander;
     setBool (id::expOn, e.enabled);
@@ -225,6 +238,9 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     p.latencyMode     = choice (P::latencyMode, LatencyMode::Count);
     p.fixedLatency    = on (P::fixedLatency);
     p.outputSafe      = on (P::outputSafe);
+    p.sidechainBellHz = v (P::scBellFreq);
+    p.sidechainBellDb = v (P::scBellGain);
+    p.sidechainBellQ  = v (P::scBellQ);
 
     auto& g = p.gate;
     g.enabled      = on (P::gateOn);
@@ -238,6 +254,9 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     g.detector     = choice (P::gateDetector, DetectorMode::Count);
     g.preservation = v (P::gatePreserve);
     g.breath       = v (P::gateBreath);
+    g.function     = choice (P::gateFunction, GateFunction::Count);
+    g.thresholdMode = choice (P::gateThreshMode, ThresholdMode::Count);
+    g.floorOffsetDb = v (P::gateOffset);
 
     auto& e = p.expander;
     e.enabled         = on (P::expOn);
