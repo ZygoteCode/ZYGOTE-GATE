@@ -290,6 +290,41 @@ TEST_CASE ("Reported latency equals the measured delay of an impulse", "[zsca]")
     CHECK ((int) argmax - 1000 == out.latency);
 }
 
+TEST_CASE ("Switching the limiter on mid-stream causes no level dip", "[zsca][limiter]")
+{
+    // The switched-off limiter is not computed; when switched on it is reset and crossfaded in only
+    // after its delay line is full. A steady tone below the ceiling must pass without a dip.
+    const double fs = 48000.0;
+    ZscaProcessor proc;
+    auto p = allOff();
+    p.limiter.ceilingDb = 0.0;
+    p.limiter.thresholdDb = 0.0;
+    proc.setParameters (p);
+    proc.prepare (fs, 512, 2);
+    Signal l ((std::size_t) fs), r ((std::size_t) fs);
+    for (std::size_t i = 0; i < l.size(); ++i)
+        l[i] = r[i] = (float) (0.25 * std::sin (2.0 * kPi * 440.0 * (double) i / fs));
+    const auto input = l;
+    for (std::size_t off = 0; off < l.size(); off += 256)
+    {
+        if (off == (std::size_t) (0.4 * fs) / 256 * 256)
+        {
+            p.limiter.enabled = true;
+            proc.setParameters (p);
+        }
+        float* ch[] = { l.data() + off, r.data() + off };
+        proc.process (ch, 2, nullptr, 0, (int) std::min<std::size_t> (256, l.size() - off));
+    }
+    // Envelope over 10 ms windows after the initial latency: never more than 0.2 dB below the tone.
+    const auto lat = (std::size_t) proc.getLatencySamples();
+    for (std::size_t a = lat + 480; a + 480 < l.size(); a += 240)
+    {
+        const double outDb = rmsDb (l, a, a + 480);
+        const double inDb = rmsDb (input, a - lat, a - lat + 480);
+        REQUIRE (outDb > inDb - 0.2);
+    }
+}
+
 TEST_CASE ("Full stereo link applies identical gains to both channels", "[zsca][stereo]")
 {
     const double fs = 48000.0;

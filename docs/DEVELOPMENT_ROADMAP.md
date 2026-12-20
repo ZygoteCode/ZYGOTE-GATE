@@ -5,19 +5,25 @@ riproducibili; ciò che manca è elencato esplicitamente.
 
 | Milestone | Contenuto | Stato |
 |---|---|---|
-| M1 Research | Circuiti di riferimento, limiting digitale, true-peak, noise floor, stereo, psicoacustica | In corso (ricerca parallela) |
-| M2 Foundation | Progetto JUCE/CMake, VST3 + Standalone pass-through, parametri, stato, test | Fatto |
-| M3 Baselines | Gate, expander, limiter convenzionali di riferimento + harness di misura | Da fare |
-| M4 ZSCA | Signal Analysis Engine + Signal State Memory | Da fare |
-| M5 Gate | Gate adattivo + Vocal Tail Preservation | Da fare |
-| M6 Expander | Espansione downward + Dynamic Floor Management | Da fare |
-| M7 Limiter | Peak/true-peak limiting, oversampling, Transient-Aware Limiting | Da fare |
-| M8 Coordination | Gain Coordination Engine, tutte le combinazioni di moduli | Da fare |
-| M9 Stereo | Link parziale, stabilità dell'immagine | Da fare |
-| M10 Presets | 120-150 preset di fabbrica testati | Da fare |
-| M11 GUI | Interfaccia completa (stile ZYGOTE COMP) | Da fare |
-| M12 Validation | Test automatici, misure, confronto con baseline, test in host | Da fare |
-| M13 Release | Build ottimizzate, pacchetti, documentazione, release GitHub | Da fare |
+| M1 Research | Circuiti di riferimento, limiting digitale, true-peak, noise floor, stereo, psicoacustica | Note di 3 temi su 4 complete (`docs/research/research_notes/`); rapporto finale e `RESEARCH.md` in chiusura |
+| M2 Foundation | Progetto JUCE/CMake, VST3 + Standalone, parametri, stato, test | Fatto |
+| M3 Baselines | Gate, expander, limiter convenzionali + harness di misura | Fatto |
+| M4 ZSCA | Signal Analysis Engine + Signal State Memory | Fatto |
+| M5 Gate | Gate adattivo + Vocal Tail Preservation | Fatto (validato su corpus sintetico) |
+| M6 Expander | Espansione downward + Dynamic Floor Management | Fatto |
+| M7 Limiter | Peak/true-peak, oversampling, Transient-Aware Limiting, verifica true peak | Fatto (limite dichiarato: rumore fino a Nyquist) |
+| M8 Coordination | Gain Coordination Engine, tutte le combinazioni di moduli | Fatto |
+| M9 Stereo | Link parziale, stabilità dell'immagine | Fatto (misurato) |
+| M10 Presets | 144 preset di fabbrica testati | Fatto |
+| M11 GUI | Interfaccia completa (stile ZYGOTE COMP), undo/redo, A/B, ricerca, vista engineering | Fatto |
+| M12 Validation | Test automatici, misure, confronto con baseline | Fatto su segnali sintetici; mancano corpus reale e ascolti in A/B, test negli host dell'utente |
+| M13 Release | Build, pacchetti, documentazione, release GitHub | v0.1.0 |
+
+## Aperti dopo v0.1.0
+- Corpus di registrazioni reali con licenza esplicita (o registrazioni proprie) e ascolti in cieco a loudness allineata.
+- Test negli host dell'utente; validatori esterni (pluginval, Steinberg VST3 validator) da scaricare previa approvazione.
+- True peak per contenuto a banda larga fino a Nyquist (stimatore più largo o filtro di banda, con più latenza).
+- Installer (richiede uno strumento esterno, es. Inno Setup: da approvare).
 
 Regole di rilascio (dal proprietario, 2026-12-20): ogni blocco di lavoro viene committato e pushato su GitHub; a ogni
 aggiornamento importante si pubblica una release GitHub **normale (non pre-release)** con changelog in inglese,
