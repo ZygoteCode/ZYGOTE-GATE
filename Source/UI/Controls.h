@@ -15,13 +15,17 @@ class Knob final : public juce::Component
 {
 public:
     Knob (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& name,
-          juce::Colour accent, const juce::String& tooltip);
+          Role role, const juce::String& tooltip);
 
     void resized() override;
+    /** Re-reads the accent colour of the role (after a palette switch). */
+    void refreshAccent() { slider.setColour (juce::Slider::rotarySliderFillColourId, colourOf (role)); }
+    void setLabelText (const juce::String& text) { label.setText (text.toUpperCase(), juce::dontSendNotification); }
 
     juce::Slider slider;
 
 private:
+    Role role;
     juce::Label label;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
 };
@@ -61,7 +65,7 @@ class ModulePanel final : public juce::Component, private juce::Button::Listener
 {
 public:
     ModulePanel (juce::AudioProcessorValueTreeState& state, const char* enableParameterId, const juce::String& title,
-                 juce::Colour accent, const juce::String& tooltip);
+                 Role role, const juce::String& tooltip);
     ~ModulePanel() override;
 
     /** Adds a child placed in the grid (row-major, `columns` per row). */
@@ -79,9 +83,33 @@ private:
     void refreshDim();
 
     juce::String title;
-    juce::Colour accent;
+    Role role;
     std::vector<juce::Component*> cells;
     int columns = 4;
+};
+
+/** Two controls stacked in one grid cell (e.g. two choice boxes, or a choice box and a toggle). */
+class StackCell final : public juce::Component
+{
+public:
+    StackCell (juce::Component& top, juce::Component& bottom, float topShare = 0.5f)
+        : first (top), second (bottom), share (topShare)
+    {
+        addAndMakeVisible (first);
+        addAndMakeVisible (second);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        first.setBounds (r.removeFromTop (juce::roundToInt ((float) r.getHeight() * share)));
+        second.setBounds (r);
+    }
+
+private:
+    juce::Component& first;
+    juce::Component& second;
+    float share;
 };
 
 /** Segmented selector for the operating mode. Click: switch mode and load its recommended

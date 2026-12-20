@@ -120,6 +120,15 @@ void ZygoteGateProcessor::publishMeters() noexcept
     meters.safetyClamps.store (t.safetyClamps, relaxed);
     meters.ceilingOvers.fetch_add (t.ceilingOvers, relaxed);
     meters.numChannels.store (juce::jmin (2, getMainBusNumInputChannels()), relaxed);
+    const auto loud = zsca.getLoudness();
+    meters.lufsMomentary.store ((float) loud.momentary, relaxed);
+    meters.lufsShortTerm.store ((float) loud.shortTerm, relaxed);
+    meters.lufsIntegrated.store ((float) loud.integrated, relaxed);
+    meters.matchGainDb.store ((float) loud.matchGainDb, relaxed);
+    MeterState::raise (meters.chatter, t.chatter);
+    MeterState::raise (meters.expanderBoost, t.expanderBoostMax);
+    meters.gateThresholdDb.store (t.gateThresholdDb, relaxed);
+    meters.floorLearning.store (t.floorLearning, relaxed);
 }
 
 void ZygoteGateProcessor::timerCallback()

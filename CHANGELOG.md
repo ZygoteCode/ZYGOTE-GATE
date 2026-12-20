@@ -46,6 +46,15 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 - **Delta listen**: hear what the gate and expander remove, what the limiter removes, or everything
   (time-aligned; processed output + delta = input).
 
+- **Interface**: centre view with three tabs: *History* (zoom 2-40 s, freeze, gate threshold / expander
+  threshold / limiter ceiling draggable on the graph), *Curves* (static transfer curves of gate with hysteresis
+  or duck, expander downward or upward, limiter with drive and soft knee, each with the live level) and
+  *Engineering*; loudness meter with -23 / -16 / -14 LUFS targets and reset; delta listen and loudness-matched
+  bypass in the mode row; chatter indicator; floor confidence shows "learning..." while the floor is acquired;
+  a warning when output gain above 0 dB can break the ceiling; a colour-blind-safe palette (Okabe & Ito);
+  keyboard navigation (Tab, arrow keys, Ctrl+Z / Ctrl+Y) with visible focus; checked at 1x and 2x pixel
+  density at the minimum, default and maximum window sizes. Default window 1280 x 860.
+
 ### Not added (measured)
 - **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
   realizable low-latency crossover a 3-band expander removed only 0.05-0.2 dB more noise during speech than the

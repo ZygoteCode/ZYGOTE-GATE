@@ -29,6 +29,9 @@ struct MeterState
     std::atomic<float> floorDb { -120.0f }, floorConfidence {}, tail {}, holdProgress {};
     std::atomic<float> gateOpenDb { -120.0f }, expanderLevelDb { -120.0f }, programLevelDb { -120.0f };
     std::atomic<int> gateState { 0 }, numChannels { 2 };
+    std::atomic<float> lufsMomentary { -200.0f }, lufsShortTerm { -200.0f }, lufsIntegrated { -200.0f }, matchGainDb {};
+    std::atomic<float> chatter {}, gateThresholdDb { -50.0f }, expanderBoost {};
+    std::atomic<bool> floorLearning { true };
     std::atomic<long> safetyClamps { 0 }, ceilingOvers { 0 };
 
     static void raise (std::atomic<float>& a, float v) noexcept
@@ -89,6 +92,12 @@ public:
 
     /** Writes every parameter's default value (message thread). */
     void resetToDefaults();
+
+    /** Restarts the integrated loudness measurement (any thread). */
+    void resetLoudness() noexcept { zsca.requestLoudnessReset(); }
+    /** Loudness target shown by the meter (LUFS; stored with the session, not a parameter). */
+    [[nodiscard]] float getLoudnessTarget() const { return (float) (double) state.state.getProperty ("lufsTarget", -16.0); }
+    void setLoudnessTarget (float lufs) { state.state.setProperty ("lufsTarget", lufs, nullptr); }
 
 protected:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;

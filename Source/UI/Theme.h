@@ -6,34 +6,98 @@ namespace zygote::ui
 {
 /** Visual identity shared with ZYGOTE COMP: dark graphite, restrained metal, one accent colour per
     ZSCA module (gate cyan, expander violet, limiter amber, floor green, tail yellow).
-    Text colours keep at least ~7:1 contrast against the panels (WCAG AAA for body text). */
+    Text colours keep at least ~7:1 contrast against the panels (WCAG AAA for body text).
+    The module and meter colours can be switched to a colour-blind-safe palette (Okabe & Ito,
+    "Color Universal Design", 2002, lightened for the dark background): applyPalette(). The values
+    are process-wide (shared by every open editor), like the preference that stores them. */
 namespace colours
 {
-    inline const juce::Colour background   { 0xff15171b };
-    inline const juce::Colour panel        { 0xff1d2026 };
-    inline const juce::Colour panelRaised  { 0xff252930 };
-    inline const juce::Colour panelEdge    { 0xff32373f };
-    inline const juce::Colour metalLight   { 0xffc9ced6 };
-    inline const juce::Colour metalDark    { 0xff4a5059 };
-    inline const juce::Colour textPrimary  { 0xffe8eaee };
-    inline const juce::Colour textSecondary{ 0xffa3aab5 };
-    inline const juce::Colour textMuted    { 0xff6f7782 };
-    inline const juce::Colour accent       { 0xff62c6e4 }; // main accent (gate)
-    inline const juce::Colour gate         { 0xff62c6e4 };
-    inline const juce::Colour expander     { 0xffad86f5 };
-    inline const juce::Colour limiter      { 0xfff0aa3c };
-    inline const juce::Colour floorTrack   { 0xff5fd394 };
-    inline const juce::Colour tail         { 0xfff2d65e };
-    inline const juce::Colour leveler      { 0xff62c6e4 };
-    inline const juce::Colour peak         { 0xfff0aa3c };
-    inline const juce::Colour sibilance    { 0xffad86f5 };
-    inline const juce::Colour plosive      { 0xffe8615a };
-    inline const juce::Colour lift         { 0xff5fd394 };
-    inline const juce::Colour articulation { 0xfff2d65e };
-    inline const juce::Colour meterLow     { 0xff4fbf8a };
-    inline const juce::Colour meterMid     { 0xffe2c24f };
-    inline const juce::Colour meterHigh    { 0xffe8615a };
+    inline juce::Colour background   { 0xff15171b };
+    inline juce::Colour panel        { 0xff1d2026 };
+    inline juce::Colour panelRaised  { 0xff252930 };
+    inline juce::Colour panelEdge    { 0xff32373f };
+    inline juce::Colour metalLight   { 0xffc9ced6 };
+    inline juce::Colour metalDark    { 0xff4a5059 };
+    inline juce::Colour textPrimary  { 0xffe8eaee };
+    inline juce::Colour textSecondary{ 0xffa3aab5 };
+    inline juce::Colour textMuted    { 0xff6f7782 };
+    inline juce::Colour accent       { 0xff62c6e4 }; // main accent (gate)
+    inline juce::Colour gate         { 0xff62c6e4 };
+    inline juce::Colour expander     { 0xffad86f5 };
+    inline juce::Colour limiter      { 0xfff0aa3c };
+    inline juce::Colour floorTrack   { 0xff5fd394 };
+    inline juce::Colour tail         { 0xfff2d65e };
+    inline juce::Colour warning      { 0xffe8615a };
+    inline juce::Colour meterLow     { 0xff4fbf8a };
+    inline juce::Colour meterMid     { 0xffe2c24f };
+    inline juce::Colour meterHigh    { 0xffe8615a };
 } // namespace colours
+
+/** Colour role of a control (resolved at paint time, so a palette switch recolours everything). */
+enum class Role
+{
+    Gate,
+    Expander,
+    Limiter,
+    Floor,
+    Tail,
+    Neutral
+};
+
+inline juce::Colour colourOf (Role r)
+{
+    switch (r)
+    {
+        case Role::Gate:     return colours::gate;
+        case Role::Expander: return colours::expander;
+        case Role::Limiter:  return colours::limiter;
+        case Role::Floor:    return colours::floorTrack;
+        case Role::Tail:     return colours::tail;
+        case Role::Neutral:  break;
+    }
+    return colours::metalLight;
+}
+
+inline bool& colourBlindPaletteFlag()
+{
+    static bool flag = false;
+    return flag;
+}
+
+inline bool isColourBlindPalette() { return colourBlindPaletteFlag(); }
+
+/** Standard palette, or the colour-blind-safe one (sky blue, reddish purple, orange, bluish green,
+    yellow; meters blue / yellow / vermilion). */
+inline void applyPalette (bool colourBlind)
+{
+    colourBlindPaletteFlag() = colourBlind;
+    using namespace colours;
+    if (colourBlind)
+    {
+        gate = juce::Colour (0xff56b4e9);
+        expander = juce::Colour (0xffd88ab6);
+        limiter = juce::Colour (0xffe69f00);
+        floorTrack = juce::Colour (0xff2ab38a);
+        tail = juce::Colour (0xfff0e442);
+        warning = juce::Colour (0xffe0702a);
+        meterLow = juce::Colour (0xff4a9ad8);
+        meterMid = juce::Colour (0xfff0e442);
+        meterHigh = juce::Colour (0xffe0702a);
+    }
+    else
+    {
+        gate = juce::Colour (0xff62c6e4);
+        expander = juce::Colour (0xffad86f5);
+        limiter = juce::Colour (0xfff0aa3c);
+        floorTrack = juce::Colour (0xff5fd394);
+        tail = juce::Colour (0xfff2d65e);
+        warning = juce::Colour (0xffe8615a);
+        meterLow = juce::Colour (0xff4fbf8a);
+        meterMid = juce::Colour (0xffe2c24f);
+        meterHigh = juce::Colour (0xffe8615a);
+    }
+    accent = gate;
+}
 
 inline juce::Font font (float height, bool bold = false)
 {

@@ -26,6 +26,7 @@ target_sources(zygate_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/ZygoteLookAndFeel.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Meters.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/Views.cpp"
 )
 
 target_include_directories(zygate_plugin_shared INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")

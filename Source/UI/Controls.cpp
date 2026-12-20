@@ -3,7 +3,8 @@
 namespace zygote::ui
 {
 Knob::Knob (juce::AudioProcessorValueTreeState& state, const char* parameterId, const juce::String& name,
-            juce::Colour accent, const juce::String& tooltip)
+            Role r, const juce::String& tooltip)
+    : role (r)
 {
     label.setText (name.toUpperCase(), juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
@@ -13,7 +14,7 @@ Knob::Knob (juce::AudioProcessorValueTreeState& state, const char* parameterId, 
     slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18);
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
+    slider.setColour (juce::Slider::rotarySliderFillColourId, colourOf (role));
     slider.setTooltip (tooltip);
     slider.setTitle (name);
     slider.setDescription (tooltip);
@@ -72,8 +73,8 @@ void ChoiceBox::resized()
 
 //==================================================================================================
 ModulePanel::ModulePanel (juce::AudioProcessorValueTreeState& state, const char* enableParameterId, const juce::String& t,
-                          juce::Colour a, const juce::String& tooltip)
-    : enable (state, enableParameterId, t.toUpperCase(), tooltip), title (t), accent (a)
+                          Role r, const juce::String& tooltip)
+    : enable (state, enableParameterId, t.toUpperCase(), tooltip), title (t), role (r)
 {
     setTitle (t + " module");
     addAndMakeVisible (enable);
@@ -106,7 +107,7 @@ void ModulePanel::paint (juce::Graphics& g)
     drawPanel (g, r, 8.0f);
     const bool on = enable.button.getToggleState();
     auto bar = r.removeFromTop (30.0f).reduced (1.0f, 1.0f);
-    g.setColour ((on ? accent : colours::textMuted).withAlpha (on ? 0.85f : 0.4f));
+    g.setColour ((on ? colourOf (role) : colours::textMuted).withAlpha (on ? 0.85f : 0.4f));
     g.fillRoundedRectangle (bar.removeFromLeft (4.0f).withTrimmedTop (6.0f).withTrimmedBottom (6.0f).translated (6.0f, 0.0f), 2.0f);
 }
 

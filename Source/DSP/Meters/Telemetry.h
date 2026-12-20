@@ -55,6 +55,7 @@ struct BlockTelemetry
     float holdProgress  = 0.0f;
     float floorDb       = -120.0f;
     float floorConfidence = 0.0f;
+    bool  floorLearning = true;     // the floor estimate is still being acquired
     float tail          = 0.0f;
     float transientness = 0.0f;
     float gateOpenDb    = -120.0f; // detector levels (for threshold displays)

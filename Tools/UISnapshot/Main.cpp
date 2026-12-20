@@ -1,7 +1,10 @@
 // zygate_ui_snapshot - renders the plugin editor off-screen to a PNG after processing synthetic
 // speech-like audio over a noise floor, so the interface can be reviewed without a host.
 //
-//   zygate_ui_snapshot <out.png> [width height [main|engineering]]
+//   zygate_ui_snapshot <out.png> [width height [main|curves|engineering[-cb]] [scale]]
+//
+// scale (e.g. 2) renders at that pixel density (HiDPI check); a page name ending in -cb uses the
+// colour-blind palette (not stored as the user's preference).
 
 #include "PluginEditor/PluginEditor.h"
 #include "PluginProcessor/PluginProcessor.h"
@@ -12,13 +15,17 @@ int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::printf ("usage: zygate_ui_snapshot <out.png> [width height [main|engineering]]\n");
+        std::printf ("usage: zygate_ui_snapshot <out.png> [width height [main|curves|engineering[-cb]] [scale]]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
-    const int width = argc >= 4 ? std::atoi (argv[2]) : 1200;
-    const int height = argc >= 4 ? std::atoi (argv[3]) : 800;
-    const juce::String pageName = argc >= 5 ? juce::String (argv[4]) : juce::String ("main");
+    const int width = argc >= 4 ? std::atoi (argv[2]) : 1280;
+    const int height = argc >= 4 ? std::atoi (argv[3]) : 860;
+    juce::String pageName = argc >= 5 ? juce::String (argv[4]) : juce::String ("main");
+    const float scale = argc >= 6 ? (float) std::atof (argv[5]) : 1.0f;
+    const bool colourBlind = pageName.endsWith ("-cb");
+    if (colourBlind)
+        pageName = pageName.dropLastCharacters (3);
 
     juce::ScopedJuceInitialiser_GUI juceInit;
     zygote::ZygoteGateProcessor processor;
@@ -36,7 +43,11 @@ int main (int argc, char** argv)
         return 1;
     editor->setSize (width, height);
     if (pageName == "engineering")
-        editor->setEngineeringView (true);
+        editor->setCentreView (zygote::ZygoteGateEditor::CentreView::Engineering);
+    else if (pageName == "curves")
+        editor->setCentreView (zygote::ZygoteGateEditor::CentreView::Curves);
+    if (colourBlind)
+        editor->setColourBlindPalette (true, false);
 
     // ~6 s: words (vowel-like syllables with decaying tails), pauses with room noise at about
     // -66 dBFS, a breath before each phrase and an occasional loud peak for the limiter.
@@ -74,7 +85,7 @@ int main (int argc, char** argv)
             editor->refreshFromProcessor();
     }
 
-    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
     out.deleteFile();
     juce::FileOutputStream stream (out);
     juce::PNGImageFormat png;

@@ -277,6 +277,9 @@ public:
         return smoothstep (nearFraction, 0.03, 0.15) * smoothstep (activeLevelDb - floorDb, 8.0, 20.0);
     }
     [[nodiscard]] double onsetRate() const noexcept { return onsetAcc * (1.0 - aOnset) * fs; }
+    /** True while the floor estimate is still being acquired: the first 3 s, or until a pause has
+        been observed while the confidence is still near 0 (the user interface shows "learning"). */
+    [[nodiscard]] bool isLearning() const noexcept { return samples < (long) (3.0 * fs) || (! pauseSeen && confidence() < 0.05); }
     [[nodiscard]] double activeSeconds() const noexcept { return (double) activeRun / fs; }
     [[nodiscard]] double inactiveSeconds() const noexcept { return (double) inactiveRun / fs; }
 

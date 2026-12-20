@@ -4,6 +4,11 @@ namespace zygote::ui
 {
 ZygoteLookAndFeel::ZygoteLookAndFeel()
 {
+    refreshColours();
+}
+
+void ZygoteLookAndFeel::refreshColours()
+{
     setColour (juce::ResizableWindow::backgroundColourId, colours::background);
     setColour (juce::Slider::textBoxTextColourId, colours::textPrimary);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
@@ -120,10 +125,51 @@ void ZygoteLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
 
 void ZygoteLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
-    g.setFont (getTextButtonFont (b, b.getHeight()));
+    // Tall buttons may wrap a long label onto two lines (e.g. "TRANSIENT CONTROL") at a smaller size.
+    const auto text = b.getButtonText();
+    auto f = getTextButtonFont (b, b.getHeight());
+    const float avail = (float) b.getWidth() - 8.0f;
+    const bool tooWide = juce::GlyphArrangement::getStringWidth (f, text) > avail;
+    const bool tall = b.getHeight() >= 30 && text.containsChar (' ') && tooWide;
+    if (tall)
+        f = font (juce::jlimit (9.5f, 13.0f, (float) b.getHeight() * 0.36f), true);
+    else if (tooWide) // one long word: shrink the font until it fits (down to 9.5 px)
+        f = font (juce::jmax (9.5f, f.getHeight() * avail / juce::GlyphArrangement::getStringWidth (f, text)), true);
+    g.setFont (f);
     g.setColour (b.findColour (b.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId)
                      .withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
-    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 2), juce::Justification::centred, 1);
+    g.drawFittedText (text, b.getLocalBounds().reduced (4, 2), juce::Justification::centred, tall ? 2 : 1, 0.8f);
+}
+
+void ZygoteLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
+{
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+    g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (box.hasKeyboardFocus (true) ? colours::accent.withAlpha (0.8f) : box.findColour (juce::ComboBox::outlineColourId));
+    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    const float arrowW = juce::jmin (18.0f, (float) height * 0.75f);
+    const auto zone = juce::Rectangle<float> ((float) width - arrowW - 3.0f, 0.0f, arrowW, (float) height);
+    juce::Path arrow;
+    const float cx = zone.getCentreX(), cy = zone.getCentreY(), a = juce::jmin (4.5f, (float) height * 0.16f);
+    arrow.startNewSubPath (cx - a, cy - a * 0.5f);
+    arrow.lineTo (cx, cy + a * 0.5f);
+    arrow.lineTo (cx + a, cy - a * 0.5f);
+    g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 0.9f : 0.3f));
+    g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void ZygoteLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+{
+    const int arrowW = juce::jmin (18, juce::roundToInt ((float) box.getHeight() * 0.75f));
+    label.setBounds (2, 1, box.getWidth() - arrowW - 5, box.getHeight() - 2);
+    label.setFont (getComboBoxFont (box));
+    label.setMinimumHorizontalScale (0.6f);
+}
+
+juce::Font ZygoteLookAndFeel::getComboBoxFont (juce::ComboBox& box)
+{
+    return font (juce::jlimit (10.5f, 14.0f, (float) box.getHeight() * 0.54f));
 }
 
 void ZygoteLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool)
@@ -143,7 +189,7 @@ void ZygoteLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
     g.setColour (colours::textSecondary);
     g.setFont (font (juce::jmin (14.0f, r.getHeight() * 0.8f)));
     g.drawFittedText (b.getButtonText(), r.withTrimmedLeft (box.getRight() + 6.0f - r.getX()).toNearestInt(),
-                      juce::Justification::centredLeft, 1);
+                      juce::Justification::centredLeft, 1, 0.6f);
     if (b.hasKeyboardFocus (true))
     {
         g.setColour (colours::accent.withAlpha (0.7f));

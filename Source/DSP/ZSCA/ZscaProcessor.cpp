@@ -764,6 +764,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     block.holdProgress = (float) ch[0].gate.holdProgress();
     block.floorDb = (float) memory.floor();
     block.floorConfidence = (float) memory.confidence();
+    block.floorLearning = memory.isLearning();
     block.tail = (float) memory.tail();
     block.transientness = (float) limiter.status().transientness;
     block.active = memory.isActive();

@@ -1,5 +1,6 @@
 // JUCE-side integration tests: parameters, state, bus layouts, processing through the plugin class.
 #include "DSP/ZSCA/ZscaStrategy.h"
+#include "PluginEditor/PluginEditor.h"
 #include "PluginProcessor/PluginProcessor.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -7,6 +8,7 @@
 #include <set>
 
 using zygote::ZygoteGateProcessor;
+using zygote::ZygoteGateEditor;
 namespace id = zygote::params::id;
 
 TEST_CASE ("Plugin exposes every parameter with a unique stable ID", "[plugin]")
@@ -93,4 +95,55 @@ TEST_CASE ("Plugin processes a stereo block with finite output", "[plugin]")
     for (int c = 0; c < 2; ++c)
         for (int i = 0; i < 512; ++i)
             REQUIRE (std::isfinite (buffer.getSample (c, i)));
+}
+
+TEST_CASE ("Editor lays out and paints every view at the size limits and at 1x / 2x pixel density", "[plugin][ui]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor p;
+    p.setPlayConfigDetails (2, 2, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditorAndMakeActive());
+    auto* editor = dynamic_cast<ZygoteGateEditor*> (base.get());
+    REQUIRE (editor != nullptr);
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 40; ++b)
+    {
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 512; ++i)
+                buffer.setSample (c, i, 0.3f * std::sin (0.05f * (float) (b * 512 + i)));
+        p.processBlock (buffer, midi);
+        editor->refreshFromProcessor();
+    }
+    for (const auto view : { ZygoteGateEditor::CentreView::History, ZygoteGateEditor::CentreView::Curves,
+                             ZygoteGateEditor::CentreView::Engineering })
+    {
+        editor->setCentreView (view);
+        for (const auto& size : { juce::Point<int> (1160, 780), juce::Point<int> (1280, 860), juce::Point<int> (2560, 1720) })
+        {
+            editor->setSize (size.x, size.y);
+            editor->refreshFromProcessor();
+            for (const float scale : { 1.0f, 2.0f })
+            {
+                const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
+                CHECK (image.getWidth() == juce::roundToInt ((float) size.x * scale));
+                CHECK (image.getHeight() == juce::roundToInt ((float) size.y * scale));
+            }
+        }
+    }
+    // Every visible control stays inside the window.
+    editor->setSize (1160, 780);
+    std::function<void (juce::Component&)> check = [&] (juce::Component& c) {
+        for (auto* child : c.getChildren())
+        {
+            if (! child->isVisible())
+                continue;
+            const auto r = editor->getLocalArea (child, child->getLocalBounds());
+            INFO ("component " << child->getTitle() << " " << child->getName());
+            CHECK (editor->getLocalBounds().contains (r));
+            check (*child);
+        }
+    };
+    check (*editor);
 }
