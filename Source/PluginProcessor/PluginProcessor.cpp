@@ -154,18 +154,12 @@ presets::PresetManager& ZygoteGateProcessor::getPresetManager()
     return *presetManager;
 }
 
-void ZygoteGateProcessor::toggleComparison()
+void ZygoteGateProcessor::applySlot (const juce::ValueTree& slot)
 {
-    JUCE_ASSERT_MESSAGE_THREAD
-    auto current = state.copyState();
-    if (! otherSlot.isValid())
-        otherSlot = current.createCopy();
-    const auto incoming = otherSlot;
-    otherSlot = current;
     for (auto* p : getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && ranged->getParameterID() != params::id::bypass)
         {
-            const auto child = incoming.getChildWithProperty ("id", ranged->getParameterID());
+            const auto child = slot.getChildWithProperty ("id", ranged->getParameterID());
             if (child.isValid())
             {
                 ranged->beginChangeGesture();
@@ -173,7 +167,95 @@ void ZygoteGateProcessor::toggleComparison()
                 ranged->endChangeGesture();
             }
         }
+}
+
+void ZygoteGateProcessor::toggleComparison()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (morphActive)
+    {
+        const bool toB = morphPos < 0.5f;
+        applySlot (toB ? morphB : morphA);
+        otherSlot = (toB ? morphA : morphB).createCopy();
+        comparingB = toB;
+        morphPos = toB ? 1.0f : 0.0f;
+        morphActive = false;
+        return;
+    }
+    auto current = state.copyState();
+    if (! otherSlot.isValid())
+        otherSlot = current.createCopy();
+    const auto incoming = otherSlot;
+    otherSlot = current;
+    applySlot (incoming);
     comparingB = ! comparingB;
+    morphPos = comparingB ? 1.0f : 0.0f;
+}
+
+void ZygoteGateProcessor::beginMorph()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (! morphActive)
+    {
+        auto current = state.copyState();
+        if (! otherSlot.isValid())
+            otherSlot = current.createCopy();
+        morphA = comparingB ? otherSlot.createCopy() : current;
+        morphB = comparingB ? current : otherSlot.createCopy();
+        morphActive = true;
+    }
+    if (! morphGesture)
+    {
+        for (auto* p : getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+                ranged != nullptr && ranged->getParameterID() != params::id::bypass && ! params::isExcludedFromPresets (ranged->getParameterID()))
+                ranged->beginChangeGesture();
+        morphGesture = true;
+    }
+}
+
+void ZygoteGateProcessor::setMorph (float t)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (! morphActive)
+        beginMorph();
+    morphPos = juce::jlimit (0.0f, 1.0f, t);
+    for (auto* p : getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        if (ranged == nullptr || ranged->getParameterID() == params::id::bypass || params::isExcludedFromPresets (ranged->getParameterID()))
+            continue;
+        const auto a = morphA.getChildWithProperty ("id", ranged->getParameterID());
+        const auto b = morphB.getChildWithProperty ("id", ranged->getParameterID());
+        if (! a.isValid() || ! b.isValid())
+            continue;
+        const float va = ranged->convertTo0to1 ((float) (double) a.getProperty ("value"));
+        const float vb = ranged->convertTo0to1 ((float) (double) b.getProperty ("value"));
+        const bool discrete = dynamic_cast<juce::AudioParameterChoice*> (ranged) != nullptr
+                              || dynamic_cast<juce::AudioParameterBool*> (ranged) != nullptr;
+        const float v = morphPos <= 0.0f ? va : (morphPos >= 1.0f ? vb : (discrete ? (morphPos < 0.5f ? va : vb) : va + morphPos * (vb - va)));
+        if (std::abs (v - ranged->getValue()) > 1.0e-7f)
+            ranged->setValueNotifyingHost (v);
+    }
+}
+
+void ZygoteGateProcessor::endMorph()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (morphGesture)
+    {
+        for (auto* p : getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+                ranged != nullptr && ranged->getParameterID() != params::id::bypass && ! params::isExcludedFromPresets (ranged->getParameterID()))
+                ranged->endChangeGesture();
+        morphGesture = false;
+    }
+    if (morphActive && (morphPos <= 0.0f || morphPos >= 1.0f))
+    {
+        comparingB = morphPos >= 1.0f;
+        otherSlot = (comparingB ? morphA : morphB).createCopy();
+        morphActive = false;
+    }
 }
 
 void ZygoteGateProcessor::resetToDefaults()

@@ -101,6 +101,40 @@ void ZygoteLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     }
 }
 
+void ZygoteLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float pos, float, float,
+                                          juce::Slider::SliderStyle style, juce::Slider& slider)
+{
+    if (style != juce::Slider::LinearHorizontal)
+    {
+        LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, pos, 0.0f, 0.0f, style, slider);
+        return;
+    }
+    const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
+    const float cy = bounds.getCentreY();
+    const float trackX0 = bounds.getX() + 7.0f, trackX1 = bounds.getRight() - 7.0f;
+    auto track = juce::Rectangle<float> (trackX0, cy - 2.0f, trackX1 - trackX0, 4.0f);
+    g.setColour (colours::panelRaised.brighter (0.1f));
+    g.fillRoundedRectangle (track, 2.0f);
+    g.setColour (colours::accent.withAlpha (slider.isEnabled() ? 0.9f : 0.3f));
+    g.fillRoundedRectangle (track.withRight (juce::jlimit (trackX0, trackX1, pos)), 2.0f);
+    const auto thumb = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ juce::jlimit (trackX0, trackX1, pos), cy });
+    g.setColour (colours::textPrimary);
+    g.fillEllipse (thumb);
+    g.setColour (colours::panelEdge);
+    g.drawEllipse (thumb, 1.0f);
+    if (slider.hasKeyboardFocus (true))
+    {
+        g.setColour (colours::accent.withAlpha (0.7f));
+        g.drawEllipse (thumb.expanded (3.0f), 1.0f);
+    }
+    // end labels in the margins left by getSliderLayout
+    g.setFont (font (10.5f, true));
+    g.setColour (colours::textSecondary);
+    const auto full = slider.getLocalBounds().toFloat();
+    g.drawText ("A", juce::Rectangle<float> (full.getX(), cy - 7.0f, 12.0f, 14.0f), juce::Justification::centred);
+    g.drawText ("B", juce::Rectangle<float> (full.getRight() - 12.0f, cy - 7.0f, 12.0f, 14.0f), juce::Justification::centred);
+}
+
 void ZygoteLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&,
                                               bool over, bool down)
 {
@@ -216,6 +250,11 @@ juce::Slider::SliderLayout ZygoteLookAndFeel::getSliderLayout (juce::Slider& s)
 {
     juce::Slider::SliderLayout layout;
     auto r = s.getLocalBounds();
+    if (s.getSliderStyle() == juce::Slider::LinearHorizontal)
+    {
+        layout.sliderBounds = r.reduced (12, 0); // room for the "A" / "B" end labels
+        return layout;
+    }
     const int textH = juce::jlimit (14, 20, r.getHeight() / 6);
     layout.textBoxBounds = r.removeFromBottom (textH);
     layout.sliderBounds = r;

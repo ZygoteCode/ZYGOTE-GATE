@@ -62,6 +62,13 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   up to 9 dB); now never over-estimated and 0.0 dB applied to the program. A steady hum is still acquired as
   the new floor (6.9 s). Speech-with-pauses tracking unchanged.
 
+- **Preset bundles**: export the user presets or all presets into one `.zgbundle` file and import bundles or
+  single preset files (names that already exist are imported as "... (imported)"; invalid entries are skipped
+  and reported).
+- **A/B morph**: a slider between the A/B button and BYPASS interpolates continuous settings between the two
+  slots (choices and switches follow the nearer slot); both slots stay intact, and the A/B button jumps from a
+  morph to the farther slot.
+
 ### Not added (measured)
 - **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
   realizable low-latency crossover a 3-band expander removed only 0.05-0.2 dB more noise during speech than the

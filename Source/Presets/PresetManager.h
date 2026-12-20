@@ -28,6 +28,10 @@ struct PresetInfo
 
 inline constexpr const char* kSchemaName = "zygote-gate-preset";
 inline constexpr int kSchemaVersion = 1;
+/** Bundle: { "schema": "zygote-gate-bundle", "schemaVersion": 1, "presets": [ <preset>, ... ] },
+    file extension .zgbundle. */
+inline constexpr const char* kBundleSchemaName = "zygote-gate-bundle";
+inline constexpr const char* kBundleExtension = ".zgbundle";
 
 class PresetManager
 {
@@ -50,6 +54,12 @@ public:
     juce::Result renameUser (int index, const juce::String& newName);
     juce::Result duplicate (int index);
     juce::Result deleteUser (int index);
+
+    /** Writes the user presets (and the factory presets if includeFactory) into one bundle file. */
+    juce::Result exportBundle (const juce::File& file, bool includeFactory) const;
+    /** Imports a bundle (or a single preset file) into the user folder; a name that already exists
+        gets " (imported)" appended. Invalid entries are skipped and counted. */
+    juce::Result importBundle (const juce::File& file, int& imported, int& skipped);
 
     void toggleFavourite (int index);
     [[nodiscard]] bool isFavourite (int index) const;

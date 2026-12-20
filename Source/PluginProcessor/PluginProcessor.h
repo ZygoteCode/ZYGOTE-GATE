@@ -86,9 +86,19 @@ public:
     presets::PresetManager& getPresetManager();
     AutoController& getAutoController() noexcept { return autoController; }
 
-    /** A/B comparison (message thread): swaps the current settings with the other slot. */
+    /** A/B comparison (message thread): swaps the current settings with the other slot. While a
+        morph is in progress it jumps to the slot the morph is farther from. */
     void toggleComparison();
     [[nodiscard]] bool isComparingB() const noexcept { return comparingB; }
+
+    /** A/B morphing (message thread): t = 0 is slot A, 1 is slot B, exactly; between them the
+        continuous parameters are interpolated in their normalised (perceptual) range and choices /
+        switches take the nearer slot. Both slots stay intact while morphing (a morph that ends at
+        0 or 1 leaves that slot active). Session and monitoring parameters are not morphed. */
+    void beginMorph();
+    void setMorph (float t);
+    void endMorph();
+    [[nodiscard]] float getMorph() const noexcept { return morphPos; }
 
     /** Writes every parameter's default value (message thread). */
     void resetToDefaults();
@@ -114,6 +124,10 @@ private:
     MeterState meters;
     juce::AudioParameterBool* bypassParameter = nullptr;
     std::unique_ptr<presets::PresetManager> presetManager;
+    juce::ValueTree morphA, morphB;
+    float morphPos = 0.0f;
+    bool morphActive = false, morphGesture = false;
+    void applySlot (const juce::ValueTree& slot);
     AutoController autoController { *this };
     std::atomic<int> latencyFromDsp { 0 };
     juce::ValueTree otherSlot;

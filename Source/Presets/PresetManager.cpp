@@ -340,6 +340,77 @@ juce::Result PresetManager::deleteUser (int index)
 }
 
 //==================================================================================================
+juce::Result PresetManager::exportBundle (const juce::File& file, bool includeFactory) const
+{
+    juce::Array<juce::var> list;
+    for (const auto& p : presets)
+    {
+        if (p.factory && ! includeFactory)
+            continue;
+        juce::var root;
+        if (juce::JSON::parse (p.factory ? p.json : p.file.loadFileAsString(), root).wasOk() && root.isObject())
+            list.add (root);
+    }
+    if (list.isEmpty())
+        return juce::Result::fail (includeFactory ? "There are no presets to export." : "There are no user presets to export yet.");
+    auto* bundle = new juce::DynamicObject();
+    bundle->setProperty ("schema", kBundleSchemaName);
+    bundle->setProperty ("schemaVersion", 1);
+    bundle->setProperty ("presets", list);
+    auto target = file.hasFileExtension (kBundleExtension) ? file : file.withFileExtension (kBundleExtension);
+    if (! target.replaceWithText (juce::JSON::toString (juce::var (bundle), false)))
+        return juce::Result::fail ("Cannot write " + target.getFullPathName());
+    return juce::Result::ok();
+}
+
+juce::Result PresetManager::importBundle (const juce::File& file, int& imported, int& skipped)
+{
+    imported = skipped = 0;
+    juce::var root;
+    if (juce::JSON::parse (file.loadFileAsString(), root).failed() || ! root.isObject())
+        return juce::Result::fail ("The file is not a ZYGOTE GATE preset or bundle.");
+    juce::Array<juce::var> entries;
+    if (root["schema"].toString() == kBundleSchemaName && root["presets"].isArray())
+        entries = *root["presets"].getArray();
+    else if (root["schema"].toString() == kSchemaName)
+        entries.add (root);
+    else
+        return juce::Result::fail ("The file is not a ZYGOTE GATE preset or bundle.");
+
+    const auto dir = getUserPresetDirectory();
+    if (! dir.isDirectory() && ! dir.createDirectory())
+        return juce::Result::fail ("Cannot create " + dir.getFullPathName());
+    juce::StringArray existing;
+    for (const auto& p : presets)
+        existing.add (p.name);
+    for (auto entry : entries)
+    {
+        PresetInfo info;
+        juce::var params;
+        if (! entry.isObject() || parse (juce::JSON::toString (entry, false), info, params).failed())
+        {
+            ++skipped;
+            continue;
+        }
+        juce::String name = info.name;
+        for (int n = 1; existing.contains (name) || dir.getChildFile (sanitiseFileName (name) + ".json").exists(); ++n)
+            name = info.name + (n == 1 ? " (imported)" : " (imported " + juce::String (n) + ")");
+        entry.getDynamicObject()->setProperty ("name", name);
+        if (dir.getChildFile (sanitiseFileName (name) + ".json").replaceWithText (juce::JSON::toString (entry, false)))
+        {
+            existing.add (name);
+            ++imported;
+        }
+        else
+        {
+            ++skipped;
+        }
+    }
+    refresh();
+    return imported > 0 ? juce::Result::ok() : juce::Result::fail ("No valid preset was found in the file.");
+}
+
+//==================================================================================================
 void PresetManager::loadFavourites()
 {
     favourites.clear();

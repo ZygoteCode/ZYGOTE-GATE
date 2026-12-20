@@ -214,3 +214,60 @@ TEST_CASE ("Mode defaults written to the state match the DSP's suggested values"
         CHECK ((paramValue (p, id::expOn) >= 0.5f) == d.expander.enabled);
     }
 }
+
+TEST_CASE ("Preset bundles: export user or all presets, import with renaming, invalid entries skipped", "[presets]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    TempPresetFolder tmp;
+    ZygoteGateProcessor p;
+    auto& pm = p.getPresetManager();
+    const int factoryCount = (int) pm.getPresets().size();
+    const auto dir = zygote::presets::PresetManager::getRootDirectory();
+
+    CHECK (pm.exportBundle (dir.getChildFile ("empty.zgbundle"), false).failed()); // no user presets yet
+    auto* thr = p.getValueTreeState().getParameter (id::gateThreshold);
+    thr->setValueNotifyingHost (thr->convertTo0to1 (-33.0f));
+    REQUIRE (pm.saveUser ("Bundle One", "User", "first").wasOk());
+    thr->setValueNotifyingHost (thr->convertTo0to1 (-44.0f));
+    REQUIRE (pm.saveUser ("Bundle Two", "User", "second").wasOk());
+
+    const auto userBundle = dir.getChildFile ("user.zgbundle");
+    REQUIRE (pm.exportBundle (userBundle, false).wasOk());
+    const auto allBundle = dir.getChildFile ("all.zgbundle");
+    REQUIRE (pm.exportBundle (allBundle, true).wasOk());
+    juce::var parsed;
+    REQUIRE (juce::JSON::parse (allBundle.loadFileAsString(), parsed).wasOk());
+    CHECK (parsed["presets"].getArray()->size() == factoryCount + 2);
+
+    // Importing the user bundle again: both names exist, so both come in renamed.
+    int imported = 0, skipped = 0;
+    REQUIRE (pm.importBundle (userBundle, imported, skipped).wasOk());
+    CHECK (imported == 2);
+    CHECK (skipped == 0);
+    bool found = false;
+    for (int i = 0; i < (int) pm.getPresets().size(); ++i)
+        if (pm.getPresets()[(size_t) i].name == "Bundle One (imported)")
+        {
+            found = true;
+            REQUIRE (pm.load (i));
+            CHECK (std::abs (paramValue (p, id::gateThreshold) + 33.0f) < 0.06f);
+        }
+    CHECK (found);
+
+    // A bundle with one valid and one invalid entry.
+    const auto mixed = dir.getChildFile ("mixed.zgbundle");
+    mixed.replaceWithText (R"({"schema":"zygote-gate-bundle","schemaVersion":1,"presets":[)"
+                           R"({"schema":"zygote-gate-preset","schemaVersion":1,"name":"Solo","parameters":{"gateThreshold":-20}},)"
+                           R"({"schema":"something-else","name":"Bad"}]})");
+    REQUIRE (pm.importBundle (mixed, imported, skipped).wasOk());
+    CHECK (imported == 1);
+    CHECK (skipped == 1);
+    // A single preset file is accepted too; a non-preset file is refused.
+    const auto single = dir.getChildFile ("single.json");
+    single.replaceWithText (R"({"schema":"zygote-gate-preset","schemaVersion":1,"name":"Single","parameters":{}})");
+    REQUIRE (pm.importBundle (single, imported, skipped).wasOk());
+    CHECK (imported == 1);
+    const auto junk = dir.getChildFile ("junk.json");
+    junk.replaceWithText (R"({"hello":1})");
+    CHECK (pm.importBundle (junk, imported, skipped).failed());
+}

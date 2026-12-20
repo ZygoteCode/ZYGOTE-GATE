@@ -89,7 +89,7 @@ private:
     ui::StackCell latencyStack { latencyMode, fixedLatency, 0.62f };
     juce::ComboBox deltaBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> deltaAttachment;
-    juce::Slider autoAmountSlider;
+    juce::Slider autoAmountSlider, morphSlider;
     juce::Label autoAmountLabel;
 
     juce::TextButton undoButton { "UNDO" }, redoButton { "REDO" }, compareButton { "A / B" };

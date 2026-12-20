@@ -6,7 +6,8 @@
 namespace zygote::ui
 {
 /** Preset browser strip: previous / next, categorised menu with favourites and search, favourite
-    toggle, save, and a menu with rename, duplicate, delete, reset to default and "show folder". All file operations run
+    toggle, save, and a menu with rename, duplicate, delete, reset to default, bundle export / import
+    and "show folder". All file operations run
     on the message thread; dialogs are asynchronous (no modal loops). */
 class PresetBar final : public juce::Component
 {
@@ -29,12 +30,15 @@ private:
     void snapshotValues();
     bool valuesChanged() const;
     void showError (const juce::Result& r);
+    void exportBundle (bool includeFactory);
+    void importBundle();
 
     presets::PresetManager& manager;
     juce::AudioProcessorValueTreeState& state;
     std::function<void()> resetToDefault;
 
     juce::TextButton prevButton { "<" }, nextButton { ">" }, nameButton, favButton, saveButton { "SAVE" }, moreButton { "..." };
+    std::unique_ptr<juce::FileChooser> chooser;
     std::vector<float> loadedValues;
     juce::String shownName;
     bool modified = false;

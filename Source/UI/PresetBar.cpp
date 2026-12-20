@@ -179,6 +179,9 @@ void PresetBar::showActionsMenu()
     menu.addItem (4, "Delete...", isUser);
     menu.addItem (6, "Reset to default");
     menu.addSeparator();
+    menu.addItem (7, "Export user presets (bundle)...");
+    menu.addItem (8, "Export all presets (bundle)...");
+    menu.addItem (9, "Import presets or bundle...");
     menu.addItem (5, "Show preset folder");
     if (index >= 0)
     {
@@ -247,10 +250,63 @@ void PresetBar::showActionsMenu()
                 snapshotValues();
                 update();
                 break;
+            case 7:
+                exportBundle (false);
+                break;
+            case 8:
+                exportBundle (true);
+                break;
+            case 9:
+                importBundle();
+                break;
             default:
                 break;
         }
     });
+}
+
+void PresetBar::exportBundle (bool includeFactory)
+{
+    const auto start = presets::PresetManager::getRootDirectory().getChildFile (includeFactory ? "ZYGOTE GATE presets" : "ZYGOTE GATE user presets")
+                           .withFileExtension (presets::kBundleExtension);
+    chooser = std::make_unique<juce::FileChooser> ("Export presets", start, juce::String ("*") + presets::kBundleExtension);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this, includeFactory] (const juce::FileChooser& fc) {
+                              const auto file = fc.getResult();
+                              if (file == juce::File())
+                                  return;
+                              if (const auto r = manager.exportBundle (file, includeFactory); r.failed())
+                                  showError (r);
+                          });
+}
+
+void PresetBar::importBundle()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Import presets", presets::PresetManager::getRootDirectory(),
+                                                   juce::String ("*") + presets::kBundleExtension + ";*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this] (const juce::FileChooser& fc) {
+                              const auto file = fc.getResult();
+                              if (file == juce::File())
+                                  return;
+                              int imported = 0, skipped = 0;
+                              const auto r = manager.importBundle (file, imported, skipped);
+                              update();
+                              juce::String message = juce::String (imported) + (imported == 1 ? " preset imported" : " presets imported");
+                              if (skipped > 0)
+                                  message << ", " << skipped << " skipped (not valid)";
+                              if (r.failed())
+                                  message = r.getErrorMessage();
+                              juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                                .withIconType (r.failed() ? juce::MessageBoxIconType::WarningIcon
+                                                                                          : juce::MessageBoxIconType::InfoIcon)
+                                                                .withTitle ("Import presets")
+                                                                .withMessage (message)
+                                                                .withButton ("OK", 0)
+                                                                .withAssociatedComponent (this),
+                                                            nullptr);
+                          });
 }
 
 void PresetBar::askForName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> onOk)

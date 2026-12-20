@@ -147,3 +147,36 @@ TEST_CASE ("Editor lays out and paints every view at the size limits and at 1x /
     };
     check (*editor);
 }
+
+TEST_CASE ("A/B morph interpolates between intact slots and lands exactly on A or B", "[plugin]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    ZygoteGateProcessor p;
+    auto& st = p.getValueTreeState();
+    auto set = [&] (const char* pid, float v) { auto* q = st.getParameter (pid); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+    auto get = [&] (const char* pid) { auto* q = st.getParameter (pid); return q->convertFrom0to1 (q->getValue()); };
+    set (id::gateThreshold, -50.0f);
+    set (id::gateDetector, 0.0f); // Peak
+    p.toggleComparison();         // now editing B (a copy of A)
+    set (id::gateThreshold, -30.0f);
+    set (id::gateDetector, 1.0f); // RMS
+    p.beginMorph();
+    p.setMorph (0.5f);
+    CHECK (std::abs (get (id::gateThreshold) + 40.0f) < 0.11f); // linear range: midpoint
+    CHECK (juce::roundToInt (get (id::gateDetector)) == 1);    // discrete: nearer slot (B at 0.5)
+    p.setMorph (0.25f);
+    CHECK (std::abs (get (id::gateThreshold) + 45.0f) < 0.11f);
+    CHECK (juce::roundToInt (get (id::gateDetector)) == 0);
+    p.setMorph (0.0f);
+    CHECK (get (id::gateThreshold) == -50.0f);
+    p.setMorph (1.0f);
+    CHECK (get (id::gateThreshold) == -30.0f);
+    p.setMorph (0.3f);
+    p.endMorph();
+    p.toggleComparison(); // from the middle: jumps to the farther slot (B) with both slots intact
+    CHECK (p.isComparingB());
+    CHECK (get (id::gateThreshold) == -30.0f);
+    p.toggleComparison();
+    CHECK (! p.isComparingB());
+    CHECK (get (id::gateThreshold) == -50.0f);
+}

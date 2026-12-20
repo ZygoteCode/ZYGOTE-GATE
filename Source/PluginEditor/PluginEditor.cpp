@@ -140,7 +140,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
              &measurementPanel, &engineStatus, &gatePanel, &expanderPanel, &limiterPanel, &inputGain, &outputGain,
              &scSourceStereo, &stereoLink, &scHpf, &scLpf, &scBellFreq, &scBellGain, &scBellQ, &scListen, &detectors, &lookahead,
              &floorCoord, &floorValue, &gateFloor, &expAdaptiveRelease, &latencyStack, &outputSafe, &autoAmountSlider,
-             &autoAmountLabel, &bypass, &loudnessMatch, &deltaBox, &undoButton, &redoButton, &compareButton, &autoButton,
+             &autoAmountLabel, &bypass, &loudnessMatch, &deltaBox, &undoButton, &redoButton, &compareButton, &morphSlider, &autoButton,
              &recommendButton, &advancedButton, &paletteButton, &historyTab, &curvesTab, &engineeringTab, &zoomBox, &freezeButton,
              &lufsTargetBox, &lufsResetButton })
         addAndMakeVisible (comp);
@@ -165,8 +165,36 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
         processor.toggleComparison();
         compareButton.setButtonText (processor.isComparingB() ? "B" : "A");
         compareButton.setToggleState (processor.isComparingB(), juce::dontSendNotification);
+        morphSlider.setValue (processor.getMorph() * 100.0, juce::dontSendNotification);
     };
     compareButton.setButtonText ("A");
+
+    morphSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    morphSlider.setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0);
+    morphSlider.setRange (0.0, 100.0, 0.1);
+    morphSlider.setValue (processor.getMorph() * 100.0, juce::dontSendNotification);
+    morphSlider.setTitle ("A/B morph");
+    morphSlider.setTooltip ("Morph between slot A (left) and slot B (right): continuous settings are interpolated, choices "
+                            "and switches follow the nearer slot. Both slots stay intact; end at either side to edit that slot.");
+    morphSlider.setWantsKeyboardFocus (true);
+    morphSlider.onDragStart = [this] { processor.beginMorph(); };
+    morphSlider.onDragEnd = [this] {
+        processor.endMorph();
+        compareButton.setButtonText (processor.isComparingB() ? "B" : "A");
+        compareButton.setToggleState (processor.isComparingB(), juce::dontSendNotification);
+    };
+    morphSlider.onValueChange = [this] {
+        const bool dragging = morphSlider.isMouseButtonDown();
+        if (! dragging)
+            processor.beginMorph(); // keyboard or double-click: one gesture per step
+        processor.setMorph ((float) morphSlider.getValue() / 100.0f);
+        if (! dragging)
+        {
+            processor.endMorph();
+            compareButton.setButtonText (processor.isComparingB() ? "B" : "A");
+            compareButton.setToggleState (processor.isComparingB(), juce::dontSendNotification);
+        }
+    };
 
     auto& autoCtl = p.getAutoController();
     autoButton.setClickingTogglesState (true);
@@ -276,6 +304,9 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
     refreshAccents (*this);
     autoButton.setColour (juce::TextButton::buttonOnColourId, c::floorTrack);
     autoAmountSlider.setColour (juce::Slider::rotarySliderFillColourId, c::floorTrack);
+    morphSlider.setColour (juce::Slider::trackColourId, c::accent);
+    morphSlider.setColour (juce::Slider::backgroundColourId, c::panelRaised);
+    morphSlider.setColour (juce::Slider::thumbColourId, c::textPrimary);
 
     advancedButton.setClickingTogglesState (true);
     advancedButton.setToggleState (true, juce::dontSendNotification);
@@ -338,6 +369,7 @@ void ZygoteGateEditor::setColourBlindPalette (bool on, bool persist)
     refreshAccents (*this);
     autoButton.setColour (juce::TextButton::buttonOnColourId, c::floorTrack);
     autoAmountSlider.setColour (juce::Slider::rotarySliderFillColourId, c::floorTrack);
+    morphSlider.setColour (juce::Slider::trackColourId, c::accent);
     sendLookAndFeelChange();
     repaint();
 }
@@ -448,14 +480,16 @@ void ZygoteGateEditor::resized()
     {
         auto h = headerArea.reduced (px (14.0f), px (12.0f));
         bypass.setBounds (h.removeFromRight (px (106.0f)));
-        h.removeFromRight (px (10.0f));
+        h.removeFromRight (px (8.0f));
+        morphSlider.setBounds (h.removeFromRight (px (96.0f)));
+        h.removeFromRight (px (4.0f));
         compareButton.setBounds (h.removeFromRight (px (48.0f)));
         h.removeFromRight (px (8.0f));
         redoButton.setBounds (h.removeFromRight (px (58.0f)));
         h.removeFromRight (px (4.0f));
         undoButton.setBounds (h.removeFromRight (px (58.0f)));
         h.removeFromRight (px (10.0f));
-        presetBar.setBounds (h.removeFromRight (juce::jmin (px (460.0f), h.getWidth() - px (420.0f))).reduced (0, px (1.0f)));
+        presetBar.setBounds (h.removeFromRight (juce::jmin (px (420.0f), h.getWidth() - px (400.0f))).reduced (0, px (1.0f)));
     }
 
     r.reduce (px (14.0f), px (10.0f));
