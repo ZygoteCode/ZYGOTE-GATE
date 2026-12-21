@@ -3,7 +3,9 @@
 All notable changes to ZYGOTE GATE are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-21
+
+Second release: the owner's improvement list for 0.2 (everything except validation and distribution).
 
 ### Added
 - **True-peak band guard**: a 14th-order Chebyshev-II low-pass (stopband from 0.475 fs, -80 dB) in front of
@@ -18,7 +20,6 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 - **Release styles** for the limiter: Mode, Clean, Smooth, Punchy, Dense.
 - **ADAA** (first-order antiderivative anti-aliasing) on the soft clipper's distortion residual: aliases about
   22-25 dB lower at 1x, the linear part passes unfiltered.
-
 - **Adaptive gate threshold**: the open threshold follows the tracked noise floor plus an offset.
 - **Duck mode**: inverse gate, the signal is attenuated by the range while the key (typically the external
   sidechain) is above the threshold.
@@ -29,7 +30,6 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 - **Consonant cue**: an onset of high-frequency energy refreshes the hold and re-opens the gate inside the
   re-open window, so weak word-final fricatives and plosive bursts are not cut.
 - **Chatter indicator**: short re-open cycles per second (3 or more means the gate is flapping).
-
 - **Upward expander**: a separate upward curve (boost above the threshold, up to min(range, 12 dB)), with Gentle,
   Moderate, Aggressive and Adaptive (threshold at the learned program level) characters; kept ceiling-safe in
   every latency mode.
@@ -37,7 +37,6 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   stays on left/right.
 - **Surround** up to 7.1 (LCR, quad, 5.0, 5.1, 7.0, 7.1): all channels linked by Stereo Link; a sidechain with
   fewer channels than the bus is used as a mono key.
-
 - **Loudness meter** after ITU-R BS.1770-5 / EBU R128: momentary, short-term and integrated LUFS (gated,
   resettable), K-weighting derived at every sample rate, surround channel weights; verified on the EBU Tech
   3341 reference cases (within 0.1 LU).
@@ -45,7 +44,6 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   loudness of the last 10 s), so A/B comparisons are not fooled by level.
 - **Delta listen**: hear what the gate and expander remove, what the limiter removes, or everything
   (time-aligned; processed output + delta = input).
-
 - **Interface**: centre view with three tabs: *History* (zoom 2-40 s, freeze, gate threshold / expander
   threshold / limiter ceiling draggable on the graph), *Curves* (static transfer curves of gate with hysteresis
   or duck, expander downward or upward, limiter with drive and soft knee, each with the live level) and
@@ -54,20 +52,23 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   a warning when output gain above 0 dB can break the ceiling; a colour-blind-safe palette (Okabe & Ito);
   keyboard navigation (Tab, arrow keys, Ctrl+Z / Ctrl+Y) with visible focus; checked at 1x and 2x pixel
   density at the minimum, default and maximum window sizes. Default window 1280 x 860.
-
 - **Floor tracking on continuous program**: a harmonicity measure (normalised autocorrelation of the mid band,
   80-800 Hz) and a long-term stationarity check now freeze the floor during sustained singing and legato music,
   which have little syllabic modulation. Stress test with continuous VocalSet singing and continuous synthetic
   music plus -60 dBFS noise: the floor was over-estimated by 11 / 27 dB on average (soft passages attenuated by
   up to 9 dB); now never over-estimated and 0.0 dB applied to the program. A steady hum is still acquired as
   the new floor (6.9 s). Speech-with-pauses tracking unchanged.
-
 - **Preset bundles**: export the user presets or all presets into one `.zgbundle` file and import bundles or
   single preset files (names that already exist are imported as "... (imported)"; invalid entries are skipped
   and reported).
 - **A/B morph**: a slider between the A/B button and BYPASS interpolates continuous settings between the two
   slots (choices and switches follow the nearer slot); both slots stay intact, and the A/B button jumps from a
   morph to the farther slot.
+- **6 new factory presets** for the new features (150 in total): Voice-Over Ducking (External Key), Dynamics
+  Restoration (Upward), M/S Room Cleanup, Adaptive Threshold Gate, Plosive-Proof Gate, Dense Loudness Limiter.
+- **Measurement tools**: v0.2 measurement campaign (`run_v020_measurements.py`, report `V020_REPORT.md`), floor
+  stress test, factory presets on real recordings (PTDB-TUG speech, VocalSet singing, shadow measurement),
+  `zygate_render --tel-columns`, `zygate_perf` best-of-N.
 
 ### Not added (measured)
 - **Multiband expansion** was prototyped and measured on real speech (PTDB-TUG) with added noise: with a
@@ -83,6 +84,15 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
   true peak 8x -56 %, heaviest configuration -58 %, all modules off -22 %.
 - True-peak interpolation uses band edges 0.465/0.535 fs (detection on halfband cascades, verification on a
   direct polyphase design).
+- **Factory presets recalibrated on real recordings**: 36 speech presets gated the pauses with -70 dBFS noise but
+  stopped closing with -62 dBFS noise (a floor their own descriptions include); their gate threshold now follows
+  the tracked noise floor (offset 16-18 dB, the same threshold as before at a -70 dBFS floor). Every preset
+  states every sound parameter explicitly.
+- Latency in Standard mode at 48 kHz with the defaults: 255 samples (was 222): the true-peak interpolators are
+  wider; Compact and Zero modes are available for low latency.
+- 62 automatable parameters (was 46); new IDs only, the existing ones are unchanged, so sessions and presets
+  from 0.1 load as before (new parameters take their defaults; Safe Output is on).
+- Default window 1280 x 860, minimum 1160 x 780.
 
 ## [0.1.0] - 2026-12-20
 

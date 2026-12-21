@@ -1,31 +1,54 @@
-# ZYGOTE GATE — Manuale utente
+# ZYGOTE GATE — Manuale utente (v0.2)
 
-ZYGOTE GATE riunisce un **gate**, un **expander downward** e un **limiter peak/true-peak** in un unico processore
-coordinato. Ogni modulo si accende e spegne da solo (senza click) e, spento, non modifica il suono.
+ZYGOTE GATE riunisce un **gate** (o ducker), un **expander** downward o upward e un **limiter peak/true-peak** in un
+unico processore coordinato. Ogni modulo si accende e spegne da solo (senza click) e, spento, non modifica il suono.
 
 ## Installazione (Windows 10/11 x64)
 
 Copiare la cartella `ZYGOTE GATE.vst3` in `C:\Program Files\Common Files\VST3\` (servono i diritti di
 amministratore) e ripetere la scansione dei plugin nell'host. Il plugin appare come "ZYGOTE GATE" di
 "ZygoteCode", categoria Fx | Dynamics. In alternativa si può avviare `ZYGOTE GATE.exe` (standalone).
+Bus supportati: mono, stereo e surround fino a 7.1 (stesso formato in ingresso e in uscita), con sidechain esterno
+opzionale.
 
 ## Interfaccia
 
 **Intestazione** — browser dei preset (frecce, menu per categorie con preferiti e ricerca, stella preferito, SAVE,
-menu `...` con rinomina, duplica, cancella, reset ai default, cartella dei preset), UNDO/REDO, A/B (due impostazioni
-complete da confrontare), BYPASS (dissolvenza di 20 ms, latenza mantenuta).
+menu `...` con rinomina, duplica, cancella, reset ai default, esportazione e importazione di bundle, cartella dei
+preset), UNDO/REDO, A/B (due impostazioni complete da confrontare) con il cursore **morph A ↔ B**, BYPASS
+(dissolvenza di 20 ms, latenza mantenuta).
 
-**Modi** — otto strategie di elaborazione: Vocal Cleanup, Podcast, Broadcast, Singing, Streaming, Instrumental,
-Transient Control, Transparent. Un clic sceglie il modo e carica le sue impostazioni suggerite; Ctrl+clic cambia solo
-la strategia interna mantenendo i controlli. AUTO misura il segnale e regola alcuni parametri (vedi sotto); APPLY
-RECOMMENDED applica subito la raccomandazione.
+**Riga dei modi** — otto strategie di elaborazione: Vocal Cleanup, Podcast, Broadcast, Singing, Streaming,
+Instrumental, Transient Control, Transparent. Un clic sceglie il modo e carica le sue impostazioni suggerite;
+Ctrl+clic cambia solo la strategia interna mantenendo i controlli. **MATCH** attiva il bypass a loudness allineata;
+**DELTA** fa ascoltare ciò che viene tolto; AUTO misura il segnale e regola alcuni parametri; APPLY RECOMMENDED applica
+subito la raccomandazione.
 
-**Meter** — IN, GR (riduzione totale), OUT con lettura del true peak. La **vista dinamica** mostra livello d'ingresso
-(area) e d'uscita (linea), soglie del gate (aperta e chiusa), soglia dell'expander, ceiling, stima del noise floor
-(verde), fasi di hold e coda (ombreggiatura gialla) e la riduzione applicata colorata per modulo. La riga di stato
-indica lo stato del gate con la barra dell'hold, EXPANDING, LIMITING, TAIL, il floor con la sua confidenza e il
-true peak. ENGINEERING VIEW sostituisce la vista con le misure dal vivo (floor, livello di programma, stato del gate,
-riduzioni, true peak, verifica del ceiling, latenza).
+**Meter** — IN, GR (riduzione totale), OUT con lettura del true peak, **LUFS** (barra short-term colorata rispetto
+al target, segno del momentary, integrated, scarto dal target). Sotto: target −23 LUFS (EBU R128 broadcast), −16 LUFS
+(podcast) o −14 LUFS (piattaforme di streaming), salvato con la sessione, e RESET dell'integrated.
+
+**Vista centrale** a tre schede:
+- **HISTORY**: livello d'ingresso (area) e d'uscita (linea), soglie del gate (aperta e chiusa), soglia
+  dell'expander, ceiling, stima del noise floor (verde), fasi di hold e coda (ombreggiatura gialla) e riduzione
+  applicata colorata per modulo. Durata visibile 2-40 s, FREEZE per fermare lo storico. Le linee della soglia del gate,
+  della soglia dell'expander e del ceiling si possono **trascinare** in verticale (con soglia o carattere adattivo si
+  sposta l'offset dal floor).
+- **CURVES**: curve statiche ingresso → uscita del gate (percorso di apertura pieno, di chiusura tratteggiato, o
+  ducker), dell'expander (downward o upward, con la soglia adattiva attuale) e del limiter (drive, knee morbido,
+  ceiling), ciascuna con un punto al livello attuale.
+- **ENGINEERING**: misure dal vivo (floor e confidenza, livello di programma, stato e soglia del gate, chattering,
+  riduzioni, true peak, verifica del ceiling, loudness e match del bypass, latenza e modalità).
+
+**Riga di stato** — stato del gate (o DUCK) con la barra dell'hold, EXPANDING, LIMITING, TAIL, **CHATTER** (il gate
+sbatte vicino alla soglia: alzare l'isteresi o l'hold), floor con la sua confidenza ("learning…" mentre il floor viene
+ancora appreso) e true peak. Un avviso rosso compare se il guadagno d'uscita sopra 0 dB può superare il ceiling (Safe
+Output spento) o se l'expander upward lavora senza limiter.
+
+**Accessibilità** — Tab / Maiusc+Tab per spostarsi tra i controlli (contorno di focus visibile), frecce per regolare,
+Ctrl+Z / Ctrl+Y per annullare e ripetere; **COLOUR-BLIND** passa a una palette sicura per daltonici (Okabe & Ito),
+preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780 a 2560×1720 (verificata a densità
+1× e 2×).
 
 ## GATE
 - **Threshold**: livello di apertura (dBFS sul detector). **Hysteresis**: la chiusura avviene a threshold − hysteresis.
@@ -33,47 +56,94 @@ riduzioni, true peak, verifica del ceiling, latenza).
   **Hold**: tempo minimo di apertura dopo che il livello scende sotto la soglia di chiusura.
   **Release**: tempo per chiudere su tutto il range.
 - **Preserve** (Vocal Tail Preservation): segue i decadimenti coerenti fino al noise floor, colma i gap tipici tra
-  le parole di chi parla e lascia riaprire il gate alle consonanti finali deboli. 0 % = gate classico.
-- **Breath**: mantiene a profondità ridotta i contenuti a basso livello chiaramente sopra il floor (respiri).
-- Avanzati: **Gate Floor** (livello di rumore residuo desiderato: il gate attenua il rumore solo fino a quel
-  livello), **Gate Detector** (Peak, RMS, Hybrid = apre sul picco veloce, chiude su un picco lento senza chattering).
+  le parole di chi parla e lascia riaprire il gate alle consonanti finali deboli (anche agli inizi di energia acuta,
+  come le occlusive finali). 0 % = gate classico.
+- **Breath**: mantiene a profondità ridotta i respiri (contenuto con spettro da rumore chiaramente sopra il floor);
+  il rumore nelle pause e i suoni sonori deboli non ricevono sollievo.
+- **Function**: Gate, oppure **Duck** (attenua di Range mentre la key è sopra soglia: per abbassare una musica sotto
+  la voce, mandare la voce al sidechain e scegliere SC Source = External).
+- **Threshold mode**: Absolute (il knob Threshold) o **Adaptive**: la soglia segue il noise floor misurato più
+  **Offset** (utile quando il rumore di fondo cambia).
+- Avanzati: **Gate Floor** (livello di rumore residuo desiderato), **Gate Detector** (Peak, RMS, Hybrid = apre sul
+  picco veloce, chiude su un picco lento senza chattering).
 
 ## EXPANDER
-- **Threshold**, **Ratio** (downward, R:1), **Knee**, **Range**, **Attack** (recupero), **Release** (attenuazione).
-- **Character**: Custom (ratio e knee impostati), Gentle 1.5:1, Moderate 2.5:1, Aggressive 5:1, Adaptive (soglia e
-  rapporto seguono il noise floor misurato: **Floor** = distanza della soglia dal floor).
+- **Threshold**, **Ratio**, **Knee**, **Range**, **Attack** (recupero), **Release** (attenuazione).
+- **Character**: Custom (ratio e knee impostati), Gentle, Moderate, Aggressive, Adaptive (downward: soglia e rapporto
+  seguono il noise floor misurato, **Floor** = distanza della soglia dal floor; upward: soglia al livello di
+  programma appreso).
+- **Direction**: Downward (attenua sotto la soglia) o **Upward** (alza fino a Range, al massimo 12 dB, i momenti
+  sopra la soglia: ridà contrasto a materiale troppo compresso).
 - Avanzati: **Exp Detector**, **Adapt Rel** (release più lento sulle code).
 
 ## LIMITER
 - **Ceiling**: picco massimo d'uscita (sample peak, o true peak con TRUE PEAK attivo). **Input**: drive.
-- **Lookahead**: finestra d'attacco (aggiunge latenza). **Release**. **Link**: collegamento stereo (un link parziale
-  non porta mai un canale sopra il proprio guadagno sicuro).
+- **Lookahead**: finestra d'attacco (aggiunge latenza; in modalità Compact è condivisa col gate). **Release**.
+  **Link**: collegamento stereo (un link parziale non porta mai un canale sopra il proprio guadagno sicuro).
 - **Threshold**: inizio del limiting morbido sotto il ceiling (uguale al ceiling = limiting duro).
-- **Soft Clip**: clipper morbido sovracampionato prima del limiter. **Transient**: Transient-Aware Limiting.
-- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo; 8× usa anche uno stimatore a banda
-  più larga, più preciso vicino a Nyquist, con più latenza). Cambia la latenza: modificarlo a trasporto fermo.
+- **Soft Clip**: clipper morbido sovracampionato e anti-aliasato prima del limiter. **Transient**:
+  Transient-Aware Limiting.
+- **TRUE PEAK** e **GUARD**: con la band guard il contenuto sopra 0.475 fs (oltre 20.4 kHz a 44.1 kHz) viene tolto
+  davanti alla detection, così anche il rumore a banda larga resta entro pochi centesimi di dB dal ceiling.
+- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo). Cambia la latenza.
+- **Release Style**: Mode (quello del modo), Clean (poca distorsione), Smooth (lento, senza pompaggio), Punchy
+  (recupero rapido dopo i picchi), Dense (denso e forte, più distorsione sui bassi).
 
-## Globali (striscia ADVANCED)
-Stereo Link (detector di gate ed expander), SC Source (interna o sidechain esterna, se l'host la fornisce), SC HPF/LPF
-(filtri del segnale di detection), SC LISTEN (ascolto del segnale di detection), Lookahead di gate/expander,
-Coordination (Coordinated: vince l'attenuazione più profonda e le code proteggono anche dall'expander; Serial: le
-attenuazioni si sommano), Floor Mode (Auto, Hold, Manual) e Manual Floor, Auto Amount.
+## Globali (striscia ADVANCED, due righe)
+SC Source (interna o sidechain esterna) e **Stereo** (L/R, oppure **M/S**: mid e side rilevati e trattati
+separatamente), Link (detector di gate ed expander tra i canali), SC HPF/LPF, **Key EQ** (filtro a campana sul solo
+segnale di detection: frequenza, guadagno, Q; per esempio −12 dB a 100 Hz per non aprire sulle botte delle plosive),
+SC LISTEN, detector di gate ed expander, Lookahead di gate/expander; Floor Mode (Auto, Hold, Manual) e Coordination
+(Coordinated: vince l'attenuazione più profonda e le code proteggono anche dall'expander; Serial: le attenuazioni si
+sommano), Manual Floor, Gate Floor, Adapt Rel, **Latency** (Standard, Compact, Zero) con **FIXED**, **SAFE OUTPUT**,
+Auto Amount.
+
+## Bypass a loudness allineata e delta
+Con **MATCH** attivo, il BYPASS suona il segnale originale alla loudness di quello elaborato (loudness gated degli
+ultimi 10 s), così il confronto non viene ingannato dal livello. **DELTA** fa ascoltare la differenza (allineata nel
+tempo): Gate+Exp (ciò che tolgono gate ed expander), Limiter (ciò che tolgono limiter e soft clip), All. Entrambi sono
+impostazioni di ascolto e non vengono salvati nei preset.
+
+## A/B e morph
+A/B passa tra due impostazioni complete. Il cursore **A ↔ B** interpola le impostazioni continue tra i due slot
+(scelte e interruttori seguono lo slot più vicino); entrambi gli slot restano intatti: le modifiche fatte a metà di un
+morph sono temporanee, per modificare uno slot portare il cursore all'estremo. Premendo A/B durante un morph si salta
+allo slot più lontano.
+
+## Preset
+150 preset di fabbrica in 11 categorie, con descrizione, sorgente prevista, comportamento atteso e limiti (menu `...`
+→ "About this preset"). I preset utente vanno in `Documenti/ZYGOTE GATE/Presets/User`. **Export user presets / Export
+all presets** scrive un unico file `.zgbundle`; **Import presets or bundle** accetta bundle o singoli preset (un nome
+già presente viene importato come "... (imported)", le voci non valide vengono saltate e segnalate). I preset non
+cambiano mai la latenza della sessione né le impostazioni di ascolto.
 
 ## AUTO
 Misura noise floor e confidenza, livello di programma, picchi (95° percentile) e densità dei transienti, poi regola
 soglia/range/isteresi del gate, offset/range dell'expander, drive e transient awareness del limiter. Agisce solo con
 confidenza sufficiente, con isteresi; un controllo mosso a mano non viene più toccato finché non si usa APPLY
-RECOMMENDED. Non distingue in modo perfetto voce e rumore: posiziona le soglie rispetto alle statistiche misurate.
+RECOMMENDED.
 
 ## Latenza
-Lookahead del gate + latenza del limiter (a 48 kHz con le impostazioni di default circa 4.6 ms), riportata all'host.
-Resta costante quando si accendono o spengono i moduli, il true peak o il soft clip; cambia solo con i lookahead e
-l'oversampling.
+- **Standard**: lookahead del gate + latenza del limiter (a 48 kHz con le impostazioni di default 255 campioni,
+  5.3 ms), costante quando si accendono o spengono i moduli, il true peak o il soft clip.
+- **Compact**: il limiter (solo sample peak) condivide il lookahead del gate: la latenza è la maggiore delle due
+  invece della somma (72 campioni a 48 kHz con 1.5 ms).
+- **Zero**: nessun lookahead, 0 campioni (per registrare o suonare dal vivo; il gate apre senza anticipo).
+- **FIXED**: riporta sempre la latenza massima possibile, così cambiare lookahead, oversampling o modalità non
+  costringe l'host a riallineare la sessione.
+Un cambio di latenza silenzia l'uscita per pochi millisecondi (dissolvenze di 5 ms).
+
+## Uscita sicura
+Con **SAFE OUTPUT** (default) il guadagno d'uscita positivo viene applicato prima del limiter: il ceiling regge sempre.
+Spento, il guadagno d'uscita è dopo il limiter come in v0.1 e un valore sopra 0 dB sposta il picco oltre il ceiling
+(avviso nella riga di stato).
 
 ## Limiti noti
-- Il gate non separa voce e rumore oltre ciò che il livello e le statistiche consentono: rumore più forte delle
-  sillabe più deboli resta indistinguibile per livello.
-- True peak: preciso (≤ 0.03 dB misurato) per contenuto sotto 0.45 fs; rumore a banda larga esteso fino a Nyquist
-  può superare il ceiling fino a 0.7 dB a 4× e 0.5 dB a 8× (limite comune ai meter conformi a ITU-R BS.1770).
-- Guadagno d'uscita sopra 0 dB sposta il picco oltre il ceiling.
-- Valutazione su segnali sintetici: gli ascolti su registrazioni reali non sono ancora stati svolti.
+- Il gate non separa voce e rumore oltre ciò che livello e statistiche consentono: rumore più forte delle sillabe più
+  deboli resta indistinguibile per livello.
+- La band guard toglie il contenuto sopra 0.475 fs in modalità true peak e aggiunge 0.27 campioni di ritardo di
+  gruppo alle basse frequenze (irrilevante per l'ascolto, visibile in un null test con il segnale originale).
+- Senza pause il noise floor non è osservabile: in un programma continuo la stima resta bassa (sicura) finché non
+  arriva una pausa.
+- Le misure usano registrazioni reali (parlato PTDB-TUG, canto VocalSet) con rumore aggiunto; gli ascolti in cieco
+  non sono ancora stati svolti.

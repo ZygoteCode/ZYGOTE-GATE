@@ -13,34 +13,40 @@
 
 | Componente | File | Ruolo |
 |---|---|---|
-| A Signal Analysis Engine | `DSP/SignalAnalysis/SignalAnalysis.h` | detector per canale (peak veloce/lento, RMS AES17), livello short-term, onset, pendenza, modulazione, 3 bande |
-| B Signal State Memory | `DSP/SignalMemory/SignalMemory.h` | noise floor (DFM), floor per banda, attività con hangover, livello di programma, confidenze, densità di onset, coda |
-| C Gate Engine | `DSP/Gate/GateEngine.h` | macchina a stati con isteresi, curva S di apertura, chiusura lineare in dB, Vocal Tail Preservation, respiri, floor target |
-| D Expander Engine | `DSP/Expander/ExpanderEngine.h` | curva downward con knee e range, caratteri, Adaptive (relativo al floor), release adattivo |
-| E Limiter Engine | `DSP/Limiter/LimiterEngine.*` | soft clip sovracampionato, detection sample/true peak, due percorsi d'attacco sicuri, hold di release, release a due stadi, verifica true peak, clamp contato |
-| F Gain Coordination | `DSP/ZSCA/ZscaProcessor.cpp` | combinazione coordinata o seriale, commutatori senza click, neutralità esatta |
-| G Verifica e metering | `DSP/ZSCA/ZscaProcessor.cpp`, `DSP/Meters/Telemetry.h` | true peak d'uscita, conteggio superamenti, telemetria per campione e per blocco |
-| Strategie dei modi | `DSP/ZSCA/ZscaStrategy.*` | costanti interne per modo e impostazioni suggerite |
-| Primitive | `DSP/Core/*`, `DSP/Filters/*` | ritardi, massimo mobile, HoldAverage, filtri SVF, FIR Kaiser polifase, stimatore true peak |
+| A Signal Analysis Engine | `DSP/SignalAnalysis/SignalAnalysis.h` | detector per canale (peak veloce/lento, RMS AES17), livello short-term, onset, pendenza, modulazione, 3 bande, onset acuti, inclinazione spettrale, armonicità |
+| B Signal State Memory | `DSP/SignalMemory/SignalMemory.h` | noise floor (DFM con evidenza modulata e tonale, stazionarietà a lungo termine), floor per banda, attività con hangover, livello di programma, confidenze, densità di onset, coda, stato di apprendimento |
+| C Gate Engine | `DSP/Gate/GateEngine.h` | macchina a stati con isteresi, curva S di apertura, chiusura lineare in dB, Vocal Tail Preservation, segnali di respiro e consonante, floor target, conteggio del chattering (soglia adattiva e duck nel processore) |
+| D Expander Engine | `DSP/Expander/ExpanderEngine.h` | curva downward con knee e range, curva upward separata, caratteri, Adaptive (relativo al floor o al programma), release adattivo |
+| E Limiter Engine | `DSP/Limiter/LimiterEngine.*` | soft clip sovracampionato con ADAA, band guard, detection sample/true peak, due percorsi d'attacco sicuri, hold di release e stili, release a due stadi, verifica true peak con riuso della stima, topologie Standard e Compact, clamp contato |
+| F Gain Coordination | `DSP/ZSCA/ZscaProcessor.cpp` | combinazione coordinata o seriale, boost upward, M/S, uscita sicura, topologie di latenza (Standard, Compact, Zero, fissa), commutatori senza click, neutralità esatta |
+| G Verifica e metering | `DSP/ZSCA/ZscaProcessor.cpp`, `DSP/Meters/Telemetry.h`, `DSP/Meters/Loudness.h` | true peak d'uscita, conteggio superamenti, loudness BS.1770, bypass a loudness allineata, delta listen, telemetria per campione e per blocco |
+| Strategie dei modi | `DSP/ZSCA/ZscaStrategy.*` | costanti interne per modo, stili di release, impostazioni suggerite |
+| Primitive | `DSP/Core/*`, `DSP/Filters/*` | ritardi, massimo mobile, HoldAverage, filtri SVF (campana per la key EQ), Chebyshev II, FIR Kaiser polifase (double e float SSE2), cascate halfband, stimatori true peak |
 | Baseline | `DSP/Baselines/Baselines.h` | gate, expander, limiter convenzionali per il confronto |
 
 Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
 
 ## 3. Lato plugin (JUCE)
 
-- `PluginProcessor/` — adattatore host: bus principale mono/stereo + sidechain esterna opzionale, lettura
-  parametri una volta per blocco (`ParameterReader`, puntatori atomici in cache), pubblicazione meter senza lock
-  (`MeterState`), latenza riportata dal message thread (timer 4 Hz) quando lookahead/oversampling cambiano,
-  undo/redo (`UndoManager` sull'albero dei parametri), confronto A/B, reset ai default.
-- `Parameters/ParameterLayout.*` — 46 parametri con ID stabili (mai rinominare), formattazione dei valori,
-  `applyModeDefaults`, esclusioni dai preset (bypass, sorgente sidechain, listen).
+- `PluginProcessor/` — adattatore host: bus principale mono, stereo o surround fino a 7.1 (stesso layout in e out) +
+  sidechain esterna opzionale (mono, stereo o come il bus), lettura parametri una volta per blocco
+  (`ParameterReader`, puntatori atomici in cache), pubblicazione meter senza lock (`MeterState`, compresi LUFS,
+  chattering e stato del floor), latenza riportata dal message thread (timer 4 Hz), undo/redo (`UndoManager`
+  sull'albero dei parametri), confronto A/B con morphing (slot A e B intatti durante il morph), reset ai default,
+  azzeramento del loudness integrato, target di loudness salvato con la sessione.
+- `Parameters/ParameterLayout.*` — 62 parametri con ID stabili (mai rinominare), formattazione dei valori,
+  `applyModeDefaults`, esclusioni dai preset (bypass, sorgente sidechain, listen, delta listen, bypass a loudness
+  allineata, modalità di latenza e latenza fissa: un preset non deve mai cambiare la latenza della sessione).
 - `Presets/PresetManager.*` — preset JSON versionati (`zygote-gate-preset` v1), di fabbrica incorporati nel binario,
   utente in `Documenti/ZYGOTE GATE/Presets/User`, preferiti, ricerca, operazioni utente (i preset di fabbrica non
-  possono essere sovrascritti, rinominati o cancellati; la cancellazione usa il cestino).
+  possono essere sovrascritti, rinominati o cancellati; la cancellazione usa il cestino), bundle `.zgbundle`
+  (`zygote-gate-bundle` v1) in esportazione e importazione (rinomina sui conflitti, voci non valide saltate).
 - `Utilities/AutoController.*` — modalità AUTO (message thread, 2 Hz): statistiche pubblicate dal DSP,
   raccomandazioni, isteresi, confidenza, override manuale.
 - `PluginEditor/`, `UI/` — interfaccia nello stile grafico di ZYGOTE COMP (stessi colori, knob, meter, preset bar),
-  ridimensionabile; legge i meter a 50 Hz.
+  ridimensionabile (1160×780 - 2560×1720, base 1280×860); vista centrale a schede (storico con soglie trascinabili,
+  zoom e freeze; curve di trasferimento; misure), misuratore LUFS, palette per daltonici a ruoli di colore
+  (preferenza condivisa in `Documenti/ZYGOTE GATE/settings.xml`), navigazione da tastiera; legge i meter a 50 Hz.
 
 ### Thread
 | Thread | Lavoro |
@@ -55,14 +61,20 @@ permanenti; i preset con parametri mancanti usano i default, quindi restano vali
 
 ## 5. Test e strumenti
 
-- `Tests/Unit` (DSP): primitive (garanzie del massimo mobile e di HoldAverage, interpolazione, true peak), baseline,
-  ZSCA (neutralità bit-exact, tutte le 8 combinazioni di moduli senza allocazioni e invarianti alla dimensione dei
-  blocchi, VTP, curva dell'expander, ceiling a 44.1-192 kHz senza clamp, true peak, floor, latenza, stereo).
-- `Tests/Integration`: parametri, stato, layout dei bus, preset (libreria completa, render sicuro di ogni preset,
-  operazioni utente), hosting reale del VST3 compilato tramite l'host VST3 di JUCE.
-- `Tools/`: `zygate_render` (renderer offline per l'harness Python), `zygate_perf` (CPU), `zygate_ui_snapshot`
-  (render della GUI fuori schermo).
-- `Analysis/Python/`: harness di misura (`zg`), campagna M12, diagnostiche.
+- `Tests/Unit` (DSP): primitive (garanzie del massimo mobile e di HoldAverage, interpolazione polifase e halfband,
+  true peak), baseline, ZSCA (neutralità bit-exact anche in 5.1, tutte le 8 combinazioni di moduli senza allocazioni
+  e invarianti alla dimensione dei blocchi, VTP e consonanti, duck, soglia adattiva, key EQ, chattering, curve
+  downward e upward, ceiling a 44.1-192 kHz senza clamp in tutte le topologie, true peak su rumore a banda larga,
+  band guard, ADAA, uscita sicura, stili di release, floor con programma continuo e ronzio, latenze, loudness EBU
+  3341, delta listen, bypass a loudness allineata, M/S).
+- `Tests/Integration`: parametri, stato, layout dei bus (fino a 7.1), preset (libreria completa, render sicuro di ogni
+  preset, operazioni utente, bundle), morph A/B, editor a ogni scheda alle dimensioni limite e a densità 1× e 2×,
+  hosting reale del VST3 compilato tramite l'host VST3 di JUCE.
+- `Tools/`: `zygate_render` (renderer offline per l'harness Python; filtro delle colonne di telemetria),
+  `zygate_perf` (CPU, migliore di N ripetizioni), `zygate_ui_snapshot` (render della GUI fuori schermo, schede,
+  palette, densità).
+- `Analysis/Python/`: harness di misura (`zg`), campagne M12 e v0.2, stress test del floor, preset su registrazioni
+  reali, studi di ricerca (stimatore true peak, expander multibanda), diagnostiche.
 
 ## 6. Licenze
 

@@ -85,3 +85,35 @@ Report: `Analysis/Reports/M12_REPORT.md` (script `Analysis/Python/run_m12_measur
   aprire, picco lento per chiudere) con isteresi di default 6 dB; profondità del gate per modo (12-50 dB).
 - 8×: stimatore true-peak a banda più larga (0.475 fs): sforamento peggiore sul rumore bianco fino a Nyquist da
   +0.71 a +0.51 dB a 48 kHz.
+
+## 2026-12-20/21 — v0.2.0
+
+Lista di miglioramenti del proprietario (tutte le voci tranne Validazione e Distribuzione), in blocchi committati.
+
+- **Limiter.** Band guard Chebyshev II di ordine 14 prima della detection true peak (simulazione: errore dello
+  stimatore su rumore bianco da 0.99 a 0.03 dB; misurato: caso peggiore −0.968 dBTP a 4× e −0.998 a 8× contro
+  −0.385 senza guardia, ceiling −1). Il test d'impulso della latenza va fatto a guardia spenta: l'IIR sparge
+  l'impulso su due campioni (0.27 campioni di ritardo di gruppo). Uscita sicura, topologie Compact e Zero, latenza
+  fissa, stili di release, ADAA sul residuo del soft clipper (alias −22...−25 dB; a frequenze alte il clipping
+  pesante è un po' più morbido, documentato).
+- **Gate.** Soglia adattiva, Duck, key EQ, segnale di respiro spettrale (pause 0.45 dB più profonde, respiri
+  invariati), segnale di consonante (il corpus sintetico non lo distingueva: le consonanti erano già protette
+  dall'hold adattivo; scenario mirato con occlusione di 150 ms e impostazioni veloci), indicatore di chattering.
+- **Expander.** Upward come curva separata (boost sommato al gate; in Compact applicato prima del ritardo per
+  mantenere il limite superiore). Multibanda: prototipo con misura shadow su parlato sintetico e reale: beneficio
+  trascurabile con crossover realizzabili → non adottato.
+- **Stereo.** M/S (link del limiter forzato a 1 in Compact + M/S per la garanzia), surround fino a 7.1.
+- **Loudness.** Misuratore BS.1770 (casi EBU 3341 entro 0.1 LU), bypass a loudness allineata, delta listen.
+- **CPU.** Profilato con `zygate_perf` (minimo di N ripetizioni: la macchina era al 80-100 % per altri processi,
+  confronti sempre back-to-back). Float SSE2, riuso della stima nella verifica, moduli e filtri spenti non
+  calcolati, meno logaritmi (−33 %), poi cascate halfband (Podcast −44 % totale, 8× −56 %).
+- **GUI.** Schede, curve, soglie trascinabili, LUFS, delta/match, palette, tastiera, test a 1×/2×; dimensione
+  minima alzata a 1160×780 perché a 1040×700 i testi delle combo venivano troncati.
+- **Floor su programma continuo.** Lo stress test (canto VocalSet continuo, musica continua) ha mostrato una
+  sovrastima del floor di 11 / 27 dB e fino a 9 dB di attenuazione sui passaggi piano: l'evidenza di attività
+  richiedeva modulazione sillabica. Aggiunte armonicità (autocorrelazione della banda media) e stazionarietà a lungo
+  termine; il ronzio veniva acquisito in 18 s perché il suo gradino d'inizio veniva appreso come "programma" →
+  apprendimento del programma tonale solo dopo 3 s di materiale che cambia: 6.9 s. Il test standard del floor è
+  rimasto identico.
+- **Preset.** 150 preset (6 nuovi per le funzioni v0.2), bundle, morph A/B, valutazione su registrazioni reali
+  (PTDB-TUG, VocalSet, copie locali di ZYGOTE-TUNE) a più livelli di rumore e ritaratura (vedi V020_REPORT).

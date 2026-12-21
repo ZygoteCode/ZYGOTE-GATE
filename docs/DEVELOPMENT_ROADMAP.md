@@ -11,20 +11,39 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | M4 ZSCA | Signal Analysis Engine + Signal State Memory | Fatto |
 | M5 Gate | Gate adattivo + Vocal Tail Preservation | Fatto (validato su corpus sintetico) |
 | M6 Expander | Espansione downward + Dynamic Floor Management | Fatto |
-| M7 Limiter | Peak/true-peak, oversampling, Transient-Aware Limiting, verifica true peak | Fatto (limite dichiarato: rumore fino a Nyquist) |
+| M7 Limiter | Peak/true-peak, oversampling, Transient-Aware Limiting, verifica true peak | Fatto; in v0.2 risolto il limite sul rumore fino a Nyquist (band guard) |
 | M8 Coordination | Gain Coordination Engine, tutte le combinazioni di moduli | Fatto |
 | M9 Stereo | Link parziale, stabilità dell'immagine | Fatto (misurato) |
-| M10 Presets | 144 preset di fabbrica testati | Fatto |
+| M10 Presets | Preset di fabbrica testati | Fatto (150 in v0.2, valutati su registrazioni reali) |
 | M11 GUI | Interfaccia completa (stile ZYGOTE COMP), undo/redo, A/B, ricerca, vista engineering | Fatto |
-| M12 Validation | Test automatici, misure, confronto con baseline | Fatto su segnali sintetici; mancano corpus reale e ascolti in A/B, test negli host dell'utente |
-| M13 Release | Build, pacchetti, documentazione, release GitHub | v0.1.0 |
+| M12 Validation | Test automatici, misure, confronto con baseline | Fatto su segnali sintetici e (v0.2) su registrazioni reali con rumore aggiunto; mancano ascolti in cieco e test negli host dell'utente |
+| M13 Release | Build, pacchetti, documentazione, release GitHub | v0.1.0, v0.2.0 |
 
-## Aperti dopo v0.1.0
-- Ricerca stereo linking, psicoacustica degli artefatti, metodologia dei listening test e corpora con licenza (filone M1 interrotto).
-- Corpus di registrazioni reali con licenza esplicita (o registrazioni proprie) e ascolti in cieco a loudness allineata.
+## v0.2.0 (lista del proprietario del 2026-12-20, sezioni Validazione e Distribuzione escluse)
+
+| Voce | Stato |
+|---|---|
+| True peak su rumore a banda larga | Fatto: band guard Chebyshev II + stimatore 0.465/0.535 fs (caso peggiore +0.032 dB a 4×, +0.002 dB a 8×) |
+| Confidenza del floor "learning…" | Fatto |
+| Output gain sopra 0 dB oltre il ceiling | Fatto: uscita sicura (default) + avviso |
+| Latenza fissa | Fatto |
+| Stress test del floor su canto/musica continui | Fatto: trovato e corretto un difetto (sovrastima 11 / 27 dB → nessuna) |
+| Soglia adattiva, Duck, key EQ, respiri e consonanti, chattering | Fatto |
+| Expander multibanda (solo se misurato utile) | Misurato, non adottato (≤ 0.2 dB di beneficio con crossover realizzabili) |
+| Upward expansion | Fatto |
+| Bypass a loudness allineata, misuratore LUFS | Fatto |
+| ADAA sul soft clipper, lookahead condiviso (Compact), bassa latenza (Zero), stili di release | Fatto |
+| M/S, surround | Fatto (fino a 7.1) |
+| Delta listen, curve di trasferimento, soglie trascinabili, zoom/freeze | Fatto |
+| HiDPI, palette per daltonici, tastiera | Fatto (test automatico a 1× e 2×) |
+| Ritaratura dei preset su registrazioni reali, bundle, morph A/B | Fatto |
+| SIMD e cascate halfband, analisi ridotta a moduli spenti | Fatto (CPU −44 % sul preset Podcast, misurato) |
+
+## Aperti dopo v0.2.0
+- Ricerca stereo linking, psicoacustica degli artefatti, metodologia dei listening test (filone M1 interrotto).
+- Ascolti in cieco a loudness allineata su registrazioni reali.
 - Test negli host dell'utente; validatori esterni (pluginval, Steinberg VST3 validator) da scaricare previa approvazione.
-- True peak per contenuto a banda larga fino a Nyquist (stimatore più largo o filtro di banda, con più latenza).
-- Installer (richiede uno strumento esterno, es. Inno Setup: da approvare).
+- Installer, firma del codice, altre piattaforme (esclusi da questo giro su indicazione del proprietario).
 
 Regole di rilascio (dal proprietario, 2026-12-20): ogni blocco di lavoro viene committato e pushato su GitHub; a ogni
 aggiornamento importante si pubblica una release GitHub **normale (non pre-release)** con changelog in inglese,
