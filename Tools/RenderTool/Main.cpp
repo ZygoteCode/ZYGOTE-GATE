@@ -30,7 +30,7 @@ namespace
 {
 struct Options
 {
-    std::string in, out, proc = "zsca", telemetry, sidechain;
+    std::string in, out, proc = "zsca", telemetry, sidechain, telColumns;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
     bool randomBlocks = false;
@@ -42,8 +42,8 @@ void usage()
     std::fprintf (stderr,
                   "zygate_render (DSP %s)\n"
                   "usage: zygate_render --in in.wav --out out.wav [--proc zsca|gate|expander|limiter-simple|limiter-lookahead]\n"
-                  "                     [--set key=value ...] [--telemetry tel.npy] [--sidechain key.wav]\n"
-                  "                     [--block N | --random-blocks SEED]\n",
+                  "                     [--set key=value ...] [--telemetry tel.npy] [--tel-columns a,b,...]\n"
+                  "                     [--sidechain key.wav] [--block N | --random-blocks SEED]\n",
                   dsp::DspInfo::versionString());
 }
 
@@ -57,6 +57,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--out") o.out = next();
         else if (a == "--proc") o.proc = next();
         else if (a == "--telemetry") o.telemetry = next();
+        else if (a == "--tel-columns") o.telColumns = next();
         else if (a == "--sidechain") o.sidechain = next();
         else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
         else if (a == "--random-blocks") { o.randomBlocks = true; o.seed = (unsigned) std::strtoul (next().c_str(), nullptr, 10); }
@@ -218,7 +219,27 @@ int main (int argc, char** argv)
         dsp::ZscaProcessor zsca;
         zsca.setParameters (params);
         zsca.prepare (audio.sampleRate, 4096, numCh);
-        std::vector<float> tel ((std::size_t) total * dsp::kTelNumColumns, 0.0f);
+        // Telemetry: all columns, or only those named by --tel-columns (long renders stay small).
+        std::vector<int> cols;
+        if (! o.telColumns.empty())
+        {
+            std::stringstream list (o.telColumns);
+            std::string name;
+            while (std::getline (list, name, ','))
+                for (int c = 0; c < dsp::kTelNumColumns; ++c)
+                    if (name == dsp::kTelemetryNames[(std::size_t) c])
+                        cols.push_back (c);
+            if (cols.empty())
+                return fail ("--tel-columns names no known column");
+        }
+        else
+        {
+            for (int c = 0; c < dsp::kTelNumColumns; ++c)
+                cols.push_back (c);
+        }
+        const std::size_t k = cols.size();
+        std::vector<float> tel (o.telemetry.empty() ? 0 : (std::size_t) total * k, 0.0f);
+        std::vector<float> blockTel ((std::size_t) std::max (8192, o.block) * dsp::kTelNumColumns, 0.0f);
         forEachBlock (total, o, [&] (int offset, int len) {
             for (int c = 0; c < numCh; ++c)
                 ptrs[(std::size_t) c] = audio.channels[(std::size_t) c].data() + offset;
@@ -230,21 +251,25 @@ int main (int argc, char** argv)
                     keyPtrs[(std::size_t) c] = key.channels[(std::size_t) c].data() + offset;
             }
             zsca.process (ptrs.data(), numCh, numKey > 0 ? keyPtrs.data() : nullptr, numKey, len,
-                          tel.data() + (std::size_t) offset * dsp::kTelNumColumns);
+                          o.telemetry.empty() ? nullptr : blockTel.data());
+            if (! o.telemetry.empty())
+                for (int i = 0; i < len; ++i)
+                    for (std::size_t j = 0; j < k; ++j)
+                        tel[((std::size_t) offset + (std::size_t) i) * k + j] = blockTel[(std::size_t) i * dsp::kTelNumColumns + (std::size_t) cols[j]];
         });
         if (! tools::writeWavFloat32 (o.out, audio, error))
             return fail (error);
         if (! o.telemetry.empty())
         {
-            if (! tools::writeNpyFloat32 (o.telemetry, tel, total, dsp::kTelNumColumns, error))
+            if (! tools::writeNpyFloat32 (o.telemetry, tel, total, (int) k, error))
                 return fail (error);
             std::ofstream meta (o.telemetry + ".json");
             meta << "{\"dsp_version\":\"" << dsp::DspInfo::versionString() << "\",\"processor\":\"zsca\",\"sample_rate\":"
                  << audio.sampleRate << ",\"latency\":" << zsca.getLatencySamples() << ",\"safety_clamps\":"
                  << zsca.getBlockTelemetry().safetyClamps << ",\"lufs_integrated\":" << zsca.getLoudness().integrated
                  << ",\"lufs_short_term\":" << zsca.getLoudness().shortTerm << ",\"columns\":[";
-            for (int c = 0; c < dsp::kTelNumColumns; ++c)
-                meta << (c ? "," : "") << "\"" << dsp::kTelemetryNames[(std::size_t) c] << "\"";
+            for (std::size_t j = 0; j < k; ++j)
+                meta << (j ? "," : "") << "\"" << dsp::kTelemetryNames[(std::size_t) cols[j]] << "\"";
             meta << "],\"settings\":" << zscaJson (params) << "}\n";
         }
         return 0;

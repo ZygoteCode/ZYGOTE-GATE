@@ -39,7 +39,8 @@ def renderer_path() -> Path:
 
 
 def render(proc: str, x: np.ndarray, fs: float, settings: dict | None = None, block: int | None = None,
-           random_blocks: int | None = None, sidechain: np.ndarray | None = None) -> RenderResult:
+           random_blocks: int | None = None, sidechain: np.ndarray | None = None,
+           columns: list[str] | None = None) -> RenderResult:
     """Processes x (channels, samples) with processor `proc` ("zsca", "gate", "expander",
     "limiter-simple", "limiter-lookahead") and returns the latency-compensated output and telemetry."""
     settings = settings or {}
@@ -55,6 +56,8 @@ def render(proc: str, x: np.ndarray, fs: float, settings: dict | None = None, bl
             cmd += ["--sidechain", str(key)]
         for k, v in settings.items():
             cmd += ["--set", f"{k}={v}"]
+        if columns and proc == "zsca":
+            cmd += ["--tel-columns", ",".join(columns)]
         if random_blocks is not None:
             cmd += ["--random-blocks", str(random_blocks)]
         elif block is not None:

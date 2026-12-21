@@ -159,9 +159,15 @@ TEST_CASE ("Every factory preset loads and renders safely", "[presets][render]")
         const bool limiterOn = paramValue (p, id::limOn) >= 0.5f;
         if (limiterOn && paramValue (p, id::outputGain) <= 0.0f)
             CHECK (20.0f * std::log10 (juce::jmax (peak, 1.0e-9f)) <= paramValue (p, id::limCeiling) + 0.01f);
-        // Speech at -18 dBFS must survive every preset (no preset gates or crushes normal speech).
+        // Speech at -18 dBFS must survive every preset (no preset gates or crushes normal speech). A duck
+        // preset is the exception by design: with the internal key (routing is not stored in presets)
+        // the signal ducks itself by the range while it is loud.
         const double speechChange = 10.0 * std::log10 (std::max (speechOut, 1e-20) / std::max (speechIn, 1e-20));
-        CHECK (speechChange > -9.0);
+        const bool duck = paramValue (p, id::gateOn) >= 0.5f && paramValue (p, id::gateFunction) >= 0.5f;
+        if (duck)
+            CHECK (speechChange > -(paramValue (p, id::gateRange) + 1.0));
+        else
+            CHECK (speechChange > -9.0);
     }
 }
 

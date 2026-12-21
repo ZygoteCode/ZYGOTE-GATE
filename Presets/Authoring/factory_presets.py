@@ -23,6 +23,10 @@ OUT = ROOT / "Presets" / "Factory"
 COMMON = {
     "inputGain": 0.0, "outputGain": 0.0, "stereoLink": 1.0, "scHpf": 80.0, "scLpf": 20000.0,
     "lookahead": 1.5, "coordination": "Coordinated", "floorMode": "Auto", "floorValue": -70.0,
+    # v0.2: written explicitly so that every preset states every sound parameter
+    "outputSafe": True, "stereoMode": "L/R", "scBellFreq": 2500.0, "scBellGain": 0.0, "scBellQ": 1.0,
+    "gateFunction": "Gate", "gateThreshMode": "Absolute", "gateOffset": 18.0, "expMode": "Downward",
+    "limTpGuard": True, "limReleaseStyle": "Mode",
 }
 
 
@@ -708,6 +712,79 @@ preset(ST, "Mono Compatibility Safe", "Transparent", "Linked limiter at -1 dBTP 
 preset(ST, "Detector Listen Setup", "Vocal Cleanup", "Starting point for tuning the sidechain filters (switch SC LISTEN on to hear the detector).", "Any.",
        "Helps set SC HPF/LPF so that only the wanted signal drives the gate.", "SC LISTEN is not stored in presets; switch it on manually.",
        scHpf=120.0, scLpf=8000.0)
+
+
+# ------------------------------------------------------------------------------------------------
+# v0.2 FEATURES
+preset(ST, "Voice-Over Ducking (External Key)", "Podcast",
+       "Duck mode: the music on this track dips by 10 dB while the voice on the external sidechain speaks, and returns smoothly after its tails.",
+       "Music or ambience bed; route the voice track to the sidechain input and set SC Source to External.",
+       "Music 10 dB lower under every phrase, back to full level about half a second after the voice stops.",
+       "Needs a host with sidechain routing; with SC Source on Internal the music ducks itself.",
+       gateFunction="Duck", gateThreshold=-40.0, gateRange=10.0, gateAttack=20.0, gateHold=200.0, gateRelease=500.0,
+       gateHysteresis=6.0, gatePreserve=0.6, gateBreath=0.0, expOn=False, scHpf=100.0)
+preset(EX, "Dynamics Restoration (Upward)", "Transparent",
+       "Upward expansion of the loudest moments: up to 6 dB more contrast for material that was compressed too hard.",
+       "Over-compressed dialogue or vocal stems.",
+       "Peaks and accents stand out again by up to 6 dB; the limiter keeps the ceiling.",
+       "Cannot recreate dynamics that clipping destroyed; keep the range moderate on noisy material.",
+       gateOn=False, expOn=True, expMode="Upward", expCharacter="Moderate", expThreshold=-24.0, expRange=6.0,
+       expAttack=5.0, expRelease=120.0, limCeiling=-1.0, limThreshold=-1.0)
+preset(ST, "M/S Room Cleanup", "Vocal Cleanup",
+       "Mid/side detection: the side channel (room, spill) is gated on its own while the centred voice is gated only by itself.",
+       "Stereo vocal or spoken-word recording with room noise mostly in the sides.",
+       "Side noise drops in pauses and between words, the centre image stays stable.",
+       "Not useful on mono material or on wide stereo sources that belong in the sides.",
+       stereoMode="M/S", stereoLink=0.0, gateRange=24.0, gateThreshold=-50.0)
+preset(GT, "Adaptive Threshold Gate", "Podcast",
+       "The open threshold follows the tracked noise floor plus 15 dB, so the gate keeps working when the noise level changes.",
+       "Recordings whose background changes (location audio, varying HVAC).",
+       "Noise between phrases reduced by about 24 dB whatever its level, soft words still open the gate.",
+       "Needs pauses for the floor to be learned; until then the threshold sits low and the gate stays open.",
+       gateThreshMode="Adaptive", gateOffset=15.0, gateRange=24.0)
+preset(VC, "Plosive-Proof Gate", "Vocal Cleanup",
+       "Key EQ cuts 100 Hz on the detector so plosive thumps and handling noise do not open the gate; the audio itself is untouched.",
+       "Close-miked voice with pops or stand noise.",
+       "The gate opens on the voice, not on low-frequency thumps.",
+       "Very low voices lose some detector sensitivity; reduce the cut if soft words start late.",
+       scHpf=120.0, scBellFreq=100.0, scBellGain=-12.0, scBellQ=0.7)
+preset(LM, "Dense Loudness Limiter", "Streaming",
+       "Dense release style for loud delivery: fast recovery and short hold, true peak at -1 dBTP.",
+       "Spoken-word or vocal stems that must reach streaming loudness (around -14 LUFS).",
+       "Higher loudness than the default release, ceiling held at -1 dBTP.",
+       "More distortion on bass-heavy material than the Clean or Smooth styles.",
+       gateOn=False, expOn=False, limInput=6.0, limThreshold=-3.0, limCeiling=-1.0, limReleaseStyle="Dense")
+
+
+# ------------------------------------------------------------------------------------------------
+# v0.2 recalibration on real recordings (Analysis/Python/run_real_recordings.py, PTDB-TUG speech with
+# pink noise at -70 / -62 / -54 dBFS): with an absolute threshold around -50 dBFS these presets gated
+# the pauses at -70 dBFS (-20...-35 dB) but no longer at -62 dBFS, a floor their own descriptions
+# include (-6...-12 dB, only the expander acting). Their gate now follows the tracked floor; the offset
+# keeps the close threshold about 10 dB above the floor (above the noise's peak readings) and
+# reproduces the original threshold at a -70 dBFS floor.
+ADAPTIVE_GATE = {
+    "Close Condenser Cleanup", "Computer Fan Noise", "Dynamic Microphone Cleanup", "Home Studio Cleanup",
+    "Laptop Microphone Rescue", "Lavalier Cleanup", "Studio Vocal Cleanup", "USB Microphone Cleanup",
+    "Untreated Room Tails",
+    "Audiobook", "Deep Narration", "Field Interview", "Interview", "Intimate Dialogue", "Natural Podcast",
+    "Panel Discussion", "Remote Conversation", "Solo Commentary", "Streaming Voice", "Video Call Guest",
+    "Documentary Narration", "Explainer Video",
+    "Conference Room", "Gaming Stream", "Just Chatting", "Lecture Hall", "Church Speech",
+    "Complete Vocal Cleanup", "Home Studio Complete", "Interview Complete", "Live Stream Complete",
+    "Natural Dialogue", "Noise and Peak Control", "Podcast Complete", "Professional Streaming",
+    "Studio Vocal Control",
+}
+for _p in PRESETS:
+    if _p["name"] in ADAPTIVE_GATE:
+        _prm = _p["parameters"]
+        _offset = float(max(16.0, float(_prm["gateHysteresis"]) + 10.0))
+        _prm["gateThreshMode"] = "Adaptive"
+        _prm["gateOffset"] = _offset
+        _p["description"] += (f" The gate threshold follows the tracked noise floor (+{_offset:.0f} dB), so it keeps working "
+                              f"when the noise is louder or quieter than expected.")
+_missing = ADAPTIVE_GATE - {p["name"] for p in PRESETS}
+assert not _missing, f"unknown presets in ADAPTIVE_GATE: {_missing}"
 
 
 def slug(s: str) -> str:

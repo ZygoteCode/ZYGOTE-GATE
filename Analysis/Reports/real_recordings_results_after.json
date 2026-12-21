@@ -1,0 +1,2072 @@
+[
+  {
+    "category": "Combined Processing",
+    "name": "Audiobook Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032084974027321106,
+    "soft_speech_db": -0.10707766163057601,
+    "pause_db": -11.840123236253959,
+    "transitions_per_s": 0.40475581721138193
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Audiobook Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008809193538113105,
+    "soft_speech_db": -0.2650349974223471,
+    "pause_db": -8.632684041553958,
+    "transitions_per_s": 0.015273804423071016
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Audiobook Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00168337886979928,
+    "soft_speech_db": -0.5274885647993445,
+    "pause_db": -11.707257610176338,
+    "transitions_per_s": 0.0
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Broadcast Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003731266072217761,
+    "soft_speech_db": -1.4441119139453589,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Broadcast Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00373976604936562,
+    "soft_speech_db": -1.4418462559318872,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Broadcast Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Choir Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Choir Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Choir Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Complete Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.002432349463766882,
+    "soft_speech_db": -0.7184499484674113,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Complete Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.002447282362500447,
+    "soft_speech_db": -0.7165380572900402,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Complete Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0022202235022136313,
+    "soft_speech_db": -0.6609683170865657,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Home Studio Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00044615782414517737,
+    "soft_speech_db": -0.14018884528362197,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Home Studio Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0012218390409609063,
+    "soft_speech_db": -0.3425476051613595,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Home Studio Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002335253933132444,
+    "soft_speech_db": -0.6695440668360259,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Interview Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209761912432679,
+    "soft_speech_db": -0.10717048907152844,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Interview Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008867579077034289,
+    "soft_speech_db": -0.26948148016334855,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Interview Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017141398741765742,
+    "soft_speech_db": -0.5524287573126387,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Live Stream Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0008321249845900356,
+    "soft_speech_db": -0.24359408141855954,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Live Stream Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0015998145603889724,
+    "soft_speech_db": -0.44818871760737233,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Live Stream Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002849997589276186,
+    "soft_speech_db": -0.851776468727875,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Natural Dialogue",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209724612898573,
+    "soft_speech_db": -0.10716775089050998,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Natural Dialogue",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008862799079583294,
+    "soft_speech_db": -0.2691172777254101,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Natural Dialogue",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017128885406530398,
+    "soft_speech_db": -0.5514114137713126,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Noise and Peak Control",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009064496955769675,
+    "soft_speech_db": -0.26300241142661124,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Noise and Peak Control",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017067098724103586,
+    "soft_speech_db": -0.48032491397740734,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Noise and Peak Control",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003052388222487124,
+    "soft_speech_db": -0.9260969936028456,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Podcast Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209761912432679,
+    "soft_speech_db": -0.10717048907152844,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Podcast Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008867579077034289,
+    "soft_speech_db": -0.26948148016334855,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Podcast Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017141398741765742,
+    "soft_speech_db": -0.5524287573126387,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Professional Streaming",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009064496955769675,
+    "soft_speech_db": -0.26300241142661124,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Professional Streaming",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017067098724103586,
+    "soft_speech_db": -0.48032491397740734,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Professional Streaming",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003052388222487124,
+    "soft_speech_db": -0.9260969936028456,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Rap Vocal Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003731678058357786,
+    "soft_speech_db": -1.4445230779664688,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Rap Vocal Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037403864192288496,
+    "soft_speech_db": -1.4424650785058146,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Rap Vocal Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Singing Protection",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0007568066373955303,
+    "soft_speech_db": -0.19630712568317338,
+    "pause_db": -4.30964329470875,
+    "transitions_per_s": 0.15273804423071016
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Singing Protection",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.000707183142405829,
+    "soft_speech_db": -0.18110101053776292,
+    "pause_db": -6.091036061003438,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Singing Protection",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00040058315383379134,
+    "soft_speech_db": -0.10405664963720254,
+    "pause_db": -2.2320511882885894,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Studio Vocal Control",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005033724505906128,
+    "soft_speech_db": -0.1551457004590761,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Studio Vocal Control",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00131350225795233,
+    "soft_speech_db": -0.36709219949632876,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Studio Vocal Control",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002491945494568688,
+    "soft_speech_db": -0.7200972780507993,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Transparent Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Transparent Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Transparent Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Voice-Over Complete",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037312693204456008,
+    "soft_speech_db": -1.4441151555400935,
+    "pause_db": -42.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Voice-Over Complete",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.003739767228783655,
+    "soft_speech_db": -1.441847432325491,
+    "pause_db": -42.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Combined Processing",
+    "name": "Voice-Over Complete",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Audiobook",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032097742483125325,
+    "soft_speech_db": -0.10717139465614489,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Audiobook",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008869641070269601,
+    "soft_speech_db": -0.26963859907041,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.3818451105767754
+  },
+  {
+    "category": "Podcast",
+    "name": "Audiobook",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017145338528969857,
+    "soft_speech_db": -0.5527491142422835,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Podcast",
+    "name": "Deep Narration",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003069728812996463,
+    "soft_speech_db": -0.10093604354083201,
+    "pause_db": -23.97747564688037,
+    "transitions_per_s": 0.3818451105767754
+  },
+  {
+    "category": "Podcast",
+    "name": "Deep Narration",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008653996292390149,
+    "soft_speech_db": -0.26177409094130655,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Deep Narration",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001674245094860157,
+    "soft_speech_db": -0.5282553674052738,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Podcast",
+    "name": "Field Interview",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0008544512925973786,
+    "soft_speech_db": -0.24837753156487727,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Podcast",
+    "name": "Field Interview",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0015483398826785046,
+    "soft_speech_db": -0.43176076557783494,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Field Interview",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002798863753841879,
+    "soft_speech_db": -0.84829506795426,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Podcast",
+    "name": "Interview",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209746807971393,
+    "soft_speech_db": -0.1071693802441108,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Podcast",
+    "name": "Interview",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008840642550178041,
+    "soft_speech_db": -0.2674295031160283,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.3971189149998464
+  },
+  {
+    "category": "Podcast",
+    "name": "Interview",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001688327361560443,
+    "soft_speech_db": -0.5314910259661246,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.3360236973075624
+  },
+  {
+    "category": "Podcast",
+    "name": "Intimate Dialogue",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032091080921154075,
+    "soft_speech_db": -0.10712249198599183,
+    "pause_db": -17.989940042892517,
+    "transitions_per_s": 0.3971189149998464
+  },
+  {
+    "category": "Podcast",
+    "name": "Intimate Dialogue",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008832933544223455,
+    "soft_speech_db": -0.26684242281835036,
+    "pause_db": -18.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Podcast",
+    "name": "Intimate Dialogue",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017060667651168614,
+    "soft_speech_db": -0.545869441005172,
+    "pause_db": -18.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Podcast",
+    "name": "Natural Podcast",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209761912432679,
+    "soft_speech_db": -0.10717048907152844,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Natural Podcast",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008867579077034289,
+    "soft_speech_db": -0.26948148016334855,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Natural Podcast",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017141398741765742,
+    "soft_speech_db": -0.5524287573126387,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Podcast",
+    "name": "Panel Discussion",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032096440660893,
+    "soft_speech_db": -0.10716183790749602,
+    "pause_db": -15.973274743303651,
+    "transitions_per_s": 0.3818451105767754
+  },
+  {
+    "category": "Podcast",
+    "name": "Panel Discussion",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.000883820675090431,
+    "soft_speech_db": -0.26724399595693704,
+    "pause_db": -16.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Podcast",
+    "name": "Panel Discussion",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001709565802599512,
+    "soft_speech_db": -0.5487111573931013,
+    "pause_db": -16.0,
+    "transitions_per_s": 0.2902022840383493
+  },
+  {
+    "category": "Podcast",
+    "name": "Phone-Quality Guest",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.006522215291645275,
+    "soft_speech_db": -2.439088886064862,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Podcast",
+    "name": "Phone-Quality Guest",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00653060628243694,
+    "soft_speech_db": -2.439116596827253,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Podcast",
+    "name": "Phone-Quality Guest",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.006437759803446444,
+    "soft_speech_db": -2.407282926020037,
+    "pause_db": -23.999916289283952,
+    "transitions_per_s": 0.3818451105767754
+  },
+  {
+    "category": "Podcast",
+    "name": "Professional Speech",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003731236352243925,
+    "soft_speech_db": -1.4440822547824448,
+    "pause_db": -32.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Podcast",
+    "name": "Professional Speech",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037397567534587202,
+    "soft_speech_db": -1.4418369838801002,
+    "pause_db": -32.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Podcast",
+    "name": "Professional Speech",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Radio Dialogue",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003731266072217761,
+    "soft_speech_db": -1.4441119139453589,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Podcast",
+    "name": "Radio Dialogue",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00373976604936562,
+    "soft_speech_db": -1.4418462559318872,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Podcast",
+    "name": "Radio Dialogue",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Remote Conversation",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0008320837146604097,
+    "soft_speech_db": -0.24356282190198697,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Remote Conversation",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0015992648771485072,
+    "soft_speech_db": -0.44775237914850796,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Remote Conversation",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0028485110874851257,
+    "soft_speech_db": -0.8504820722177343,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Podcast",
+    "name": "Solo Commentary",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032097839498504335,
+    "soft_speech_db": -0.10717210685192932,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Solo Commentary",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008871573551239582,
+    "soft_speech_db": -0.26978585460892485,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3971189149998464
+  },
+  {
+    "category": "Podcast",
+    "name": "Solo Commentary",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017149457641446198,
+    "soft_speech_db": -0.5530840779327861,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Podcast",
+    "name": "Streaming Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009064496955769675,
+    "soft_speech_db": -0.26300241142661124,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Streaming Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017067098724103586,
+    "soft_speech_db": -0.48032491397740734,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Streaming Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003052388222487124,
+    "soft_speech_db": -0.9260969936028456,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Podcast",
+    "name": "Two-Host Studio",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003362896566925351,
+    "soft_speech_db": -0.1184267527210088,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Podcast",
+    "name": "Two-Host Studio",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008863550914503927,
+    "soft_speech_db": -0.26917456027685716,
+    "pause_db": -24.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Podcast",
+    "name": "Two-Host Studio",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0016836556143985677,
+    "soft_speech_db": -0.5277123053714289,
+    "pause_db": -11.707257610176338,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Video Call Guest",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009060766732861199,
+    "soft_speech_db": -0.26271861684033565,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Podcast",
+    "name": "Video Call Guest",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017019433813771003,
+    "soft_speech_db": -0.4765147452045476,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Podcast",
+    "name": "Video Call Guest",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0030468005920857755,
+    "soft_speech_db": -0.921149799788965,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Podcast",
+    "name": "Whisper ASMR Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Whisper ASMR Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Podcast",
+    "name": "Whisper ASMR Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Church Speech",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032087848705324065,
+    "soft_speech_db": -0.1070987644186114,
+    "pause_db": -14.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Church Speech",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008824219650043268,
+    "soft_speech_db": -0.26617891054844905,
+    "pause_db": -14.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Church Speech",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017006615472938997,
+    "soft_speech_db": -0.541483281934367,
+    "pause_db": -14.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Conference Room",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009063934039683173,
+    "soft_speech_db": -0.2629595837007275,
+    "pause_db": -18.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Conference Room",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017059389552933333,
+    "soft_speech_db": -0.47970844302181403,
+    "pause_db": -18.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Conference Room",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0030501200921392484,
+    "soft_speech_db": -0.9240881504275178,
+    "pause_db": -18.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Gaming Stream",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009874977030844426,
+    "soft_speech_db": -0.28481192484995427,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Gaming Stream",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017693961419506811,
+    "soft_speech_db": -0.5025764251036595,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Gaming Stream",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003377348877636025,
+    "soft_speech_db": -1.0908882217309956,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Just Chatting",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009064197848226189,
+    "soft_speech_db": -0.2629796547039065,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Just Chatting",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.001706214339673667,
+    "soft_speech_db": -0.47992864663812396,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Just Chatting",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0030513417758450162,
+    "soft_speech_db": -0.9251700588813049,
+    "pause_db": -22.0,
+    "transitions_per_s": 0.3054760884614203
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Lecture Hall",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00035668719585210657,
+    "soft_speech_db": -0.11791402939495489,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Lecture Hall",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0009480027900609026,
+    "soft_speech_db": -0.2879333024806402,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Lecture Hall",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001820356652658273,
+    "soft_speech_db": -0.5895796166826632,
+    "pause_db": -20.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Music Stream",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0007568066373955303,
+    "soft_speech_db": -0.19630712568317338,
+    "pause_db": -4.2330293320569226,
+    "transitions_per_s": 0.15273804423071016
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Music Stream",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.000707183142405829,
+    "soft_speech_db": -0.18110101053776292,
+    "pause_db": -6.091036061003438,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Music Stream",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00040058315383379134,
+    "soft_speech_db": -0.10405664963720254,
+    "pause_db": -2.2320511882885894,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Stage Vocal",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009518340099664837,
+    "soft_speech_db": -0.2976696469739112,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3360236973075624
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Stage Vocal",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017266424455141198,
+    "soft_speech_db": -0.4962945980809457,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3360236973075624
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Live Stage Vocal",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0030481199391811037,
+    "soft_speech_db": -0.9223174199229313,
+    "pause_db": -12.853680108984953,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Webinar",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037312194703409745,
+    "soft_speech_db": -1.4440654075115553,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Webinar",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037397512185818214,
+    "soft_speech_db": -1.441831463217088,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Streaming and Live",
+    "name": "Webinar",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Air Conditioner Room",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0004638517673233839,
+    "soft_speech_db": -0.17816173034118155,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Air Conditioner Room",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0011737693699490062,
+    "soft_speech_db": -0.3842884006177217,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Air Conditioner Room",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002243248067595333,
+    "soft_speech_db": -0.7527664561839708,
+    "pause_db": -18.506307518974786,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Background Noise Control",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00043675766498277796,
+    "soft_speech_db": -0.16698000425451992,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Background Noise Control",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0011859620865302116,
+    "soft_speech_db": -0.38198349468585385,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Background Noise Control",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002301763014757403,
+    "soft_speech_db": -0.7474003260870778,
+    "pause_db": -22.418874330799767,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Booth Vocal Polish",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Booth Vocal Polish",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Booth Vocal Polish",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Close Condenser Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0024585050622383275,
+    "soft_speech_db": -0.7271004998162645,
+    "pause_db": -35.0,
+    "transitions_per_s": 0.5651307636536276
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Close Condenser Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.002468833130768621,
+    "soft_speech_db": -0.7216851821662306,
+    "pause_db": -35.0,
+    "transitions_per_s": 0.5193093503844145
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Close Condenser Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0022463626152653157,
+    "soft_speech_db": -0.6649310921716379,
+    "pause_db": -35.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Computer Fan Noise",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009235972280641036,
+    "soft_speech_db": -0.2676925566948895,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Computer Fan Noise",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.001600966952667467,
+    "soft_speech_db": -0.44532949471782335,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Computer Fan Noise",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003104669192252667,
+    "soft_speech_db": -0.9708834262019096,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3360236973075624
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Dynamic Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0014541455603693954,
+    "soft_speech_db": -0.42339684938304123,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Dynamic Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0014438901698876324,
+    "soft_speech_db": -0.4190624569835083,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Dynamic Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0008880614853933023,
+    "soft_speech_db": -0.2906142583911632,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Gentle Room Noise",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -5.978773234195417,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Gentle Room Noise",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Gentle Room Noise",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Headset Microphone",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009196078307113386,
+    "soft_speech_db": -0.2730249608892823,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Headset Microphone",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.001704306906255679,
+    "soft_speech_db": -0.4784036483002477,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Headset Microphone",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003048165276659537,
+    "soft_speech_db": -0.9223575490946965,
+    "pause_db": -17.657395385909215,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Home Studio Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0004461328391312382,
+    "soft_speech_db": -0.14017036422394571,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Home Studio Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0012199539728236773,
+    "soft_speech_db": -0.34108724290573883,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.5193093503844145
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Home Studio Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0023331550750565035,
+    "soft_speech_db": -0.6677914365139335,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Intimate Recording",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0007568066373955303,
+    "soft_speech_db": -0.19630712568317338,
+    "pause_db": -9.33054624895248,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Intimate Recording",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.000707183142405829,
+    "soft_speech_db": -0.18110101053776292,
+    "pause_db": -6.091036061003438,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Intimate Recording",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00040058315383379134,
+    "soft_speech_db": -0.10405664963720254,
+    "pause_db": -2.2320511882885894,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Laptop Microphone Rescue",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0010031465393661153,
+    "soft_speech_db": -0.28646915972250186,
+    "pause_db": -32.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Laptop Microphone Rescue",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.001797233844409747,
+    "soft_speech_db": -0.48990318466616106,
+    "pause_db": -32.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Laptop Microphone Rescue",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0032282310795924063,
+    "soft_speech_db": -0.9540567927081613,
+    "pause_db": -32.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Lavalier Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00033403035128565847,
+    "soft_speech_db": -0.11139928589376209,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Lavalier Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0009018713124405101,
+    "soft_speech_db": -0.2735782708291268,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.3971189149998464
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Lavalier Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001731896598519654,
+    "soft_speech_db": -0.5584239607432518,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Plosive-Proof Gate",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003289425716289947,
+    "soft_speech_db": -1.0212572923074612,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.6262259813459117
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Plosive-Proof Gate",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.003310373395077558,
+    "soft_speech_db": -1.0225427147187849,
+    "pause_db": -8.26927732621236,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Plosive-Proof Gate",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0031276308538413203,
+    "soft_speech_db": -0.9676103964610869,
+    "pause_db": -14.99281067528511,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Quiet Room Recording",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Quiet Room Recording",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Quiet Room Recording",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Ribbon Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009698705629406282,
+    "soft_speech_db": -0.32257988752394634,
+    "pause_db": -4.598241943760922,
+    "transitions_per_s": 0.10691663096149712
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Ribbon Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0009203165270460472,
+    "soft_speech_db": -0.30595682299326205,
+    "pause_db": -8.467972377462935,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Ribbon Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0006944964000523203,
+    "soft_speech_db": -0.23512407061127252,
+    "pause_db": -4.508854424862081,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Street Noise Through Window",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037321790397913967,
+    "soft_speech_db": -1.4450231120925328,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Street Noise Through Window",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037408218304347076,
+    "soft_speech_db": -1.44289945634906,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.3512975017306334
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Street Noise Through Window",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.995973554401445,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Studio Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.002432349463766882,
+    "soft_speech_db": -0.7184499484674113,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5804045680766986
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Studio Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.002447282362500447,
+    "soft_speech_db": -0.7165380572900402,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Studio Vocal Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0022202235022136313,
+    "soft_speech_db": -0.6609683170865657,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.41239271942291744
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Untreated Room Tails",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0025911847429976446,
+    "soft_speech_db": -0.7583004946181332,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.6262259813459117
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Untreated Room Tails",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.002603795704215445,
+    "soft_speech_db": -0.7561597222538141,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.5040355459613436
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "Untreated Room Tails",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.002230587082990323,
+    "soft_speech_db": -0.6666405531801977,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "USB Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0009064496955769675,
+    "soft_speech_db": -0.26300241142661124,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "USB Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0017067098724103586,
+    "soft_speech_db": -0.48032491397740734,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Vocal Cleanup",
+    "name": "USB Microphone Cleanup",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.003052388222487124,
+    "soft_speech_db": -0.9260969936028456,
+    "pause_db": -30.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Announcer",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037312578244231972,
+    "soft_speech_db": -1.4441036830074907,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Announcer",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037397673935216855,
+    "soft_speech_db": -1.4418475966413395,
+    "pause_db": -40.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Announcer",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Audiobook Chapter",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032084974027321106,
+    "soft_speech_db": -0.10707766163057601,
+    "pause_db": -11.840123236253959,
+    "transitions_per_s": 0.42002962163445295
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Audiobook Chapter",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008809193538113105,
+    "soft_speech_db": -0.2650349974223471,
+    "pause_db": -8.632684041553958,
+    "transitions_per_s": 0.015273804423071016
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Audiobook Chapter",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00168337886979928,
+    "soft_speech_db": -0.5274885647993445,
+    "pause_db": -11.707257610176338,
+    "transitions_per_s": 0.0
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Character Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0007568066373955303,
+    "soft_speech_db": -0.19630712568317338,
+    "pause_db": -4.360068167257575,
+    "transitions_per_s": 0.15273804423071016
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Character Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.000707183142405829,
+    "soft_speech_db": -0.18110101053776292,
+    "pause_db": -6.091036061003438,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Character Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00040058315383379134,
+    "soft_speech_db": -0.10405664963720254,
+    "pause_db": -2.2320511882885894,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Commercial Voice-Over",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.003731272564833085,
+    "soft_speech_db": -1.4441183933043866,
+    "pause_db": -45.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Commercial Voice-Over",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0037397684199109906,
+    "soft_speech_db": -1.4418486203977687,
+    "pause_db": -45.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Commercial Voice-Over",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Documentary Narration",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0003209387939472421,
+    "soft_speech_db": -0.10714303557391111,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Documentary Narration",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008857719205096072,
+    "soft_speech_db": -0.26873026018198864,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.36657130615370437
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Documentary Narration",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.001710940675804513,
+    "soft_speech_db": -0.5498282585172746,
+    "pause_db": -26.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Dubbing Dialogue",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032084974027610425,
+    "soft_speech_db": -0.10707766163057601,
+    "pause_db": -11.840123236253959,
+    "transitions_per_s": 0.061095217692284064
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Dubbing Dialogue",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008809193538113105,
+    "soft_speech_db": -0.2650349974223471,
+    "pause_db": -8.632684041553958,
+    "transitions_per_s": 0.015273804423071016
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Dubbing Dialogue",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.00168337886979928,
+    "soft_speech_db": -0.5274885647993445,
+    "pause_db": -11.707257610176338,
+    "transitions_per_s": 0.0
+  },
+  {
+    "category": "Voice-Over",
+    "name": "E-Learning Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037312480104424537,
+    "soft_speech_db": -1.4440938891020572,
+    "pause_db": -34.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Voice-Over",
+    "name": "E-Learning Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00373976035483465,
+    "soft_speech_db": -1.441840576012567,
+    "pause_db": -34.0,
+    "transitions_per_s": 0.4429403282690595
+  },
+  {
+    "category": "Voice-Over",
+    "name": "E-Learning Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Explainer Video",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.00032097791881075416,
+    "soft_speech_db": -0.10717175728968151,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.42766652384598847
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Explainer Video",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0008870538773022719,
+    "soft_speech_db": -0.2697070036265189,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.3971189149998464
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Explainer Video",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0017147605894204951,
+    "soft_speech_db": -0.5529334917936877,
+    "pause_db": -28.0,
+    "transitions_per_s": 0.32074989288449135
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Meditation Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0005177134956396577,
+    "soft_speech_db": -0.12434995393352861,
+    "pause_db": -7.17805041617876,
+    "transitions_per_s": 0.022910706634606523
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Meditation Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.0003774728332393871,
+    "soft_speech_db": -0.09046276501104775,
+    "pause_db": -3.5082964223795803,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Meditation Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -9.442115217165468e-05,
+    "soft_speech_db": -0.022538823250246656,
+    "pause_db": -0.5511591770664257,
+    "transitions_per_s": 0.007636902211535508
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Trailer Voice",
+    "material": "speech",
+    "noise_dbfs": -70.0,
+    "speech_db": -0.0037312754768274873,
+    "soft_speech_db": -1.4441212993554142,
+    "pause_db": -50.0,
+    "transitions_per_s": 0.4734879371152015
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Trailer Voice",
+    "material": "speech",
+    "noise_dbfs": -62.0,
+    "speech_db": -0.00373976952114735,
+    "soft_speech_db": -1.4418497188101054,
+    "pause_db": -50.0,
+    "transitions_per_s": 0.4582141326921305
+  },
+  {
+    "category": "Voice-Over",
+    "name": "Trailer Voice",
+    "material": "speech",
+    "noise_dbfs": -54.0,
+    "speech_db": -0.0036085796334976755,
+    "soft_speech_db": -1.3919430093522411,
+    "pause_db": -19.35924706400019,
+    "transitions_per_s": 0.007636902211535508
+  }
+]

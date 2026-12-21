@@ -113,12 +113,15 @@ def run(noise_kind, floor_db):
     return out
 
 
+RESULTS: dict = {}
+
 if __name__ == "__main__":
-    split_kinds = sys.argv[1:] or ["subtractive", "ideal"]
+    split_kinds = [a for a in sys.argv[1:] if not a.startswith("--")] or ["subtractive", "ideal"]
     for SPLIT in split_kinds:
       globals()["SPLIT"] = SPLIT
       for kind, fl in (("white", -60.0), ("pink", -60.0), ("white", -50.0)):
         res = run(kind, fl)
+        RESULTS[f"synthetic speech, split {SPLIT}, {kind} noise {fl:.0f} dBFS"] = res
         print(f"--- split {SPLIT}: {kind} noise at {fl} dBFS")
         for k, v in res.items():
             print(f"{k:9s} " + "  ".join(f"{m}={val:+.2f}" for m, val in v.items()))
@@ -189,10 +192,15 @@ def run_real(noise_kind, floor_db):
 
 
 if __name__ == "__main__" and PTDB.exists():
-    for SPLIT in (sys.argv[1:] or ["subtractive", "ideal"]):
+    for SPLIT in ([a for a in sys.argv[1:] if not a.startswith("--")] or ["subtractive", "ideal"]):
         globals()["SPLIT"] = SPLIT
         for kind, fl in (("white", -60.0), ("pink", -60.0), ("white", -50.0)):
             res = run_real(kind, fl)
+            RESULTS[f"real speech (PTDB-TUG), split {SPLIT}, {kind} noise {fl:.0f} dBFS"] = res
             print(f"--- REAL speech, split {SPLIT}: {kind} noise at {fl} dBFS")
             for k, v in res.items():
                 print(f"{k:9s} " + "  ".join(f"{mm}={val:+.2f}" for mm, val in v.items()))
+    if "--write" in sys.argv:
+        import json as _json
+        out = Path(__file__).resolve().parents[2] / "Reports" / "multiband_expander_study.json"
+        out.write_text(_json.dumps(RESULTS, indent=1, default=float))

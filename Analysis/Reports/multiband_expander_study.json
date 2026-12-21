@@ -1,0 +1,194 @@
+{
+ "synthetic speech, split subtractive, white noise -60 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.0686798235681838,
+   "noise_red_pauses": -14.376480480358103,
+   "speech_change": -0.01788012911531567,
+   "consonant_change": -4.108980371420046e-05,
+   "speech_hf_change": -0.01787422588886045,
+   "noise_mod_words_std": 0.5979367689430566
+  },
+  "3-band": {
+   "noise_red_words": -0.08705629590508046,
+   "noise_red_pauses": -14.376364531617918,
+   "speech_change": -0.00958872555425927,
+   "consonant_change": -0.00012621719730887548,
+   "speech_hf_change": -0.014212284515014773,
+   "noise_mod_words_std": 0.7340646516910472
+  }
+ },
+ "synthetic speech, split subtractive, pink noise -60 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.05385358716630684,
+   "noise_red_pauses": -9.13560581004405,
+   "speech_change": -0.015021190344134183,
+   "consonant_change": -9.39896333918e-06,
+   "speech_hf_change": -0.015002506661165427,
+   "noise_mod_words_std": 1.5939867772279108
+  },
+  "3-band": {
+   "noise_red_words": -0.059306521610992036,
+   "noise_red_pauses": -8.027498238273102,
+   "speech_change": -0.012174972162629416,
+   "consonant_change": 0.0016690241678727347,
+   "speech_hf_change": -0.0156360253056107,
+   "noise_mod_words_std": 1.6099992440329682
+  }
+ },
+ "synthetic speech, split subtractive, white noise -50 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.0960619771885014,
+   "noise_red_pauses": -14.436241387968598,
+   "speech_change": -0.030916352305349726,
+   "consonant_change": -0.07422898943273104,
+   "speech_hf_change": -0.031011452461926936,
+   "noise_mod_words_std": 0.8563537837688151
+  },
+  "3-band": {
+   "noise_red_words": -0.2652254764795927,
+   "noise_red_pauses": -14.425700372898335,
+   "speech_change": -0.02992902713172718,
+   "consonant_change": -0.1678500919301893,
+   "speech_hf_change": -0.06545800417501901,
+   "noise_mod_words_std": 1.291055339396579
+  }
+ },
+ "synthetic speech, split ideal, white noise -60 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.0686798235681838,
+   "noise_red_pauses": -14.376480480358103,
+   "speech_change": -0.01788012911531567,
+   "consonant_change": -4.108980371420046e-05,
+   "speech_hf_change": -0.0002260570487138125,
+   "noise_mod_words_std": 0.5979367689430566
+  },
+  "3-band": {
+   "noise_red_words": -6.6378169121337525,
+   "noise_red_pauses": -14.154778727765004,
+   "speech_change": -0.005167460679691871,
+   "consonant_change": -0.05962364966358713,
+   "speech_hf_change": -9.063295464772029,
+   "noise_mod_words_std": 0.6192380015289857
+  }
+ },
+ "synthetic speech, split ideal, pink noise -60 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.05385358716630684,
+   "noise_red_pauses": -9.13560581004405,
+   "speech_change": -0.015021190344134183,
+   "consonant_change": -9.39896333918e-06,
+   "speech_hf_change": -0.00017167526030803515,
+   "noise_mod_words_std": 1.5939867772279108
+  },
+  "3-band": {
+   "noise_red_words": -0.6059624877510572,
+   "noise_red_pauses": -7.926899433120694,
+   "speech_change": -0.008242758038784714,
+   "consonant_change": -0.012872445799480658,
+   "speech_hf_change": -8.469271492058628,
+   "noise_mod_words_std": 1.754238789364844
+  }
+ },
+ "synthetic speech, split ideal, white noise -50 dBFS": {
+  "wideband": {
+   "noise_red_words": -0.0960619771885014,
+   "noise_red_pauses": -14.436241387968598,
+   "speech_change": -0.030916352305349726,
+   "consonant_change": -0.07422898943273104,
+   "speech_hf_change": -0.0967456617458673,
+   "noise_mod_words_std": 0.8563537837688151
+  },
+  "3-band": {
+   "noise_red_words": -6.979697585244484,
+   "noise_red_pauses": -14.357822548023043,
+   "speech_change": -0.01634979722344898,
+   "consonant_change": -0.6641637890345287,
+   "speech_hf_change": -11.44399705009944,
+   "noise_mod_words_std": 0.5636025176796916
+  }
+ },
+ "real speech (PTDB-TUG), split subtractive, white noise -60 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.02621259243689167,
+   "noise_red_gaps": -14.389826164387443,
+   "speech_change": -0.001901166646831598,
+   "speech_hf_change": -0.004368751382383351
+  },
+  "3-band": {
+   "noise_red_speech": -0.08092698858469305,
+   "noise_red_gaps": -14.451975094632317,
+   "speech_change": -0.002106928896274951,
+   "speech_hf_change": -0.008544365974461954
+  }
+ },
+ "real speech (PTDB-TUG), split subtractive, pink noise -60 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.013630614586155332,
+   "noise_red_gaps": -5.768366172273545,
+   "speech_change": -0.0014262408791765324,
+   "speech_hf_change": -0.0031958926183008884
+  },
+  "3-band": {
+   "noise_red_speech": -0.10260221075409959,
+   "noise_red_gaps": -4.679942283391739,
+   "speech_change": -0.0007355154523693841,
+   "speech_hf_change": -0.004011844818446519
+  }
+ },
+ "real speech (PTDB-TUG), split subtractive, white noise -50 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.1850750624944908,
+   "noise_red_gaps": -14.590505779804388,
+   "speech_change": -0.0075183619914369615,
+   "speech_hf_change": -0.01560599744519564
+  },
+  "3-band": {
+   "noise_red_speech": -0.39025651744659484,
+   "noise_red_gaps": -14.537169016829552,
+   "speech_change": -0.006128075406135025,
+   "speech_hf_change": -0.02451005006442486
+  }
+ },
+ "real speech (PTDB-TUG), split ideal, white noise -60 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.02621259243689167,
+   "noise_red_gaps": -14.389826164387443,
+   "speech_change": -0.001901166646831598,
+   "speech_hf_change": -0.004250704583924403
+  },
+  "3-band": {
+   "noise_red_speech": -1.272560325044985,
+   "noise_red_gaps": -13.350086717100083,
+   "speech_change": -0.0011536456086389535,
+   "speech_hf_change": -0.027741951999281866
+  }
+ },
+ "real speech (PTDB-TUG), split ideal, pink noise -60 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.013630614586155332,
+   "noise_red_gaps": -5.768366172273545,
+   "speech_change": -0.0014262408791765324,
+   "speech_hf_change": -0.0031698151557435494
+  },
+  "3-band": {
+   "noise_red_speech": -0.09168381563031858,
+   "noise_red_gaps": -4.538120618672949,
+   "speech_change": -0.00037462906384888583,
+   "speech_hf_change": -0.00410836583195362
+  }
+ },
+ "real speech (PTDB-TUG), split ideal, white noise -50 dBFS": {
+  "wideband": {
+   "noise_red_speech": -0.1850750624944908,
+   "noise_red_gaps": -14.590505779804388,
+   "speech_change": -0.0075183619914369615,
+   "speech_hf_change": -0.014800163276440514
+  },
+  "3-band": {
+   "noise_red_speech": -3.4134687313538095,
+   "noise_red_gaps": -14.282775452830421,
+   "speech_change": -0.007214596163947817,
+   "speech_hf_change": -0.15999073469246383
+  }
+ }
+}
