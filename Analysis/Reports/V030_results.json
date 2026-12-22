@@ -1,0 +1,1285 @@
+{
+ "cpu_raw": "see the section 'CPU' below: v0.2.0 and v0.3 alternated (run_cpu_comparison.py)",
+ "gate_thresholds": {
+  "Peak": {
+   "open_level_db": -49.99729166666667,
+   "close_level_db": -55.651666666666664
+  },
+  "RMS": {
+   "open_level_db": -49.93145833333334,
+   "close_level_db": -56.170833333333334
+  },
+  "Hybrid": {
+   "open_level_db": -49.99729166666667,
+   "close_level_db": -56.027083333333344
+  }
+ },
+ "gate_timing": [
+  {
+   "attack_set_ms": 1.0,
+   "attack_meas_ms": 0.9791666666666666,
+   "hold_set_ms": 50.0,
+   "hold_meas_ms": 50.0,
+   "release_set_ms": 100.0,
+   "release_meas_ms": 99.8125,
+   "range_meas_db": 60.0
+  },
+  {
+   "attack_set_ms": 5.0,
+   "attack_meas_ms": 4.895833333333333,
+   "hold_set_ms": 100.0,
+   "hold_meas_ms": 100.04166666666667,
+   "release_set_ms": 300.0,
+   "release_meas_ms": 299.4375,
+   "range_meas_db": 60.0
+  },
+  {
+   "attack_set_ms": 0.2,
+   "attack_meas_ms": 0.1875,
+   "hold_set_ms": 20.0,
+   "hold_meas_ms": 20.0,
+   "release_set_ms": 50.0,
+   "release_meas_ms": 49.895833333333336,
+   "range_meas_db": 60.0
+  }
+ ],
+ "gate_clicks": {
+  "0.2 ms": {
+   "zsca_hf_splatter_db": -68.26821033212676,
+   "baseline_hf_splatter_db": -69.09366100580397
+  },
+  "1.0 ms": {
+   "zsca_hf_splatter_db": -102.0224106662252,
+   "baseline_hf_splatter_db": -82.77215910213909
+  },
+  "3.0 ms": {
+   "zsca_hf_splatter_db": -120.18048419506118,
+   "baseline_hf_splatter_db": -92.11741079931659
+  }
+ },
+ "speech_corpus": {
+  "ZSCA gate, preserve 0 %": {
+   "word": -0.00028019218700934265,
+   "tail": -0.03275902579517576,
+   "late_tail": -1.479734125707312e-09,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -3.370153519556148,
+   "pause": -40.01613768786214,
+   "pause_level_std_db": 1.7085113063903807,
+   "transitions_per_s": 1.6500000000000001
+  },
+  "ZSCA gate, preserve 60 %": {
+   "word": -0.00010386296100347529,
+   "tail": -0.024682573942583184,
+   "late_tail": -1.479734125707312e-09,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -3.3273466161545406,
+   "pause": -39.91036463555944,
+   "pause_level_std_db": 1.9804842419115112,
+   "transitions_per_s": 0.925
+  },
+  "ZSCA gate, preserve 100 %": {
+   "word": -3.891487841944084e-05,
+   "tail": -0.01976864536450368,
+   "late_tail": -1.479734125707312e-09,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -3.3271154231853477,
+   "pause": -37.23096208377068,
+   "pause_level_std_db": 2.6902827279715114,
+   "transitions_per_s": 0.7
+  },
+  "ZSCA gate, preserve 60 %, breath 60 %": {
+   "word": -0.00010394602104694064,
+   "tail": -0.024682573938893775,
+   "late_tail": -1.479734125707312e-09,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -2.114852179227206,
+   "pause": -39.91033922889329,
+   "pause_level_std_db": 1.9804887414564563,
+   "transitions_per_s": 0.925
+  },
+  "ZSCA gate + expander (coordinated)": {
+   "word": -0.008327531708208017,
+   "tail": -0.04443098897735689,
+   "late_tail": -0.0033342486410150585,
+   "consonant": -0.00023391673035552354,
+   "breath": -3.449426678381251,
+   "pause": -39.91036463555944,
+   "pause_level_std_db": 1.9123369271669906,
+   "transitions_per_s": 0.925
+  },
+  "ZSCA gate + expander (serial)": {
+   "word": -0.008361729965480933,
+   "tail": -0.0478346092631747,
+   "late_tail": -0.0033342486410150585,
+   "consonant": -0.00023391673035552354,
+   "breath": -3.4718692917924017,
+   "pause": -54.0512136205337,
+   "pause_level_std_db": 2.4924334147164684,
+   "transitions_per_s": 0.925
+  },
+  "Baseline gate": {
+   "word": -0.004941101566395031,
+   "tail": -0.054526467490625875,
+   "late_tail": -0.5725645215181469,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -7.00989029360153,
+   "pause": -39.999920456194445,
+   "pause_level_std_db": 1.6975884496573472,
+   "transitions_per_s": 2.1500000000000004
+  },
+  "Baseline gate, long release": {
+   "word": -0.0034513002240454354,
+   "tail": -0.04552867458105385,
+   "late_tail": -0.17554681725262175,
+   "consonant": 1.5515179228917517e-09,
+   "breath": -6.987373102907977,
+   "pause": -37.750584860573525,
+   "pause_level_std_db": 2.5514974520519784,
+   "transitions_per_s": 1.95
+  },
+  "Baseline expander": {
+   "word": -0.04457867696077637,
+   "tail": -0.20709543580754292,
+   "late_tail": -2.3544601862848538,
+   "consonant": -0.060948044671127015,
+   "breath": -8.50108049647326,
+   "pause": -28.77129164301077,
+   "pause_level_std_db": 3.096578575478344,
+   "transitions_per_s": 2.0999999999999996
+  }
+ },
+ "expander_curve": {
+  "Custom 2:1 hard": {
+   "levels": [
+    -80,
+    -75,
+    -70,
+    -65,
+    -60,
+    -55,
+    -50,
+    -45,
+    -40,
+    -35,
+    -30,
+    -25,
+    -20,
+    -15,
+    -10,
+    -5,
+    0
+   ],
+   "measured_gain_db": [
+    -39.97,
+    -34.97,
+    -29.97,
+    -24.97,
+    -19.97,
+    -14.97,
+    -9.97,
+    -4.97,
+    -0.0,
+    0.0,
+    -0.0,
+    -0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.0,
+    -0.09
+   ],
+   "theory_gain_db": [
+    -40.0,
+    -35.0,
+    -30.0,
+    -25.0,
+    -20.0,
+    -15.0,
+    -10.0,
+    -5.0,
+    -0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max_abs_error_db": 0.08773932575212573
+  },
+  "Custom 4:1 knee 12": {
+   "levels": [
+    -80,
+    -75,
+    -70,
+    -65,
+    -60,
+    -55,
+    -50,
+    -45,
+    -40,
+    -35,
+    -30,
+    -25,
+    -20,
+    -15,
+    -10,
+    -5,
+    0
+   ],
+   "measured_gain_db": [
+    -60.0,
+    -60.0,
+    -60.0,
+    -60.0,
+    -59.92,
+    -44.92,
+    -29.92,
+    -15.06,
+    -4.46,
+    -0.12,
+    -0.0,
+    -0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.0,
+    -0.09
+   ],
+   "theory_gain_db": [
+    -60,
+    -60,
+    -60,
+    -60,
+    -60.0,
+    -45.0,
+    -30.0,
+    -15.12,
+    -4.5,
+    -0.12,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max_abs_error_db": 0.08773932575212573
+  }
+ },
+ "floor_tracking": {
+  "error_db_5_15s_mean": 0.06262431316375228,
+  "error_db_5_15s_max": 2.1540167236328074,
+  "time_to_follow_15dB_step_s": 7.49,
+  "error_db_25_30s": 0.87917175879479,
+  "confidence_mean_after_5s": 0.8184118121417708
+ },
+ "limiter_peaks": {
+  "rows": [
+   {
+    "fs": 44100.0,
+    "signal": "bright noise bursts",
+    "input_tp_db": 10.393322335253202,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 1.735435795079888
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.000468500548259,
+     "true_peak_db": -0.9682882250415665
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0007932420258812,
+     "true_peak_db": -0.9978677746021529
+    },
+    "Baseline simple": {
+     "sample_peak_db": 5.167134600333981,
+     "true_peak_db": 5.751011126002984
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.6635735663439091,
+     "true_peak_db": 1.7370390169723886
+    }
+   },
+   {
+    "fs": 44100.0,
+    "signal": "sine 11.025 kHz + noise",
+    "input_tp_db": 4.167746947635651,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 0.7202967268363681
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0002396202894595,
+     "true_peak_db": -0.9758065449819008
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0017164106791723,
+     "true_peak_db": -0.9979229658328299
+    },
+    "Baseline simple": {
+     "sample_peak_db": 1.582392143661895,
+     "true_peak_db": 1.8998333432467658
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.921908908223537,
+     "true_peak_db": 0.7004482390238929
+    }
+   },
+   {
+    "fs": 44100.0,
+    "signal": "sine 15.5 kHz AM",
+    "input_tp_db": -0.9143134473249688,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9969999428498149
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0007949848572633,
+     "true_peak_db": -0.9996134981933216
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0009361553605856,
+     "true_peak_db": -0.9997332877136016
+    },
+    "Baseline simple": {
+     "sample_peak_db": -0.787287779902966,
+     "true_peak_db": -0.7490696083092221
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9996349174555702,
+     "true_peak_db": -0.9969938072165602
+    }
+   },
+   {
+    "fs": 44100.0,
+    "signal": "impulses",
+    "input_tp_db": 1.585745240659857,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9978805512061018
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -3.2389207459949803,
+     "true_peak_db": -0.9957942183643009
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -3.2429770762019388,
+     "true_peak_db": -0.9998506091857169
+    },
+    "Baseline simple": {
+     "sample_peak_db": 5.67014466447704,
+     "true_peak_db": 5.6519323919517275
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.6450477285831544,
+     "true_peak_db": -0.6432881817891968
+    }
+   },
+   {
+    "fs": 44100.0,
+    "signal": "speech + drive",
+    "input_tp_db": 3.2619707454491706,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.979960868529941
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0000107460616818,
+     "true_peak_db": -0.9998148505039152
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.000002032695023,
+     "true_peak_db": -0.9998635390424109
+    },
+    "Baseline simple": {
+     "sample_peak_db": 0.3062406850728321,
+     "true_peak_db": 0.308114891764022
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9293292869017954,
+     "true_peak_db": -0.9227470721325415
+    }
+   },
+   {
+    "fs": 48000.0,
+    "signal": "bright noise bursts",
+    "input_tp_db": 10.397450054294763,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 1.7382377999083425
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0003186239611384,
+     "true_peak_db": -0.9755629680412972
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0005904950283893,
+     "true_peak_db": -0.9977140719940285
+    },
+    "Baseline simple": {
+     "sample_peak_db": 3.9469320846632163,
+     "true_peak_db": 5.739455307283945
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.7488235676047392,
+     "true_peak_db": 1.632885361604406
+    }
+   },
+   {
+    "fs": 48000.0,
+    "signal": "sine 11.025 kHz + noise",
+    "input_tp_db": 4.338687415653414,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 1.0082028836503893
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0001187925344555,
+     "true_peak_db": -0.9864106473077229
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0005341449841556,
+     "true_peak_db": -0.9981311080805809
+    },
+    "Baseline simple": {
+     "sample_peak_db": 1.625615053409001,
+     "true_peak_db": 2.540103086019572
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.919639828535645,
+     "true_peak_db": 1.0215893621149894
+    }
+   },
+   {
+    "fs": 48000.0,
+    "signal": "sine 15.5 kHz AM",
+    "input_tp_db": -0.9147023074552642,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9990357807286643
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0003087484628805,
+     "true_peak_db": -0.9992981748062155
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0003639352147362,
+     "true_peak_db": -0.9993336866036295
+    },
+    "Baseline simple": {
+     "sample_peak_db": -0.7885218734488818,
+     "true_peak_db": -0.7409429767848307
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9998027894292377,
+     "true_peak_db": -0.9989918030390919
+    }
+   },
+   {
+    "fs": 48000.0,
+    "signal": "impulses",
+    "input_tp_db": 1.585745240659857,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9978805512061018
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.000256466600349,
+     "true_peak_db": -1.0002542340791845
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0000142314107932,
+     "true_peak_db": -1.000011188636047
+    },
+    "Baseline simple": {
+     "sample_peak_db": 5.808201698771157,
+     "true_peak_db": 5.790238867022185
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.643691676199921,
+     "true_peak_db": -0.641937670496876
+    }
+   },
+   {
+    "fs": 48000.0,
+    "signal": "speech + drive",
+    "input_tp_db": 2.2634847933030997,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9839163216719533
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9993150360359584
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0000031944767391,
+     "true_peak_db": -0.9993154921552799
+    },
+    "Baseline simple": {
+     "sample_peak_db": 0.33756158742194176,
+     "true_peak_db": 0.3384442196628591
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.8890284237775028,
+     "true_peak_db": -0.8838434647491771
+    }
+   },
+   {
+    "fs": 96000.0,
+    "signal": "bright noise bursts",
+    "input_tp_db": 10.711934909303988,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 2.384131735902084
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.000008422496385,
+     "true_peak_db": -0.9910411613005212
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0007403763068077,
+     "true_peak_db": -0.9990804752589952
+    },
+    "Baseline simple": {
+     "sample_peak_db": 5.659011845248534,
+     "true_peak_db": 5.708836603774245
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.8498197096200404,
+     "true_peak_db": 1.8563302917883562
+    }
+   },
+   {
+    "fs": 96000.0,
+    "signal": "sine 11.025 kHz + noise",
+    "input_tp_db": 5.042039001378813,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": 0.3876029961829175
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0002204503892258,
+     "true_peak_db": -0.9950926914250775
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0005713243537544,
+     "true_peak_db": -0.9996546843279686
+    },
+    "Baseline simple": {
+     "sample_peak_db": 2.0165294143167705,
+     "true_peak_db": 2.8877430459886244
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9258688415645795,
+     "true_peak_db": 0.3362751359011661
+    }
+   },
+   {
+    "fs": 96000.0,
+    "signal": "sine 15.5 kHz AM",
+    "input_tp_db": -0.9150073444859973,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9994369103910927
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0015711605226782,
+     "true_peak_db": -1.0004681850099018
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.001563607580977,
+     "true_peak_db": -1.0003839281308244
+    },
+    "Baseline simple": {
+     "sample_peak_db": -0.7745172475910009,
+     "true_peak_db": -0.7424205529158557
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9997998850422509,
+     "true_peak_db": -0.9994031151744736
+    }
+   },
+   {
+    "fs": 96000.0,
+    "signal": "impulses",
+    "input_tp_db": 1.5846851455053028,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.9989406463606569
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.2970133263207209,
+     "true_peak_db": -1.001074083812493
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.297600618642968,
+     "true_peak_db": -1.0016184528511698
+    },
+    "Baseline simple": {
+     "sample_peak_db": 6.649233832995906,
+     "true_peak_db": 6.650293285255722
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.6361207441118383,
+     "true_peak_db": -0.6350605426423007
+    }
+   },
+   {
+    "fs": 96000.0,
+    "signal": "speech + drive",
+    "input_tp_db": 2.682174378000621,
+    "ZSCA sample-peak": {
+     "sample_peak_db": -1.0000008709134622,
+     "true_peak_db": -0.5797686712860581
+    },
+    "ZSCA true-peak 4x": {
+     "sample_peak_db": -1.0000031944767391,
+     "true_peak_db": -0.9997891729098016
+    },
+    "ZSCA true-peak 8x": {
+     "sample_peak_db": -1.0000014518042233,
+     "true_peak_db": -0.999785417397588
+    },
+    "Baseline simple": {
+     "sample_peak_db": 0.40156131604959666,
+     "true_peak_db": 0.40951941339567355
+    },
+    "Baseline lookahead": {
+     "sample_peak_db": -0.9197382466349071,
+     "true_peak_db": -0.14862414762370263
+    }
+   }
+  ],
+  "summary": {
+   "ZSCA sample-peak": {
+    "max_sample_peak_db": -1.0000008709134622,
+    "max_true_peak_db": 2.384131735902084
+   },
+   "ZSCA true-peak 4x": {
+    "max_sample_peak_db": -1.0000008709134622,
+    "max_true_peak_db": -0.9682882250415665
+   },
+   "ZSCA true-peak 8x": {
+    "max_sample_peak_db": -1.0000014518042233,
+    "max_true_peak_db": -0.9977140719940285
+   },
+   "Baseline simple": {
+    "max_sample_peak_db": 6.649233832995906,
+    "max_true_peak_db": 6.650293285255722
+   },
+   "Baseline lookahead": {
+    "max_sample_peak_db": -0.6361207441118383,
+    "max_true_peak_db": 1.8563302917883562
+   }
+  }
+ },
+ "limiter_distortion": {
+  "THD 100 Hz, 6 dB GR (dB)": {
+   "ZSCA transient 0 %": -163.0588010359101,
+   "ZSCA transient 100 %": -163.0588010359101,
+   "Baseline lookahead": -50.697149484476896,
+   "Baseline simple": -39.57874522907901
+  },
+  "THD 1000 Hz, 6 dB GR (dB)": {
+   "ZSCA transient 0 %": -159.48797957716553,
+   "ZSCA transient 100 %": -159.48797957716553,
+   "Baseline lookahead": -155.16985149355392,
+   "Baseline simple": -59.268224579473014
+  },
+  "SMPTE IMD 60 Hz + 7 kHz, 6 dB GR (dB)": {
+   "ZSCA transient 0 %": -68.79281437542994,
+   "ZSCA transient 100 %": -68.29983283732966,
+   "Baseline lookahead": -39.51085806728634
+  }
+ },
+ "limiter_response": {
+  "OS 1x, soft clip 0 %": {
+   "latency_samples": 144,
+   "response_dev_db": 4.7832362554291614e-05
+  },
+  "OS 1x, soft clip 20 %": {
+   "latency_samples": 144,
+   "response_dev_db": 4.7832362554291614e-05
+  },
+  "OS 4x, soft clip 0 %": {
+   "latency_samples": 190,
+   "response_dev_db": 4.7832362554291614e-05
+  },
+  "OS 4x, soft clip 20 %": {
+   "latency_samples": 190,
+   "response_dev_db": 0.0015674172115654203
+  },
+  "OS 8x, soft clip 0 %": {
+   "latency_samples": 193,
+   "response_dev_db": 4.7832362554291614e-05
+  },
+  "OS 8x, soft clip 20 %": {
+   "latency_samples": 193,
+   "response_dev_db": 0.002458035154400968
+  }
+ },
+ "stereo_image": {
+  "link 0 %": {
+   "interchannel_gain_diff_p95_db": 21.0000172877154,
+   "interchannel_gain_diff_max_db": 26.854021900687766
+  },
+  "link 50 %": {
+   "interchannel_gain_diff_p95_db": 6.84655015039259,
+   "interchannel_gain_diff_max_db": 26.854021900687766
+  },
+  "link 100 %": {
+   "interchannel_gain_diff_p95_db": 7.199093085851806e-07,
+   "interchannel_gain_diff_max_db": 1.7762428866961016e-06
+  }
+ },
+ "transients": {
+  "ZSCA transient awareness 100 %": {
+   "pre_hit_change_db": -0.08650712777597892,
+   "post_hit_100ms_change_db": -1.5450407700424533,
+   "output_peak_db": -1.1764573476109088
+  },
+  "ZSCA transient awareness 0 %": {
+   "pre_hit_change_db": -0.3912653074680988,
+   "post_hit_100ms_change_db": -1.4969560792419838,
+   "output_peak_db": -1.1764573476109088
+  },
+  "Baseline lookahead limiter": {
+   "pre_hit_change_db": -0.5436697779652874,
+   "post_hit_100ms_change_db": -1.1553193512149296,
+   "output_peak_db": -0.9035717771522566
+  }
+ },
+ "limiter_peaks_guard": {
+  "rows": [
+   {
+    "fs": 44100.0,
+    "signal": "bright noise bursts",
+    "4x, guard on": -0.9682882250415665,
+    "4x, guard off": -0.525243789889736,
+    "8x, guard on": -0.9978677746021529,
+    "8x, guard off": -0.5407751272853825
+   },
+   {
+    "fs": 44100.0,
+    "signal": "sine 11.025 kHz + noise",
+    "4x, guard on": -0.9758065449819008,
+    "4x, guard off": -0.7367583724701827,
+    "8x, guard on": -0.9979229658328299,
+    "8x, guard off": -0.7458072549471428
+   },
+   {
+    "fs": 44100.0,
+    "signal": "sine 15.5 kHz AM",
+    "4x, guard on": -0.9996134981933216,
+    "4x, guard off": -0.9994174235315036,
+    "8x, guard on": -0.9997332877136016,
+    "8x, guard off": -0.9995511404198278
+   },
+   {
+    "fs": 44100.0,
+    "signal": "impulses",
+    "4x, guard on": -0.9957942183643009,
+    "4x, guard off": -0.9978805512061018,
+    "8x, guard on": -0.9998506091857169,
+    "8x, guard off": -0.9978805512061018
+   },
+   {
+    "fs": 44100.0,
+    "signal": "speech + drive",
+    "4x, guard on": -0.9998148505039152,
+    "4x, guard off": -0.996776324440461,
+    "8x, guard on": -0.9998635390424109,
+    "8x, guard off": -0.9967861993994163
+   },
+   {
+    "fs": 48000.0,
+    "signal": "bright noise bursts",
+    "4x, guard on": -0.9755629680412972,
+    "4x, guard off": -0.23970857105576795,
+    "8x, guard on": -0.9977140719940285,
+    "8x, guard off": -0.24620089088236174
+   },
+   {
+    "fs": 48000.0,
+    "signal": "sine 11.025 kHz + noise",
+    "4x, guard on": -0.9864106473077229,
+    "4x, guard off": -0.516572256385847,
+    "8x, guard on": -0.9981311080805809,
+    "8x, guard off": -0.517882895497317
+   },
+   {
+    "fs": 48000.0,
+    "signal": "sine 15.5 kHz AM",
+    "4x, guard on": -0.9992981748062155,
+    "4x, guard off": -0.999363160131725,
+    "8x, guard on": -0.9993336866036295,
+    "8x, guard off": -0.9993977460674032
+   },
+   {
+    "fs": 48000.0,
+    "signal": "impulses",
+    "4x, guard on": -1.0002542340791845,
+    "4x, guard off": -0.9978805512061018,
+    "8x, guard on": -1.000011188636047,
+    "8x, guard off": -0.9978805512061018
+   },
+   {
+    "fs": 48000.0,
+    "signal": "speech + drive",
+    "4x, guard on": -0.9993150360359584,
+    "4x, guard off": -0.9955630514979547,
+    "8x, guard on": -0.9993154921552799,
+    "8x, guard off": -0.9954895987941298
+   },
+   {
+    "fs": 96000.0,
+    "signal": "bright noise bursts",
+    "4x, guard on": -0.9910411613005212,
+    "4x, guard off": -0.08839457177663501,
+    "8x, guard on": -0.9990804752589952,
+    "8x, guard off": -0.08911199219574184
+   },
+   {
+    "fs": 96000.0,
+    "signal": "sine 11.025 kHz + noise",
+    "4x, guard on": -0.9950926914250775,
+    "4x, guard off": -0.5312352273051526,
+    "8x, guard on": -0.9996546843279686,
+    "8x, guard off": -0.5370043258799956
+   },
+   {
+    "fs": 96000.0,
+    "signal": "sine 15.5 kHz AM",
+    "4x, guard on": -1.0004681850099018,
+    "4x, guard off": -1.0002987484102217,
+    "8x, guard on": -1.0003839281308244,
+    "8x, guard off": -1.0002795018350177
+   },
+   {
+    "fs": 96000.0,
+    "signal": "impulses",
+    "4x, guard on": -1.001074083812493,
+    "4x, guard off": -0.9989406463606569,
+    "8x, guard on": -1.0016184528511698,
+    "8x, guard off": -0.9989406463606569
+   },
+   {
+    "fs": 96000.0,
+    "signal": "speech + drive",
+    "4x, guard on": -0.9997891729098016,
+    "4x, guard off": -0.9637910253037121,
+    "8x, guard on": -0.999785417397588,
+    "8x, guard off": -0.9829732448309337
+   }
+  ],
+  "summary": {
+   "4x, guard on": -0.9682882250415665,
+   "4x, guard off": -0.08839457177663501,
+   "8x, guard on": -0.9977140719940285,
+   "8x, guard off": -0.08911199219574184
+  }
+ },
+ "latency_modes": {
+  "Standard, true peak 1x": {
+   "reported_samples": 216,
+   "measured_samples": 216,
+   "ms": 4.5
+  },
+  "Standard, 4x": {
+   "reported_samples": 262,
+   "measured_samples": 262,
+   "ms": 5.46
+  },
+  "Standard, 8x": {
+   "reported_samples": 265,
+   "measured_samples": 265,
+   "ms": 5.52
+  },
+  "Compact (sample peak)": {
+   "reported_samples": 72,
+   "measured_samples": 72,
+   "ms": 1.5
+  },
+  "Zero": {
+   "reported_samples": 0,
+   "measured_samples": 0,
+   "ms": 0.0
+  },
+  "Standard, fixed latency": {
+   "reported_samples": 1081,
+   "measured_samples": 1081,
+   "ms": 22.52
+  }
+ },
+ "loudness_accuracy": {
+  "case 1: 1 kHz at -23 dBFS (20 s)": {
+   "integrated_lufs": -22.9935,
+   "expected_lufs": -23.0
+  },
+  "case 3: -36 / -23 / -36 dBFS (10 / 60 / 10 s)": {
+   "integrated_lufs": -23.0139,
+   "expected_lufs": -23.0
+  }
+ },
+ "consonant_cue": {
+  "with consonant cue": -0.31554835488169886,
+  "without (v0.1 behaviour)": -14.730896301088869
+ },
+ "duck_mode": {
+  "attenuation_during_key_db": -12.000000004886596,
+  "range_set_db": -12.0,
+  "back_within_0p5db_after_key_end_s": 0.56,
+  "before_key_db": -1.2730403398109047e-09
+ },
+ "adaptive_threshold": {
+  "adaptive, offset 18 dB": {
+   "noise_change_db": -30.000000000150962,
+   "voice_change_db": 7.608367269540395e-10,
+   "transitions_per_s_in_noise": 0.0,
+   "threshold_at_5s_db": -28.971744537353516,
+   "floor_at_5s_db": -46.971744537353516
+  },
+  "absolute -50 dBFS": {
+   "noise_change_db": 6.963318810448982e-11,
+   "voice_change_db": 7.608367269540395e-10,
+   "transitions_per_s_in_noise": 0.0,
+   "threshold_at_5s_db": -50.0,
+   "floor_at_5s_db": -46.971744537353516
+  }
+ },
+ "ceiling_safe_output": {
+  "Safe Output on": -1.0000008709134622,
+  "Safe Output off": 4.999998902253431
+ },
+ "latency_table": [
+  {
+   "fs": 44100.0,
+   "mode": "Standard",
+   "os": "1x",
+   "v020": 243,
+   "v030": 243,
+   "measured": 243
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Standard",
+   "os": "4x",
+   "v020": 307,
+   "v030": 307,
+   "measured": 307
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Standard",
+   "os": "8x",
+   "v020": 310,
+   "v030": 310,
+   "measured": 310
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact",
+   "os": "1x",
+   "v020": 66,
+   "v030": 66,
+   "measured": 66
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact",
+   "os": "4x",
+   "v020": 130,
+   "v030": 130,
+   "measured": 130
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact",
+   "os": "8x",
+   "v020": 132,
+   "v030": 132,
+   "measured": 132
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "v020": null,
+   "v030": 177,
+   "measured": 177
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact TP",
+   "os": "4x",
+   "v020": null,
+   "v030": 241,
+   "measured": 241
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact TP",
+   "os": "8x",
+   "v020": null,
+   "v030": 244,
+   "measured": 244
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Zero",
+   "os": "1x",
+   "v020": 0,
+   "v030": 0,
+   "measured": 0
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Standard",
+   "os": "1x",
+   "v020": 255,
+   "v030": 216,
+   "measured": 216
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Standard",
+   "os": "4x",
+   "v020": 319,
+   "v030": 262,
+   "measured": 262
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Standard",
+   "os": "8x",
+   "v020": 322,
+   "v030": 265,
+   "measured": 265
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact",
+   "os": "1x",
+   "v020": 72,
+   "v030": 72,
+   "measured": 72
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact",
+   "os": "4x",
+   "v020": 136,
+   "v030": 118,
+   "measured": 118
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact",
+   "os": "8x",
+   "v020": 138,
+   "v030": 120,
+   "measured": 120
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "v020": null,
+   "v030": 144,
+   "measured": 144
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact TP",
+   "os": "4x",
+   "v020": null,
+   "v030": 190,
+   "measured": 190
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact TP",
+   "os": "8x",
+   "v020": null,
+   "v030": 193,
+   "measured": 193
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Zero",
+   "os": "1x",
+   "v020": 0,
+   "v030": 0,
+   "measured": 0
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Standard",
+   "os": "1x",
+   "v020": 399,
+   "v030": 335,
+   "measured": 335
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Standard",
+   "os": "4x",
+   "v020": 463,
+   "v030": 349,
+   "measured": 349
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Standard",
+   "os": "8x",
+   "v020": 466,
+   "v030": 352,
+   "measured": 352
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact",
+   "os": "1x",
+   "v020": 144,
+   "v030": 144,
+   "measured": 144
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact",
+   "os": "4x",
+   "v020": 208,
+   "v030": 158,
+   "measured": 158
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact",
+   "os": "8x",
+   "v020": 210,
+   "v030": 160,
+   "measured": 160
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "v020": null,
+   "v030": 191,
+   "measured": 191
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact TP",
+   "os": "4x",
+   "v020": null,
+   "v030": 205,
+   "measured": 205
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact TP",
+   "os": "8x",
+   "v020": null,
+   "v030": 208,
+   "measured": 208
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Zero",
+   "os": "1x",
+   "v020": 0,
+   "v030": 0,
+   "measured": 0
+  }
+ ],
+ "tp_rates": [
+  {
+   "fs": 44100.0,
+   "os": "4x",
+   "v020 stress": -0.9682882250415665,
+   "v020 dense noise": -0.991098197061161,
+   "v030 stress": -0.9682882250415665,
+   "v030 dense noise": -0.9910474499120759,
+   "v030 Compact TP stress": -0.9682882250415665
+  },
+  {
+   "fs": 44100.0,
+   "os": "8x",
+   "v020 stress": -0.9978677744562916,
+   "v020 dense noise": -0.999365287746734,
+   "v030 stress": -0.9978677746021529,
+   "v030 dense noise": -0.9993652845171295,
+   "v030 Compact TP stress": -0.9978677746021529
+  },
+  {
+   "fs": 48000.0,
+   "os": "4x",
+   "v020 stress": -0.9677001342001589,
+   "v020 dense noise": -0.9915038817938683,
+   "v030 stress": -0.9755629680412972,
+   "v030 dense noise": -0.9929886276860261,
+   "v030 Compact TP stress": -0.9755629680412972
+  },
+  {
+   "fs": 48000.0,
+   "os": "8x",
+   "v020 stress": -0.9977004649394001,
+   "v020 dense noise": -0.9992760134793482,
+   "v030 stress": -0.9977140719940285,
+   "v030 dense noise": -0.999425545108513,
+   "v030 Compact TP stress": -0.9977140719940285
+  },
+  {
+   "fs": 96000.0,
+   "os": "4x",
+   "v020 stress": -0.9679658721368241,
+   "v020 dense noise": -0.9933318187055463,
+   "v030 stress": -0.9910411613005212,
+   "v030 dense noise": -0.9974229770575077,
+   "v030 Compact TP stress": -0.9910411613005212
+  },
+  {
+   "fs": 96000.0,
+   "os": "8x",
+   "v020 stress": -0.9984359872271199,
+   "v020 dense noise": -0.9988762943961582,
+   "v030 stress": -0.9990804752589952,
+   "v030 dense noise": -0.999843396258743,
+   "v030 Compact TP stress": -0.9990804752589952
+  }
+ ],
+ "response_rates": [
+  {
+   "fs": 44100.0,
+   "latency_samples": 241,
+   "max_dev_db": 5.0137861875145896e-05,
+   "at_20k_db": -1.469304808568248e-06,
+   "v020_max_dev_db": 5.0137861875145896e-05
+  },
+  {
+   "fs": 48000.0,
+   "latency_samples": 190,
+   "max_dev_db": 4.7832362554291614e-05,
+   "at_20k_db": -3.3231454200005474e-05,
+   "v020_max_dev_db": 5.0137861875145896e-05
+  },
+  {
+   "fs": 96000.0,
+   "latency_samples": 205,
+   "max_dev_db": 2.138954811537432e-05,
+   "at_20k_db": -1.798139667654159e-06,
+   "v020_max_dev_db": 5.0137861875145896e-05
+  }
+ ],
+ "delta_guard": {
+  "v020": -1.1286379950594814,
+  "v030": -326.6373105714766
+ }
+}

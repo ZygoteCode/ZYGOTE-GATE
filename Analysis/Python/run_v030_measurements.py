@@ -24,7 +24,7 @@ from zg import metrics, render, signals  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 V020 = {"__file__": str(HERE / "run_v020_measurements.py"), "__name__": "v020"}
-exec(compile((HERE / "run_v020_measurements.py").read_text(encoding="utf-8").split('if __name__ == "__main__":')[0],
+exec(compile((HERE / "run_v020_measurements.py").read_text(encoding="utf-8").rsplit('if __name__ == "__main__":', 1)[0],
              "run_v020_measurements.py", "exec"), V020)
 M12 = V020["M12"]
 FS = V020["FS"]
@@ -110,19 +110,46 @@ def tp_rates():
     return rows
 
 
+def exact_response(fs: float, settings: dict, exe=None):
+    """Magnitude response without gain reduction, exact: periodic white noise (2^16-sample block
+    repeated), one whole period analysed in steady state, H = Y / X per FFT bin. (Welch's
+    Pxy/Pxx over short segments reads the band guard's group delay near 20 kHz - a few samples - as
+    a loss of a few thousandths of a dB: part of every output segment comes from input outside its
+    window. Measured: 0.0047 dB with 16384-point segments where the exact response is 0.00003 dB.)"""
+    n = 1 << 16
+    blk = np.random.default_rng(3).standard_normal(n) * 0.1
+    x = np.tile(blk, 6)[None, :]
+    with with_renderer(exe):
+        r = render.render("zsca", x, fs, settings)
+    seg = slice(4 * n, 5 * n)
+    h = np.fft.rfft(r.output[0][seg]) / np.fft.rfft(x[0][seg])
+    f = np.fft.rfftfreq(n, 1.0 / fs)
+    band = (f >= 20.0) & (f <= 20000.0)
+    dev = 20 * np.log10(np.abs(h[band]))
+    return {"latency_samples": r.latency, "max_dev_db": float(np.max(np.abs(dev))), "at_20k_db": float(dev[-1])}
+
+
+def limiter_response_and_latency():
+    """v0.2's response table (48 kHz, OS 1/4/8x, soft clip 0/20 %), with the exact method."""
+    out = {}
+    for os_ in ("1x", "4x", "8x"):
+        for soft in (0, 0.2):
+            r = exact_response(FS, only("lim", {"lim.ceiling": -1, "lim.os": os_, "lim.softClip": soft}))
+            out[f"OS {os_}, soft clip {int(soft * 100)} %"] = {"latency_samples": r["latency_samples"], "response_dev_db": r["max_dev_db"]}
+    RESULTS["limiter_response"] = out
+    return out
+
+
 def response_rates():
-    """Magnitude response without gain reduction (white noise -20 dBFS, Pxy/Pxx), true peak + guard,
-    4x: largest deviation 20 Hz - 20 kHz, and the response at 20 kHz, per rate."""
+    """Exact magnitude response, true peak + guard, 4x, per rate, v0.2.0 and v0.3."""
     rows = []
     for fs in (44100.0, 48000.0, 96000.0):
-        x = signals.white_noise(fs, 8.0, -20.0, 7)
-        r = render.render("zsca", x, fs, only("lim", {"lim.truePeak": 1, "lim.tpGuard": 1, "lim.os": "4x", "lim.ceiling": -1, "lim.threshold": -1}))
-        f, pxy = csd(x[0], r.output[0], fs=fs, nperseg=16384)
-        _, pxx = welch(x[0], fs=fs, nperseg=16384)
-        h = np.abs(pxy / pxx)
-        band = (f >= 20.0) & (f <= 20000.0)
-        dev = 20 * np.log10(h[band])
-        rows.append({"fs": fs, "max_dev_db": float(np.max(np.abs(dev))), "at_20k_db": float(20 * np.log10(h[np.argmin(np.abs(f - 20000.0))]))})
+        st = only("lim", {"lim.truePeak": 1, "lim.tpGuard": 1, "lim.os": "4x", "lim.ceiling": -1, "lim.threshold": -1})
+        row = {"fs": fs, **exact_response(fs, st)}
+        if REF.exists():
+            old = exact_response(fs, st, REF)
+            row["v020_max_dev_db"] = old["max_dev_db"]
+        rows.append(row)
     RESULTS["response_rates"] = rows
     return rows
 
@@ -167,9 +194,10 @@ def section_v030():
     for r in RESULTS["tp_rates"]:
         L.append(f"| {r['fs'] / 1000:.1f} kHz | {r['os']} | {fmt(r.get('v020 stress'), 4)} | {fmt(r['v030 stress'], 4)} | "
                  f"{fmt(r.get('v020 dense noise'), 4)} | {fmt(r['v030 dense noise'], 4)} | {fmt(r['v030 Compact TP stress'], 4)} |")
-    L.append("\n## Risposta in frequenza senza riduzione (true peak 4x + band guard, Pxy/Pxx)\n")
+    L.append("\n## Risposta in frequenza senza riduzione (true peak 4x + band guard; rumore periodico, un periodo a regime, Y/X esatto)\n")
     for r in RESULTS["response_rates"]:
-        L.append(f"- {r['fs'] / 1000:.1f} kHz: deviazione massima 20 Hz - 20 kHz {fmt(r['max_dev_db'], 4)} dB, a 20 kHz {fmt(r['at_20k_db'], 4)} dB")
+        L.append(f"- {r['fs'] / 1000:.1f} kHz: deviazione massima 20 Hz - 20 kHz {fmt(r['max_dev_db'], 5)} dB (v0.2.0: "
+                 f"{fmt(r.get('v020_max_dev_db'), 5)} dB), a 20 kHz {fmt(r['at_20k_db'], 5)} dB")
     d = RESULTS["delta_guard"]
     L.append("\n## Delta listen del limiter (true peak + guard, rumore a -30 dBFS, nessuna riduzione)\n")
     L.append(f"- delta re segnale: v0.2.0 {fmt(d.get('v020'), 1)} dB, v0.3 {fmt(d['v030'], 1)} dB (la v0.2 conteneva la risposta di fase "
@@ -252,6 +280,8 @@ def write_report():
     for f in scratch.iterdir():
         f.unlink()
     scratch.rmdir()
+    base = base.replace("rumore bianco -20 dBFS, funzione di trasferimento Pxy/Pxx su tutto il segnale, band guard attiva)",
+                        "rumore bianco periodico, un periodo a regime, Y/X esatto per bin; band guard attiva)")
     base = base.replace("# v0.2.0 - Misure", "# v0.3.0 - Misure").replace("sul motore DSP 0.2.0", "sul motore DSP 0.3.0") \
                .replace("(motore DSP 0.2.0)", "(motore DSP 0.3.0)")
     base = base.replace("Generato da `Analysis/Python/run_v020_measurements.py`",
@@ -269,8 +299,11 @@ def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     steps = [M12[n] for n in ("gate_thresholds", "gate_timing", "gate_clicks", "speech_corpus_comparison", "expander_curve", "floor_tracking",
                               "limiter_peaks", "limiter_distortion")]
-    steps += [V020[n] for n in ("limiter_response_and_latency", "stereo_image", "transient_preservation", "limiter_peaks_guard", "latency_modes",
-                                "loudness_accuracy", "consonant_cue", "duck_mode", "adaptive_threshold", "ceiling_safe_output", "cpu")]
+    steps += [limiter_response_and_latency]
+    steps += [V020[n] for n in ("stereo_image", "transient_preservation", "limiter_peaks_guard", "latency_modes",
+                                "loudness_accuracy", "consonant_cue", "duck_mode", "adaptive_threshold", "ceiling_safe_output")]
+    # CPU: the alternated v0.2/v0.3 comparison (cpu_v030.json) replaces the single, load-dependent run
+    RESULTS["cpu_raw"] = "see the section 'CPU' below: v0.2.0 and v0.3 alternated (run_cpu_comparison.py)"
     steps += [latency_table, tp_rates, response_rates, delta_guard]
     for step in steps:
         print(f"== {step.__name__}", flush=True)

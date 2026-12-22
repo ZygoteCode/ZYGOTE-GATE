@@ -291,14 +291,14 @@ interpolazione) e release di 20 ms. Le sue variazioni di guadagno sono piccole, 
 A true peak spento è un ritardo puro. (Provato in v0.3: `W_v = 16` a ogni frequenza lascia invariati i segnali di
 stress ma su rumore denso limitato di 9 dB a 48 kHz sfora di 0.14 dB: rampe più veloci creano picchi propri.
 Scartato.) In Compact TP la verifica gira dopo i guadagni downward e non riusa la stima della detection.
-**Tolleranza della verifica** (v0.3): detection (cascata halfband) e verifica (polifase diretto) hanno ciascuna un
-errore di banda passante di circa `10^(−80/20) = 1e-4`; su un segnale stazionario tenuto dalla detection esattamente
-al ceiling la verifica può leggere fino a circa 3e-4 in più. Gli sforamenti apparenti sotto `4e-4` (0.0035 dB, ben
-dentro l'accuratezza degli stimatori, qualche centesimo di dB) sono rumore di stima e non vengono corretti. Prima la
-verifica li correggeva a ogni picco dei toni stazionari (misurato: v0.2 a 48 kHz, terza armonica a −149 dB per 300 Hz;
-la prima build v0.3, con la banda a 48 kHz più stretta, −122 dB a 100 Hz). Ora la THD sotto riduzione è sotto
-−150 dB a ogni frequenza e frequenza di campionamento (100 Hz-3 kHz, 44.1/48/96 kHz). A 44.1 kHz l'uscita resta entro
-−90 dB da quella della v0.2 su ogni preset di fabbrica, true peak entro 0.001 dB.
+**Tolleranza della verifica** (v0.3): detection (cascata halfband) e verifica (polifase diretto) differiscono di
+poco nella banda passante; su un segnale stazionario tenuto dalla detection esattamente al ceiling la verifica può
+leggere un minimo sforamento che è solo rumore di stima. Correggerlo modulava ogni picco dei toni stazionari
+(misurato: v0.2 a 48 kHz, terza armonica a −149 dB per 300 Hz; la prima build v0.3, con la banda a 48 kHz più
+stretta, −122 dB a 100 Hz). Gli sforamenti apparenti sotto `5e-5` (0.0004 dB) non vengono corretti. Scansione misurata
+della tolleranza (0, 5e-5, 1e-4, 2e-4, 4e-4): 5e-5 è la più piccola che toglie la modulazione (THD sotto riduzione
+peggiore −151.9 dB, 100 Hz-3 kHz, 44.1/48/96 kHz) e con essa il true peak peggiore sui segnali di stress è
+esattamente quello senza tolleranza (4e-4 lo peggiorava di 0.0026 dB a 8×).
 Mentre il segnale limitato esce con guadagno esattamente unitario da `2 K_v + 1` campioni, è il segnale rilevato
 ritardato di `K_tp + W`: la verifica riusa allora la stima della detection dello stesso intervallo (letta da una
 storia ritardata di `K_v + W`) invece di interpolare di nuovo; lo stimatore della verifica è polifase diretto, che
@@ -425,8 +425,8 @@ guadagno è applicato, ritardato fino all'uscita del limiter in Standard), limit
 senza limiter è già disponibile alla stessa latenza), totale = somma. Uscita elaborata + delta = ingresso (test:
 errore < 1e-5 in Standard e Compact, anche in M/S). In true peak (v0.3) il riferimento senza limiter passa per la
 stessa band guard (una seconda istanza, avviata con la dissolvenza del delta): il delta contiene il lavoro del
-limiter e non la risposta di fase della guardia (misurato su rumore a −30 dBFS senza riduzione: v0.2 circa −11 dB
-rispetto al segnale, v0.3 sotto −100 dB).
+limiter e non la risposta di fase della guardia (misurato a 48 kHz su rumore bianco a −30 dBFS senza riduzione: il
+delta della v0.2 era solo 1.1 dB sotto il segnale stesso, quello della v0.3 è silenzio numerico).
 
 ## 15. Costo (CPU)
 Misurato con `zygate_perf` (migliore di 5 ripetizioni) uno dopo l'altro sulla stessa macchina carica, v0.2 rispetto
@@ -434,3 +434,16 @@ alla prima build v0.2 senza ottimizzazioni: preset Podcast −44 %, true peak 8�
 −58 %, tutti i moduli spenti −22 %. Ottimizzazioni: cascate halfband in float SSE2, riuso della stima nella verifica,
 moduli spenti (e assestati), filtri della key spenti e misuratori del match non calcolati, meno logaritmi per
 campione. Valori assoluti in `V020_REPORT.md` (dipendono dalla macchina e dal carico).
+
+**v0.3** (`run_cpu_comparison.py`: `zygate_perf` v0.2.0 e v0.3 alternati per 4 giri, minimo per configurazione,
+48 kHz stereo): tutti i moduli spenti −20 %, limiter sample peak −12 %, true peak 4× −13 %, true peak 8× −40 %,
+preset Podcast −9 % (con l'editor chiuso, senza il meter true peak di visualizzazione, circa −21 %), Compact −16 %,
+soft clip 4× −13 %, configurazione più pesante −14 %. Profilo per blocchi (`zygate_perf --components`): il costo era
+nei logaritmi ed esponenziali per campione e nei filtri tenuti caldi, non nei prodotti scalari: i kernel AVX
+(bit-identici a SSE2) non danno da soli una differenza misurabile su questa macchina. Ottimizzazioni, tutte
+bit-identiche: conversioni dB/lineare in cache nel limiter, nessun logaritmo sotto il livello in cui il computer di
+guadagno non agisce, logaritmi del crest solo nella zona 6-12 dB che conta, raffinamento parabolico del true peak
+saltato dove non può raggiungere la soglia (`pushAbove`: limite del vertice 1.25 volte il massimo dei tre campioni),
+percorso rapido del massimo mobile (un valore ≥ del massimo svuota la coda), un logaritmo per detector con link
+pieno (le conversioni sono monotone), aggiornamenti di finestre e bias del floor solo al cambio, oversampler del
+soft clip fermo a clipper spento, meter true peak d'uscita solo con l'editor aperto.

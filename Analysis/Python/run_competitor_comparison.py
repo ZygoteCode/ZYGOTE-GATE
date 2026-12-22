@@ -273,6 +273,8 @@ def main():
     if args.only in ("", "limiters"):
         mat = limiter_material()
         for label, cfg in LIMITERS:
+            if args.filter and args.filter not in label:
+                continue
             try:
                 r = run_limiter(label, cfg, mat)
             except Exception as e:  # a plug-in that cannot be hosted is reported, not hidden
@@ -302,9 +304,10 @@ def main():
         for k, v in results.items():
             if not v:
                 continue
-            if args.filter:  # replace only the re-run entries (and drop the superseded Pro-G Vocal rows)
-                keep = [r for r in old.get(k, []) if args.filter not in r["plugin"] and "Pro-G (Vocal)" not in r["plugin"]]
-                old[k] = keep + v
+            if args.filter:  # replace only the re-run entries (and drop the superseded Pro-G Vocal rows), in place
+                fresh = {r["plugin"]: r for r in v}
+                merged = [fresh.pop(r["plugin"], r) for r in old.get(k, []) if "Pro-G (Vocal)" not in r["plugin"]]
+                old[k] = merged + list(fresh.values())
             else:
                 old[k] = v
         p.write_text(json.dumps(old, indent=1), encoding="utf-8")

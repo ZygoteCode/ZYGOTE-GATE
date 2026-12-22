@@ -36,11 +36,11 @@ factory preset is rendered by both (`Analysis/Python/run_regression_vs_v020.py`)
   399 -> 335. Worst true peak equal or better at every rate (96 kHz 4x: -0.968 -> -0.991 dBTP). The guard's
   low-frequency group delay is kept at or below 12.5 us (a steeper design was measured and rejected: 3 samples of
   delay at 96 kHz would have hurt parallel mixing and delta listen). 44.1 kHz latency unchanged.
-- **True-peak verification ignores its own estimation noise** (apparent overs below 0.0035 dB): before, it
+- **True-peak verification ignores its own estimation noise** (apparent overs below 0.0004 dB): before, it
   corrected tiny differences between its interpolator and the detection's at every peak of steady tones (v0.2 at
   48 kHz: 3rd harmonic at -149 dB for a 300 Hz tone under limiting). THD under limiting is now below -150 dB at
-  100 Hz-3 kHz and 44.1 / 48 / 96 kHz (48 kHz 300 Hz: -164.6 dB). At 44.1 kHz every factory preset stays within
-  -90 dB of v0.2 (true peak within 0.001 dB).
+  100 Hz-3 kHz and 44.1 / 48 / 96 kHz. The tolerance is the smallest that does it (measured sweep): the worst true
+  peak on the stress signals is exactly the one without it.
 - **CPU**, all bit-identical: cached exp/log conversions in the limiter, no logarithm where the gain computer
   cannot act, the crest-factor logarithms only inside the 6-12 dB range that matters, true-peak refinement skipped
   where it cannot reach the threshold, a fast path in the sliding maximum, one logarithm per detector with a full

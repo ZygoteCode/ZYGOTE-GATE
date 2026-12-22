@@ -2,11 +2,11 @@
  "limiters": [
   {
    "plugin": "ZYGOTE GATE 0.3, Standard",
-   "true peak 32x dBTP": -0.9751047546406264,
-   "true peak 4x meter dBTP": -0.9976954230927544,
+   "true peak 32x dBTP": -0.9755630197920755,
+   "true peak 4x meter dBTP": -0.9994143215231057,
    "sample peak dBFS": -1.0000008709134622,
    "latency samples": 216,
-   "version": "0.2.0",
+   "version": "0.3.0",
    "settings": {
     "Gate On": "Off",
     "Expander On": "Off",
@@ -21,19 +21,19 @@
    "THD 100 Hz dB": -168.4269990875631,
    "IMD SMPTE dB": -99.15362054280163,
    "pre-hit change dB": -0.7408985915486606,
-   "post-hit change dB": -0.592256274302862,
+   "post-hit change dB": -0.5923051935862498,
    "speech LUFS": -17.938284694375223,
    "speech true peak dBTP": -0.999302366739092,
    "residual lag samples": 1,
-   "CPU %": 6.373587019557981
+   "CPU %": 5.935724328526744
   },
   {
    "plugin": "ZYGOTE GATE 0.3, Compact TP",
-   "true peak 32x dBTP": -0.9751047077732728,
-   "true peak 4x meter dBTP": -0.9976954230918242,
+   "true peak 32x dBTP": -0.9755629728787286,
+   "true peak 4x meter dBTP": -0.9994143215231057,
    "sample peak dBFS": -1.0000008709134622,
    "latency samples": 144,
-   "version": "0.2.0",
+   "version": "0.3.0",
    "settings": {
     "Gate On": "Off",
     "Expander On": "Off",
@@ -48,11 +48,11 @@
    "THD 100 Hz dB": -168.4269990875631,
    "IMD SMPTE dB": -99.15362054280163,
    "pre-hit change dB": -0.7408985915486606,
-   "post-hit change dB": -0.592256274302862,
+   "post-hit change dB": -0.5923051935862498,
    "speech LUFS": -17.938291276041337,
    "speech true peak dBTP": -0.9993023678187641,
    "residual lag samples": 1,
-   "CPU %": 7.647934982903244
+   "CPU %": 6.149266302703848
   },
   {
    "plugin": "FabFilter Pro-L 2",

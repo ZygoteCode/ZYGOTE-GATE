@@ -12,13 +12,15 @@ namespace
     constexpr double kGuardSwitchS = 0.010;
     constexpr double kAdaaEpsilon = 1.0e-7;
     constexpr double kGuardStepHz = 25.0;
-    /** The detection (halfband cascade) and the verification (direct polyphase) interpolators each
-        have a passband error of about 10^(-80/20) = 1e-4 (Kaiser, 80 dB): on a steady signal held
-        exactly at the ceiling by the detection, the verification can read up to ~3e-4 more. Apparent
-        overs below 4e-4 (0.0035 dB, far inside the estimators' accuracy of a few hundredths of a dB)
-        are therefore estimator noise and are not corrected: correcting them modulated every peak of
-        steady tones (measured, v0.2.0 at 48 kHz: 3rd harmonic at -149 dB for 300 Hz). */
-    constexpr double kVerifyTolerance = 4.0e-4;
+    /** The detection (halfband cascade) and the verification (direct polyphase) interpolators differ
+        slightly in their passbands: on a steady signal held exactly at the ceiling by the detection,
+        the verification can read a tiny over that is only estimator noise. Correcting it modulated
+        every peak of steady tones (measured, v0.2.0 at 48 kHz: 3rd harmonic at -149 dB for 300 Hz;
+        the first v0.3 build: -122 dB at 100 Hz). Apparent overs below 5e-5 (0.0004 dB) are not
+        corrected. Measured tolerance sweep (0, 5e-5, 1e-4, 2e-4, 4e-4): 5e-5 is the smallest that
+        removes the modulation (worst THD under limiting -151.9 dB, 100 Hz-3 kHz, 44.1/48/96 kHz),
+        and with it the worst true peak on the stress signals is exactly the one without tolerance. */
+    constexpr double kVerifyTolerance = 5.0e-5;
 
     /** Verification window W_v = max(16, K_v): the correction ramp spans at least the half-length
         of the interpolation kernel. (Tried: 16 at every rate leaves the stress signals unchanged but

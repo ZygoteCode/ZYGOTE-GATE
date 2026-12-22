@@ -100,7 +100,7 @@ detection is always at least 4x). Other settings at each plug-in's defaults.
 
 | Plug-in (version) | Worst true peak on stress signals | THD, 100 Hz, 6 dB GR | SMPTE IMD | Energy 3 ms before a hit | Speech loudness at the ceiling | Latency (samples) | CPU |
 |---|---|---|---|---|---|---|---|
-| **ZYGOTE GATE 0.3** (Standard / Compact TP) | **−0.975 dBTP** | **−168 dB** | −99 dB | **−0.74 dB** | −17.94 LUFS | 216 / **144** | 6.4 % |
+| **ZYGOTE GATE 0.3** (Standard / Compact TP) | **−0.976 dBTP** | **−168 dB** | −99 dB | **−0.74 dB** | −17.94 LUFS | 216 / **144** | 5.9 % |
 | FabFilter Pro-L 2 (2.2.5) | −0.22 dBTP | −59 dB | −45 dB | +11.5 dB | −18.80 LUFS | 3138 | 6.2 % |
 | iZotope Ozone 12 Maximizer (12.0.2) ¹ | +2.86 dBTP | −23 dB | −17 dB | −1.04 dB | −18.80 LUFS | 810 | **0.9 %** |
 | Sonible smart:limit (1.1.6) | −0.55 dBTP | −159 dB | −77 dB | +8.0 dB | **−17.87 LUFS** | 2720 | 8.5 % |

@@ -137,9 +137,12 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
   default, le sessioni e i preset in Compact avrebbero cambiato latenza.
 - **Regressione trovata dal confronto con i concorrenti.** THD sotto riduzione con true peak a 48 kHz −122 dB
   (v0.2 −167.6): la verifica correggeva la differenza di ondulazione tra i due interpolatori a ogni picco. Il
-  difetto c'era già nella v0.2 in forma minore (300 Hz: −149 dB). Tolleranza di 4e-4 sugli sforamenti apparenti:
-  ora < −150 dB ovunque; a 44.1 kHz l'uscita resta entro −90 dB dalla v0.2 (prima di questa correzione era
-  bit-identica su 156/156 preset).
+  difetto c'era già nella v0.2 in forma minore (300 Hz: −149 dB). Prima scelta: tolleranza di 4e-4 sugli
+  sforamenti apparenti; la campagna v0.3 ha poi mostrato il true peak a 8× peggiorato di 0.0026 dB → scansione della
+  tolleranza: 5e-5 basta per la THD (< −150 dB ovunque) e lascia il true peak identico al caso senza tolleranza.
+  Nello stesso giro una "deviazione" della risposta di 0.0074 dB a 20 kHz si è rivelata un artefatto del metodo
+  Welch (il ritardo di gruppo della guardia porta parte di ogni segmento d'uscita fuori dalla sua finestra): con
+  rumore periodico a regime la risposta è piatta entro 0.00005 dB, come nella v0.2.
 - **CPU.** AVX bit-identico a SSE2 implementato, ma da solo non dava un guadagno misurabile: il profilo per blocchi
   (`zygate_perf --components`) mostrava che il costo era nei logaritmi/esponenziali per campione e nei filtri tenuti
   caldi. Ottimizzazioni tutte bit-identiche (verificate con il confronto con la v0.2 e AVX/SSE2).
