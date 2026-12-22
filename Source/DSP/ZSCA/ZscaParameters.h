@@ -223,7 +223,7 @@ struct LimiterParameters
     double softClip           = 0.0;   // 0..1, pre-limiter soft clipper amount
     double transient          = 0.5;   // 0..1, transient-aware trajectory amount
     double link               = 1.0;   // 0..1, stereo link of the limiter
-    bool tpGuard              = true;  // true-peak band guard (low-pass from 0.475 fs, true-peak mode only)
+    bool tpGuard              = true;  // true-peak band guard (low-pass above the audio band, LimiterEngine::tpBandFor; true-peak modes only)
     ReleaseStyle releaseStyle = ReleaseStyle::Mode;
 };
 

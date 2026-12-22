@@ -43,8 +43,9 @@ Standalone
 Run "ZYGOTE GATE.exe" and choose the audio device in its settings.
 
 Notes
-- Latency is reported to the host (about 4.6 ms at 48 kHz with the default settings); it changes
-  only with the lookahead and oversampling settings.
+- Latency is reported to the host: 4.5 ms (216 samples) at 48 kHz with the default settings. It
+  depends on the Latency Mode (Standard, Compact, Compact TP, or Zero = no latency), the lookahead
+  and the oversampling; hosts re-align automatically.
 - The binaries are not code-signed. No Visual C++ redistributable is required.
 - Licence: GNU Affero General Public License v3.0 (LICENSE). The complete corresponding source code
   is available at https://github.com/ZygoteCode/ZYGOTE-GATE (tag v$version).

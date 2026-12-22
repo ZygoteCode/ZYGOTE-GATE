@@ -76,7 +76,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
                "Downward: attenuates below the threshold. Upward: boosts above it (dynamics restoration), up to 12 dB."),
       limCeiling (p.getValueTreeState(), pid::limCeiling, "Ceiling", Role::Limiter, "Maximum output peak (sample peak, or true peak when True Peak is on). Drag the amber line in the history view to move it."),
       limInput (p.getValueTreeState(), pid::limInput, "Input", Role::Limiter, "Drive into the limiter."),
-      limLookahead (p.getValueTreeState(), pid::limLookahead, "Lookahead", Role::Limiter, "Attack window of the limiter (adds latency; in Compact mode shared with the gate lookahead)."),
+      limLookahead (p.getValueTreeState(), pid::limLookahead, "Lookahead", Role::Limiter, "Attack window of the limiter (adds latency; in Compact and Compact TP shared with the gate lookahead)."),
       limRelease (p.getValueTreeState(), pid::limRelease, "Release", Role::Limiter, "Base release time; Transient awareness speeds it up for short peaks and slows it for sustained limiting."),
       limLink (p.getValueTreeState(), pid::limLink, "Link", Role::Limiter, "Stereo link of the limiter. Partial link never raises a channel above its own safe gain."),
       limThreshold (p.getValueTreeState(), pid::limThreshold, "Threshold", Role::Limiter, "Start of soft limiting below the ceiling (equal to the ceiling = hard limiting)."),
@@ -84,10 +84,10 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
       limTransient (p.getValueTreeState(), pid::limTransient, "Transient", Role::Limiter,
                     "Transient-Aware Limiting: shorter attack window and faster release for short high-crest peaks, slower release "
                     "for sustained limiting. The ceiling guarantee is unaffected."),
-      limTruePeak (p.getValueTreeState(), pid::limTruePeak, "TRUE PEAK", "Limit inter-sample (true) peaks (not available in the Compact and Zero latency modes)."),
+      limTruePeak (p.getValueTreeState(), pid::limTruePeak, "TRUE PEAK", "Limit inter-sample (true) peaks in Standard mode (Compact TP always limits true peaks; Compact and Zero limit sample peaks)."),
       limTpGuard (p.getValueTreeState(), pid::limTpGuard, "GUARD",
-                  "True-peak band guard: removes content above 0.475 fs (inaudible at 44.1 kHz and above) so broadband material "
-                  "stays within a few hundredths of a dB of the ceiling."),
+                  "True-peak band guard: flat to 20.45 kHz, removes the content above the audio band (0.475 fs at 44.1 kHz, about "
+                  "21 kHz at higher rates) so broadband material stays within a few hundredths of a dB of the ceiling."),
       limOversampling (p.getValueTreeState(), pid::limOversampling, "Oversampling", "True-peak detection and soft-clip oversampling factor (changes latency)."),
       limReleaseStyle (p.getValueTreeState(), pid::limReleaseStyle, "Release Style",
                        "Mode: the operating mode's release. Clean: low distortion. Smooth: slow, no pumping. Punchy: fast recovery. Dense: loud."),
@@ -114,7 +114,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
       expDetector (p.getValueTreeState(), pid::expDetector, "Exp Detector", "Peak, RMS, or Hybrid (max of RMS and peak - 6 dB)."),
       latencyMode (p.getValueTreeState(), pid::latencyMode, "Latency",
                    "Standard: lookahead + limiter latency. Compact: the sample-peak limiter shares the gate lookahead. "
-                   "Zero: no lookahead, sample peak, 0 samples."),
+                   "Compact TP: the true-peak limiter shares the gate lookahead (3 ms at 48 kHz with 1.5 ms lookahead). Zero: no lookahead, sample peak, 0 samples."),
       scListen (p.getValueTreeState(), pid::scListen, "SC LISTEN", "Listen to the filtered detection signal."),
       bypass (p.getValueTreeState(), pid::bypass, "BYPASS", "Click-free bypass (20 ms crossfade, latency kept)."),
       fixedLatency (p.getValueTreeState(), pid::fixedLatency, "FIXED",
