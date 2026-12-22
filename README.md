@@ -72,7 +72,7 @@ under matched settings and, where marked, with v0.2.0 built from its tag.
 | Noise-floor estimate error (pink noise + speech) | 0.06 dB mean | — |
 | Noise-floor over-estimation on continuous singing / continuous music | none (program untouched, 0.0 dB) | +11 / +27 dB in the first 0.2 build |
 | Limiter maximum sample peak (ceiling −1 dBFS, +6 dB drive) | −1.000 dBFS | −0.64 dBFS (lookahead), +6.65 dBFS (no lookahead) |
-| Limiter true peak, stress signals incl. broadband noise, 4x / 8x (worst of 44.1 / 48 / 96 kHz) | −0.968 / −0.998 dBTP | −0.088 dBTP without the band guard; at 96 kHz 4x: −0.991 (v0.2: −0.968) |
+| Limiter true peak, stress signals incl. broadband noise, 4x / 8x (worst of 44.1 / 48 / 96 kHz) | −0.968 / −0.998 dBTP | −0.385 dBTP without the band guard (as v0.2); at 96 kHz 4x: −0.991 (v0.2: −0.968) |
 | THD, 100 Hz tone limited by 6 dB / SMPTE IMD | −163 dB / −68.8 dB | −50.7 dB / −39.5 dB |
 | THD under true-peak limiting, 100 Hz-3 kHz at 44.1 / 48 / 96 kHz (worst) | **−151.9 dB** | v0.2: −148.9 dB (48 kHz, 300 Hz) |
 | Frequency response, true peak + band guard, 20 Hz-20 kHz (exact, periodic noise) | flat within 0.00005 dB at every rate | v0.2: same |
@@ -93,9 +93,11 @@ limiting halved the voice ducking under plosive pops (−2.79 → −1.18 dB) bu
 during real speech than the wideband expander (see the reports).
 
 What these numbers do **not** show yet: blind listening tests and behaviour in every host. In true-peak mode the band
-guard passes 20 Hz-20.45 kHz within 0.011 dB and removes the content above the audio band (above 0.475 fs at
-44.1 kHz, above 21.35 kHz at 48 kHz); its low-frequency group delay is 0.27 samples at 44.1 kHz and at most
-12.5 µs at any rate (0.59 samples at 48 kHz). At 48 kHz three of the 156 regression renders read up to 0.008 dB higher
+guard passes 20 Hz-20.45 kHz within 0.011 dB and removes the content near Nyquist (above 0.475 fs at 44.1 kHz,
+21.35 kHz at 48 kHz, 39.2 kHz at 96 kHz); its low-frequency group delay is 0.27 samples at 44.1 kHz and at most
+12.5 µs at any rate (0.59 samples at 48 kHz). With the guard off, above 44.1 kHz the true-peak chain uses the
+full-band interpolators of v0.2 with their latency (48 kHz Podcast: 255 samples), so that switch changes the latency
+there. At 48 kHz three of the 156 regression renders read up to 0.008 dB higher
 true peak on the test programme than with v0.2 (none above the v0.2 worst case); many read lower (up to
 0.23 dB).
 

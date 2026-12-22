@@ -28,10 +28,14 @@ namespace zygote::dsp
     Analysis/Reports). Audio band of the true-peak chain (tpBandFor, section 7.2): the guard passes
     20.45 kHz (-0.011 dB) at every sample rate. At 44.1 kHz and below it is the 14th-order design
     stopping at 0.475 fs (v0.2); above, it stops at the lowest frequency >= 20.95 kHz that a design
-    of order <= 16 reaches with a low-frequency group delay <= 12.5 us (21.35 kHz at 48 kHz, 41.35 kHz
+    of order <= 16 reaches with a low-frequency group delay <= 12.5 us (21.35 kHz at 48 kHz, 39.2 kHz
     at 96 kHz), and the interpolators of the detection and the verification are designed for that
     band instead of for 0.465 fs (the oversampler for 20.45 kHz): wider transitions, shorter
-    filters, less latency and CPU, the same accuracy. Switchable, crossfaded (10 ms).
+    filters, less latency and CPU, the same accuracy. Switchable, crossfaded (10 ms). With the guard
+    off nothing removes the content above the audio band, so the interpolators must cover the whole
+    band again: above 44.1 kHz the processor then selects the full-band set (Config::fullBandTp, the
+    v0.2 design, 0.465 fs) at the cost of its longer latency (measured: the audio-band set read
+    bright broadband noise up to 0.46 dB higher than v0.2 at 96 kHz without the guard).
     Gain computer (dB, GR >= 0): with T_eff = min(T, C)
         hard (T_eff = C):  GR = max(0, L - C)
         soft (T_eff < C):  y = T + (C - T) tanh((L - T) / (C - T)) for L > T,  GR = L - y  (> L - C)
@@ -110,6 +114,7 @@ public:
         double link = 1.0;
         Topology topology = Topology::Standard;
         int compactDelay = 0; // Compact: total delay D (clamped to >= W + 2 K_os)
+        bool fullBandTp = false; // true-peak interpolators for the whole band (guard off above 44.1 kHz)
         // strategy
         double releaseSlowFactor = 4.0;
         double releaseFastFactor = 0.35;
@@ -134,10 +139,14 @@ public:
     void setConfig (const Config& c) noexcept;
 
     /** Standard: full latency. Compact: the minimum shared delay D = W + 2 K_os (+ K_tp with true
-        peak); the verification stage of Compact true peak adds compactVerifyLatencyFor. */
+        peak); the verification stage of Compact true peak adds compactVerifyLatencyFor. fullBand:
+        with the full-band true-peak interpolators (see hasFullBandSet). */
     [[nodiscard]] int latencyFor (double lookaheadS, Oversampling os, Topology t = Topology::Standard,
-                                  bool compactTruePeak = false) const noexcept;
-    [[nodiscard]] int compactVerifyLatencyFor (Oversampling os) const noexcept;
+                                  bool compactTruePeak = false, bool fullBand = false) const noexcept;
+    [[nodiscard]] int compactVerifyLatencyFor (Oversampling os, bool fullBand = false) const noexcept;
+    /** True when the audio-band design differs from the full-band one (above 44.1 kHz): only then
+        does Config::fullBandTp select other interpolators (and another latency). */
+    [[nodiscard]] bool hasFullBandSet() const noexcept { return fullBandSet; }
     [[nodiscard]] int latency() const noexcept { return currentLatency; }
     [[nodiscard]] const TpBand& band() const noexcept { return tpBand; }
     /** 0..1: how much of the band guard is in the signal path now (crossfaded switch). */
@@ -169,7 +178,7 @@ private:
         std::array<HalfbandCascadeDown, 3> down;
         DelayLine osBypass;                        // exact delay of the oversampler latency
         Cheby2Lowpass<kGuardMaxOrder / 2> guard;   // true-peak band guard
-        std::array<TruePeakEstimatorHB, 2> tp;     // 4x, 8x detection (halfband cascades)
+        std::array<TruePeakEstimatorHB, 4> tp;     // [audio band 4x, 8x, full band 4x, 8x] detection
         DelayLine audio;                           // TP alignment + lookahead
         DelayLine grDelay;                         // short attack path alignment
         DelayLine compactAlign;                    // Compact: GR alignment to the shared delay
@@ -177,7 +186,7 @@ private:
         SlidingMax releaseHold;                    // holds GR before the release (LF distortion)
         // true-peak verification stage (direct polyphase: storing the input keeps it warm, so it can
         // be skipped while the gain is exactly unity and resume instantly)
-        std::array<TruePeakEstimator, 2> verifyTp;
+        std::array<TruePeakEstimator, 4> verifyTp; // same layout as tp
         DelayLine verifyDelay;
         HoldAverage verifyPath;
         double prevTp = 0.0, grFast = 0.0, grSlow = 0.0, verifyPrevTp = 0.0, verifyGr = 0.0;
@@ -190,7 +199,8 @@ private:
     };
 
     static int osIndex (Oversampling o) noexcept { return o == Oversampling::X2 ? 0 : (o == Oversampling::X4 ? 1 : 2); }
-    [[nodiscard]] int tpIndex() const noexcept { return factor >= 8 ? 1 : 0; }
+    [[nodiscard]] static int tpSlot (int m, bool fullBand) noexcept { return (fullBand ? 2 : 0) + (m >= 8 ? 1 : 0); }
+    [[nodiscard]] int tpIndex() const noexcept { return tpSlot (factor, cfg.fullBandTp && fullBandSet); }
     void updateReleaseCoefficients() noexcept;
     void smoothParameters() noexcept;
     double inputStage (Channel& k, double x) noexcept;
@@ -208,6 +218,7 @@ private:
     int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, verifyTpLatency = 0, osLatency = 0, verifyWindow = 0, currentLatency = 0;
     int compactAudioDelay = 0, compactAlignDelay = 0, compactVerify = 0, osWarmupSamples = 0, osIdleSamples = 0;
     TpBand tpBand;
+    bool fullBandSet = false;
     double drive = 1.0, driveTarget = 1.0, ceilingDb = -1.0, ceilingTarget = -1.0, thresholdDb = -1.0, thresholdTarget = -1.0;
     double aParam = 0.0, aFast = 0.0, aSlow = 0.0, aInt = 0.0, aVerify = 0.0;
     double pkEnv = 0.0, msEnv = 0.0, aPk = 0.0, aMs = 0.0;

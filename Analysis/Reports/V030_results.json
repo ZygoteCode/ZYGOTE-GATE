@@ -726,28 +726,28 @@
  },
  "stereo_image": {
   "link 0 %": {
-   "interchannel_gain_diff_p95_db": 21.0000172877154,
+   "interchannel_gain_diff_p95_db": 21.000017315033777,
    "interchannel_gain_diff_max_db": 26.854021900687766
   },
   "link 50 %": {
-   "interchannel_gain_diff_p95_db": 6.84655015039259,
+   "interchannel_gain_diff_p95_db": 6.8479670680437845,
    "interchannel_gain_diff_max_db": 26.854021900687766
   },
   "link 100 %": {
-   "interchannel_gain_diff_p95_db": 7.199093085851806e-07,
+   "interchannel_gain_diff_p95_db": 7.199051944323959e-07,
    "interchannel_gain_diff_max_db": 1.7762428866961016e-06
   }
  },
  "transients": {
   "ZSCA transient awareness 100 %": {
-   "pre_hit_change_db": -0.08650712777597892,
-   "post_hit_100ms_change_db": -1.5450407700424533,
-   "output_peak_db": -1.1764573476109088
+   "pre_hit_change_db": -0.10350570533392288,
+   "post_hit_100ms_change_db": -1.5315785784806089,
+   "output_peak_db": -1.1564818085187247
   },
   "ZSCA transient awareness 0 %": {
-   "pre_hit_change_db": -0.3912653074680988,
-   "post_hit_100ms_change_db": -1.4969560792419838,
-   "output_peak_db": -1.1764573476109088
+   "pre_hit_change_db": -0.38828715580666,
+   "post_hit_100ms_change_db": -1.4834284286397115,
+   "output_peak_db": -1.1564818085187247
   },
   "Baseline lookahead limiter": {
    "pre_hit_change_db": -0.5436697779652874,
@@ -801,25 +801,25 @@
     "fs": 48000.0,
     "signal": "bright noise bursts",
     "4x, guard on": -0.9755629680412972,
-    "4x, guard off": -0.23970857105576795,
+    "4x, guard off": -0.3850138031457328,
     "8x, guard on": -0.9977140719940285,
-    "8x, guard off": -0.24620089088236174
+    "8x, guard off": -0.38639250978570155
    },
    {
     "fs": 48000.0,
     "signal": "sine 11.025 kHz + noise",
     "4x, guard on": -0.9864106473077229,
-    "4x, guard off": -0.516572256385847,
+    "4x, guard off": -0.5134766127163071,
     "8x, guard on": -0.9981311080805809,
-    "8x, guard off": -0.517882895497317
+    "8x, guard off": -0.5147966734357258
    },
    {
     "fs": 48000.0,
     "signal": "sine 15.5 kHz AM",
     "4x, guard on": -0.9992981748062155,
-    "4x, guard off": -0.999363160131725,
+    "4x, guard off": -0.9998319341273683,
     "8x, guard on": -0.9993336866036295,
-    "8x, guard off": -0.9993977460674032
+    "8x, guard off": -0.9998688494794494
    },
    {
     "fs": 48000.0,
@@ -833,33 +833,33 @@
     "fs": 48000.0,
     "signal": "speech + drive",
     "4x, guard on": -0.9993150360359584,
-    "4x, guard off": -0.9955630514979547,
+    "4x, guard off": -0.9960297498539851,
     "8x, guard on": -0.9993154921552799,
-    "8x, guard off": -0.9954895987941298
+    "8x, guard off": -0.9959648063687153
    },
    {
     "fs": 96000.0,
     "signal": "bright noise bursts",
     "4x, guard on": -0.9910411613005212,
-    "4x, guard off": -0.08839457177663501,
+    "4x, guard off": -0.5434878672197899,
     "8x, guard on": -0.9990804752589952,
-    "8x, guard off": -0.08911199219574184
+    "8x, guard off": -0.5465231418669408
    },
    {
     "fs": 96000.0,
     "signal": "sine 11.025 kHz + noise",
     "4x, guard on": -0.9950926914250775,
-    "4x, guard off": -0.5312352273051526,
+    "4x, guard off": -0.6035921316569377,
     "8x, guard on": -0.9996546843279686,
-    "8x, guard off": -0.5370043258799956
+    "8x, guard off": -0.6128539614818548
    },
    {
     "fs": 96000.0,
     "signal": "sine 15.5 kHz AM",
     "4x, guard on": -1.0004681850099018,
-    "4x, guard off": -1.0002987484102217,
+    "4x, guard off": -0.9996945409326348,
     "8x, guard on": -1.0003839281308244,
-    "8x, guard off": -1.0002795018350177
+    "8x, guard off": -0.9996753164915541
    },
    {
     "fs": 96000.0,
@@ -873,16 +873,16 @@
     "fs": 96000.0,
     "signal": "speech + drive",
     "4x, guard on": -0.9997891729098016,
-    "4x, guard off": -0.9637910253037121,
+    "4x, guard off": -0.9810302306798403,
     "8x, guard on": -0.999785417397588,
-    "8x, guard off": -0.9829732448309337
+    "8x, guard off": -0.9972848059038626
    }
   ],
   "summary": {
    "4x, guard on": -0.9682882250415665,
-   "4x, guard off": -0.08839457177663501,
+   "4x, guard off": -0.3850138031457328,
    "8x, guard on": -0.9977140719940285,
-   "8x, guard off": -0.08911199219574184
+   "8x, guard off": -0.38639250978570155
   }
  },
  "latency_modes": {
@@ -912,9 +912,9 @@
    "ms": 0.0
   },
   "Standard, fixed latency": {
-   "reported_samples": 1081,
-   "measured_samples": 1081,
-   "ms": 22.52
+   "reported_samples": 1120,
+   "measured_samples": 1120,
+   "ms": 23.33
   }
  },
  "loudness_accuracy": {
@@ -962,6 +962,7 @@
    "fs": 44100.0,
    "mode": "Standard",
    "os": "1x",
+   "guard": true,
    "v020": 243,
    "v030": 243,
    "measured": 243
@@ -970,6 +971,7 @@
    "fs": 44100.0,
    "mode": "Standard",
    "os": "4x",
+   "guard": true,
    "v020": 307,
    "v030": 307,
    "measured": 307
@@ -978,6 +980,7 @@
    "fs": 44100.0,
    "mode": "Standard",
    "os": "8x",
+   "guard": true,
    "v020": 310,
    "v030": 310,
    "measured": 310
@@ -986,6 +989,7 @@
    "fs": 44100.0,
    "mode": "Compact",
    "os": "1x",
+   "guard": true,
    "v020": 66,
    "v030": 66,
    "measured": 66
@@ -994,6 +998,7 @@
    "fs": 44100.0,
    "mode": "Compact",
    "os": "4x",
+   "guard": true,
    "v020": 130,
    "v030": 130,
    "measured": 130
@@ -1002,6 +1007,7 @@
    "fs": 44100.0,
    "mode": "Compact",
    "os": "8x",
+   "guard": true,
    "v020": 132,
    "v030": 132,
    "measured": 132
@@ -1010,38 +1016,61 @@
    "fs": 44100.0,
    "mode": "Compact TP",
    "os": "1x",
+   "guard": true,
    "v020": null,
    "v030": 177,
-   "measured": 177
+   "measured": 177.0
   },
   {
    "fs": 44100.0,
    "mode": "Compact TP",
    "os": "4x",
+   "guard": true,
    "v020": null,
    "v030": 241,
-   "measured": 241
+   "measured": 241.0
   },
   {
    "fs": 44100.0,
    "mode": "Compact TP",
    "os": "8x",
+   "guard": true,
    "v020": null,
    "v030": 244,
-   "measured": 244
+   "measured": 244.0
   },
   {
    "fs": 44100.0,
    "mode": "Zero",
    "os": "1x",
+   "guard": true,
    "v020": 0,
    "v030": 0,
    "measured": 0
   },
   {
+   "fs": 44100.0,
+   "mode": "Standard",
+   "os": "1x",
+   "guard": false,
+   "v020": 243,
+   "v030": 243,
+   "measured": 243
+  },
+  {
+   "fs": 44100.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "guard": false,
+   "v020": null,
+   "v030": 177,
+   "measured": 177
+  },
+  {
    "fs": 48000.0,
    "mode": "Standard",
    "os": "1x",
+   "guard": true,
    "v020": 255,
    "v030": 216,
    "measured": 216
@@ -1050,6 +1079,7 @@
    "fs": 48000.0,
    "mode": "Standard",
    "os": "4x",
+   "guard": true,
    "v020": 319,
    "v030": 262,
    "measured": 262
@@ -1058,6 +1088,7 @@
    "fs": 48000.0,
    "mode": "Standard",
    "os": "8x",
+   "guard": true,
    "v020": 322,
    "v030": 265,
    "measured": 265
@@ -1066,6 +1097,7 @@
    "fs": 48000.0,
    "mode": "Compact",
    "os": "1x",
+   "guard": true,
    "v020": 72,
    "v030": 72,
    "measured": 72
@@ -1074,6 +1106,7 @@
    "fs": 48000.0,
    "mode": "Compact",
    "os": "4x",
+   "guard": true,
    "v020": 136,
    "v030": 118,
    "measured": 118
@@ -1082,6 +1115,7 @@
    "fs": 48000.0,
    "mode": "Compact",
    "os": "8x",
+   "guard": true,
    "v020": 138,
    "v030": 120,
    "measured": 120
@@ -1090,38 +1124,61 @@
    "fs": 48000.0,
    "mode": "Compact TP",
    "os": "1x",
+   "guard": true,
    "v020": null,
    "v030": 144,
-   "measured": 144
+   "measured": 144.0
   },
   {
    "fs": 48000.0,
    "mode": "Compact TP",
    "os": "4x",
+   "guard": true,
    "v020": null,
    "v030": 190,
-   "measured": 190
+   "measured": 190.0
   },
   {
    "fs": 48000.0,
    "mode": "Compact TP",
    "os": "8x",
+   "guard": true,
    "v020": null,
    "v030": 193,
-   "measured": 193
+   "measured": 193.0
   },
   {
    "fs": 48000.0,
    "mode": "Zero",
    "os": "1x",
+   "guard": true,
    "v020": 0,
    "v030": 0,
    "measured": 0
   },
   {
+   "fs": 48000.0,
+   "mode": "Standard",
+   "os": "1x",
+   "guard": false,
+   "v020": 255,
+   "v030": 255,
+   "measured": 255
+  },
+  {
+   "fs": 48000.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "guard": false,
+   "v020": null,
+   "v030": 183,
+   "measured": 183
+  },
+  {
    "fs": 96000.0,
    "mode": "Standard",
    "os": "1x",
+   "guard": true,
    "v020": 399,
    "v030": 335,
    "measured": 335
@@ -1130,6 +1187,7 @@
    "fs": 96000.0,
    "mode": "Standard",
    "os": "4x",
+   "guard": true,
    "v020": 463,
    "v030": 349,
    "measured": 349
@@ -1138,6 +1196,7 @@
    "fs": 96000.0,
    "mode": "Standard",
    "os": "8x",
+   "guard": true,
    "v020": 466,
    "v030": 352,
    "measured": 352
@@ -1146,6 +1205,7 @@
    "fs": 96000.0,
    "mode": "Compact",
    "os": "1x",
+   "guard": true,
    "v020": 144,
    "v030": 144,
    "measured": 144
@@ -1154,6 +1214,7 @@
    "fs": 96000.0,
    "mode": "Compact",
    "os": "4x",
+   "guard": true,
    "v020": 208,
    "v030": 158,
    "measured": 158
@@ -1162,6 +1223,7 @@
    "fs": 96000.0,
    "mode": "Compact",
    "os": "8x",
+   "guard": true,
    "v020": 210,
    "v030": 160,
    "measured": 160
@@ -1170,33 +1232,55 @@
    "fs": 96000.0,
    "mode": "Compact TP",
    "os": "1x",
+   "guard": true,
    "v020": null,
    "v030": 191,
-   "measured": 191
+   "measured": 191.0
   },
   {
    "fs": 96000.0,
    "mode": "Compact TP",
    "os": "4x",
+   "guard": true,
    "v020": null,
    "v030": 205,
-   "measured": 205
+   "measured": 205.0
   },
   {
    "fs": 96000.0,
    "mode": "Compact TP",
    "os": "8x",
+   "guard": true,
    "v020": null,
    "v030": 208,
-   "measured": 208
+   "measured": 208.0
   },
   {
    "fs": 96000.0,
    "mode": "Zero",
    "os": "1x",
+   "guard": true,
    "v020": 0,
    "v030": 0,
    "measured": 0
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Standard",
+   "os": "1x",
+   "guard": false,
+   "v020": 399,
+   "v030": 399,
+   "measured": 399
+  },
+  {
+   "fs": 96000.0,
+   "mode": "Compact TP",
+   "os": "1x",
+   "guard": false,
+   "v020": null,
+   "v030": 255,
+   "measured": 255
   }
  ],
  "tp_rates": [

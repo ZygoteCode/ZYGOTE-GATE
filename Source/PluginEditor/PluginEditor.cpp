@@ -86,8 +86,9 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
                     "for sustained limiting. The ceiling guarantee is unaffected."),
       limTruePeak (p.getValueTreeState(), pid::limTruePeak, "TRUE PEAK", "Limit inter-sample (true) peaks in Standard mode (Compact TP always limits true peaks; Compact and Zero limit sample peaks)."),
       limTpGuard (p.getValueTreeState(), pid::limTpGuard, "GUARD",
-                  "True-peak band guard: flat to 20.45 kHz, removes the content above the audio band (0.475 fs at 44.1 kHz, about "
-                  "21 kHz at higher rates) so broadband material stays within a few hundredths of a dB of the ceiling."),
+                  "True-peak band guard: flat to 20.45 kHz, removes the content near Nyquist that no short filter can interpolate, so "
+                  "broadband material stays within a few hundredths of a dB of the ceiling. Off: the true-peak chain covers the "
+                  "whole band, as in v0.2 (more latency above 44.1 kHz)."),
       limOversampling (p.getValueTreeState(), pid::limOversampling, "Oversampling", "True-peak detection and soft-clip oversampling factor (changes latency)."),
       limReleaseStyle (p.getValueTreeState(), pid::limReleaseStyle, "Release Style",
                        "Mode: the operating mode's release. Clean: low distortion. Smooth: slow, no pumping. Punchy: fast recovery. Dense: loud."),

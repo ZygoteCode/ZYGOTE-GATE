@@ -160,6 +160,15 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
   sopra la v0.2; true peak oltre il ceiling al massimo 0.0133 dB contro 0.0166 dB della v0.2; a 48 kHz 3 render su
   156 leggono fino a 0.008 dB di true peak in più (nessuno oltre il caso peggiore della v0.2), molti fino a 0.23 dB
   in meno.
+- **Regressione trovata nella revisione finale: guardia spenta.** Il confronto guardia accesa/spenta della campagna
+  mostrava, solo con la guardia spenta, il true peak peggiore della v0.2 a 48 e 96 kHz (rumore brillante a 96 kHz:
+  −0.088 contro −0.543 dBTP; 48 kHz −0.240 contro −0.385): senza guardia il contenuto sopra la banda audio arriva agli
+  interpolatori, che ora erano progettati solo per la banda audio. Correzione: il limiter prepara anche il set a banda
+  intera della v0.2 e il processore lo usa con la guardia spenta in Standard e Compact TP sopra 44.1 kHz (latenza della
+  v0.2 in quel caso; l'interruttore diventa un cambio di latenza, come l'oversampling). Verificato: con la guardia
+  accesa uscita bit-identica alla build precedente su tutti i preset; con la guardia spenta 96 kHz −0.960 dBTP invece
+  di −0.517 (test). Anche la tabella delle latenze misurava con la guardia spenta: ora con la guardia accesa (true
+  peak spento, o pendenza di fase meno il ritardo della guardia in Compact TP), più righe a guardia spenta.
 - **Revisione finale dei testi**: i tooltip di Latency, Lookahead, TRUE PEAK e GUARD descrivevano ancora la v0.2
   (niente Compact TP, guardia "da 0.475 fs") → aggiornati prima della build finale; nota di installazione con la
   latenza della v0.3.

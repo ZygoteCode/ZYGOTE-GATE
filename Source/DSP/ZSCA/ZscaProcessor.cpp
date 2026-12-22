@@ -54,7 +54,9 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
 
     limiter.prepare (fs, kMaxChannels);
     const int maxGate = (int) std::ceil (kMaxLookaheadS * fs);
-    const int maxLimiter = limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8);
+    const int maxLimiter = std::max (limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8),
+                                     limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8,
+                                                         LimiterEngine::Topology::Standard, false, true));
     maxLatency = maxGate + maxLimiter;
     for (auto& c : ch)
     {
@@ -166,16 +168,22 @@ ZscaProcessor::LatencyPlan ZscaProcessor::planFor (const ZscaParameters& p) cons
     }
     l.compact = p.latencyMode != LatencyMode::Standard;
     l.compactTruePeak = p.latencyMode == LatencyMode::CompactTp;
+    // With the band guard off nothing removes the content above the audio band: above 44.1 kHz the
+    // true-peak chain (Standard and Compact TP) then uses its full-band interpolators (the v0.2 design).
+    l.fullBandTp = limiter.hasFullBandSet() && ! p.limiter.tpGuard
+                   && (p.latencyMode == LatencyMode::Standard || p.latencyMode == LatencyMode::CompactTp);
     if (l.compact)
     {
         l.limiterLatency = std::max (l.gateLookahead, limiter.latencyFor (l.limiterLookaheadS, l.oversampling,
-                                                                          LimiterEngine::Topology::Compact, l.compactTruePeak));
-        l.compactVerify = l.compactTruePeak ? limiter.compactVerifyLatencyFor (l.oversampling) : 0;
+                                                                          LimiterEngine::Topology::Compact, l.compactTruePeak,
+                                                                          l.fullBandTp));
+        l.compactVerify = l.compactTruePeak ? limiter.compactVerifyLatencyFor (l.oversampling, l.fullBandTp) : 0;
         l.total = l.limiterLatency + l.compactVerify;
     }
     else
     {
-        l.limiterLatency = limiter.latencyFor (l.limiterLookaheadS, l.oversampling);
+        l.limiterLatency = limiter.latencyFor (l.limiterLookaheadS, l.oversampling, LimiterEngine::Topology::Standard, false,
+                                               l.fullBandTp);
         l.total = l.gateLookahead + l.limiterLatency;
     }
     l.output = p.fixedLatency ? std::max (maxLatency, l.total) : l.total;
@@ -189,6 +197,7 @@ void ZscaProcessor::keepLatencyFields (ZscaParameters& dst, const ZscaParameters
     dst.fixedLatency = src.fixedLatency;
     dst.limiter.lookaheadMs = src.limiter.lookaheadMs;
     dst.limiter.oversampling = src.limiter.oversampling;
+    dst.limiter.tpGuard = src.limiter.tpGuard; // selects the true-peak interpolators above 44.1 kHz
 }
 
 void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
@@ -210,7 +219,7 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
     const auto plan = planFor (target);
     const bool latencyChange = plan.gateLookahead != gateLookahead || plan.total != totalLatency || plan.output != outputLatency
                                || plan.compact != compact || plan.limiterLatency != limiterLatency
-                               || plan.compactVerify != compactVerify
+                               || plan.compactVerify != compactVerify || plan.fullBandTp != fullBandTp
                                || plan.oversampling != planFor (active).oversampling;
     targetLatency = plan.output;
     if (latencyChange)
@@ -298,6 +307,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.link = (plan.compact && active.stereoMode == StereoMode::MidSide && preparedChannels == 2) ? 1.0 : clamp01 (l.link);
     lc.topology = plan.compact ? LimiterEngine::Topology::Compact : LimiterEngine::Topology::Standard;
     lc.compactDelay = plan.compact ? plan.limiterLatency : 0;
+    lc.fullBandTp = plan.fullBandTp;
     lc.releaseSlowFactor = s.releaseSlowFactor;
     lc.releaseFastFactor = s.releaseFastFactor;
     lc.shortWindowFraction = s.shortWindowFraction;
@@ -311,6 +321,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
         gateLookahead = plan.gateLookahead;
         limiterLatency = plan.limiterLatency;
         compactVerify = plan.compactVerify;
+        fullBandTp = plan.fullBandTp;
         totalLatency = plan.total;
         outputLatency = plan.output;
         padDelay = std::max (0, outputLatency - totalLatency);

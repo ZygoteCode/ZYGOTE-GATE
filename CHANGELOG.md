@@ -38,6 +38,11 @@ reference) went from 0.017 to 0.013 dB.
   399 -> 335. Worst true peak equal or better at every rate (96 kHz 4x: -0.968 -> -0.991 dBTP). The guard's
   low-frequency group delay is kept at or below 12.5 us (a steeper design was measured and rejected: 3 samples of
   delay at 96 kHz would have hurt parallel mixing and delta listen). 44.1 kHz latency unchanged.
+- **Band guard off above 44.1 kHz**: nothing then removes the content above the audio band, so the true-peak
+  chain switches to its full-band interpolators (the v0.2 design) with the v0.2 latency (48 kHz Podcast: 255
+  samples) and the v0.2 accuracy. (In development the audio-band interpolators without the guard read bright
+  broadband noise at 96 kHz up to 0.46 dB higher than v0.2.) Above 44.1 kHz the GUARD switch therefore changes the
+  latency, with the same short fade as the oversampling control; at 44.1 kHz it is unchanged.
 - **True-peak verification ignores its own estimation noise** (apparent overs below 0.0004 dB): before, it
   corrected tiny differences between its interpolator and the detection's at every peak of steady tones (v0.2 at
   48 kHz: 3rd harmonic at -149 dB for a 300 Hz tone under limiting). THD under limiting is now below -150 dB at

@@ -90,9 +90,11 @@ preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780
 - **Threshold**: inizio del limiting morbido sotto il ceiling (uguale al ceiling = limiting duro).
 - **Soft Clip**: clipper morbido sovracampionato e anti-aliasato prima del limiter. **Transient**:
   Transient-Aware Limiting.
-- **TRUE PEAK** e **GUARD**: con la band guard il contenuto oltre la banda audio (da 20.95 kHz a 44.1 kHz, da
-  21.35 kHz a 48 kHz) viene tolto davanti alla detection, così anche il rumore a banda larga resta entro pochi
-  centesimi di dB dal ceiling; sotto 20.45 kHz la risposta è piatta.
+- **TRUE PEAK** e **GUARD**: con la band guard il contenuto vicino a Nyquist (da 20.95 kHz a 44.1 kHz, da
+  21.35 kHz a 48 kHz, da 39.2 kHz a 96 kHz) viene tolto davanti alla detection, così anche il rumore a banda larga
+  resta entro pochi centesimi di dB dal ceiling; sotto 20.45 kHz la risposta è piatta. Con la guardia spenta la catena
+  true peak copre tutta la banda come nella v0.2: sopra 44.1 kHz ha la latenza della v0.2 (48 kHz, Podcast: 255
+  campioni invece di 216), quindi lì l'interruttore GUARD cambia la latenza (breve dissolvenza, come l'oversampling).
 - **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo). Cambia la latenza. Senza soft
   clip serve solo a passare al rilevamento 8×: per il true peak 1× è già sovracampionato 4×.
 - **Release Style**: Mode (quello del modo), Clean (poca distorsione), Smooth (lento, senza pompaggio), Punchy

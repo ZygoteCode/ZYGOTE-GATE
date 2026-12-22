@@ -71,7 +71,8 @@ void LimiterEngine::prepare (double sampleRate, int numChannels)
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
     channelsPrepared = std::clamp (numChannels, 1, kMaxChannels);
     tpBand = tpBandFor (fs);
-    const double tpStop = (tpBand.tpPass == kTpPassEdge) ? kTpStopEdge : 1.0 - tpBand.tpPass;
+    fullBandSet = tpBand.tpPass != kTpPassEdge;
+    const double tpStop = fullBandSet ? 1.0 - tpBand.tpPass : kTpStopEdge;
     const int maxWindow = (int) std::ceil (kMaxLookaheadS * fs) + 2;
     int maxOs = 0;
     for (auto& c : ch)
@@ -88,8 +89,17 @@ void LimiterEngine::prepare (double sampleRate, int numChannels)
         c.tp[1].prepare (8, kTpAttenuationDb, tpBand.tpPass);
         c.verifyTp[0].prepare (4, kTpAttenuationDb, tpBand.tpPass, tpStop);
         c.verifyTp[1].prepare (8, kTpAttenuationDb, tpBand.tpPass, tpStop);
-        const int maxTp = std::max (c.tp[0].latency(), c.tp[1].latency());
-        const int maxTpV = std::max (c.verifyTp[0].latency(), c.verifyTp[1].latency());
+        // full-band set (the v0.2 design), selected with the guard off above 44.1 kHz
+        c.tp[2].prepare (4, kTpAttenuationDb, kTpPassEdge);
+        c.tp[3].prepare (8, kTpAttenuationDb, kTpPassEdge);
+        c.verifyTp[2].prepare (4, kTpAttenuationDb, kTpPassEdge, kTpStopEdge);
+        c.verifyTp[3].prepare (8, kTpAttenuationDb, kTpPassEdge, kTpStopEdge);
+        int maxTp = 0, maxTpV = 0;
+        for (std::size_t i = 0; i < c.tp.size(); ++i)
+        {
+            maxTp = std::max (maxTp, c.tp[i].latency());
+            maxTpV = std::max (maxTpV, c.verifyTp[i].latency());
+        }
         c.audio.prepare (maxWindow + maxTp + 2);
         c.grDelay.prepare (maxWindow + 2);
         c.compactAlign.prepare (maxWindow + 2);
@@ -150,21 +160,22 @@ void LimiterEngine::reset() noexcept
     updateReleaseCoefficients();
 }
 
-int LimiterEngine::latencyFor (double lookaheadS, Oversampling os, Topology t, bool compactTruePeak) const noexcept
+int LimiterEngine::latencyFor (double lookaheadS, Oversampling os, Topology t, bool compactTruePeak, bool fullBand) const noexcept
 {
     const int m = oversamplingFactor (os);
     const int w = std::clamp ((int) std::lround (lookaheadS * fs), 0, (int) std::ceil (kMaxLookaheadS * fs));
     const int osLat = (m > 1) ? ch[0].up[(std::size_t) osIndex (os)].latency() + ch[0].down[(std::size_t) osIndex (os)].latency() : 0;
-    const int tpLat = ch[0].tp[m >= 8 ? 1 : 0].latency();
+    const auto slot = (std::size_t) tpSlot (m, fullBand && fullBandSet);
+    const int tpLat = ch[0].tp[slot].latency();
     if (t == Topology::Compact)
         return osLat + w + (compactTruePeak ? tpLat : 0);
-    const int tpvLat = ch[0].verifyTp[m >= 8 ? 1 : 0].latency();
+    const int tpvLat = ch[0].verifyTp[slot].latency();
     return osLat + tpLat + w + tpvLat + verifyWindowFor (tpvLat);
 }
 
-int LimiterEngine::compactVerifyLatencyFor (Oversampling os) const noexcept
+int LimiterEngine::compactVerifyLatencyFor (Oversampling os, bool fullBand) const noexcept
 {
-    const int tpvLat = ch[0].verifyTp[oversamplingFactor (os) >= 8 ? 1 : 0].latency();
+    const int tpvLat = ch[0].verifyTp[(std::size_t) tpSlot (oversamplingFactor (os), fullBand && fullBandSet)].latency();
     return tpvLat + verifyWindowFor (tpvLat);
 }
 

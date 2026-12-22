@@ -255,8 +255,22 @@ passante a quell'arresto (invece di 0.465 fs) e l'oversampler a 20.45 kHz: trans
 A 48 kHz: arresto 21.35 kHz, ordine 16, 12.3 µs, `K_tp` da 39 a 26, `K_v` da 36 a 23. Il vincolo sul ritardo nasce
 da una misura: senza, a 96 kHz il progetto più ripido ritardava le basse di 3 campioni (33 µs) con 10 campioni di
 dispersione nella banda audio (somme in parallelo e delta listen peggiori della v0.2). Misurato: true peak peggiore
-uguale o migliore a ogni frequenza (96 kHz 4×: da −0.968 a −0.991 dBTP; rumore denso limitato di 9 dB a 48 kHz 4×:
-da −0.992 a −0.993), latenza del limiter a 48 kHz 4× da 247 a 190 campioni, a 96 kHz da 319 a 205.
+uguale o migliore a ogni frequenza sui segnali di stress (96 kHz 4×: da −0.968 a −0.991 dBTP; rumore denso limitato di
+9 dB a 48 kHz 4×: da −0.992 a −0.993), latenza del limiter a 48 kHz 4× da 247 a 190 campioni, a 96 kHz da 319 a 205.
+Arresti per frequenza: 21.35 kHz a 48 kHz (ordine 16), 36.65 kHz a 88.2 kHz e 39.2 kHz a 96 kHz (ordine 8), 64.25 kHz
+a 176.4 kHz e 67.92 kHz a 192 kHz (ordine 6).
+
+**Guardia spenta sopra 44.1 kHz: interpolatori a banda intera.** Senza guardia niente toglie il contenuto sopra la banda
+audio, e gli interpolatori progettati per quella banda lo leggono male: nella prima build v0.3 il rumore brillante a
+96 kHz senza guardia arrivava a −0.088 dBTP contro −0.543 della v0.2 (48 kHz: −0.240 contro −0.385). Per questo il
+limiter tiene pronto anche il set a banda intera della v0.2 (`tp`/`verifyTp` [2..3], bordi 0.465 / 0.535 fs) e il
+processore lo seleziona con la guardia spenta in Standard e Compact TP (`LatencyPlan::fullBandTp`, `Config::fullBandTp`):
+precisione e latenza della v0.2 in quel caso (48 kHz Podcast 255 campioni, 96 kHz 399), mentre con la guardia accesa
+restano quelle nuove. Sopra 44.1 kHz l'interruttore della guardia è quindi un cambio di latenza (dissolvenza di 5 ms,
+come l'oversampling); a 44.1 kHz e sotto i due set coincidono e la guardia resta una dissolvenza di 10 ms senza cambio
+di latenza. In Compact (sample peak) e Zero la catena true peak non entra nella latenza e la guardia non la cambia.
+L'oversampler del soft clip resta progettato per la banda audio con la guardia in entrambi gli stati: non entra nella
+stima del true peak.
 
 ### 7.3 Attacco: garanzia senza sforamento
 `HoldAverage`: massimo mobile su `W+1` campioni seguito da media mobile su `W+1`. Con l'audio ritardato di `W`,

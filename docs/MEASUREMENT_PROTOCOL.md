@@ -60,17 +60,25 @@ respiro successivo).
 - Picchi massimi (sample e true peak) su segnali di stress a 44.1/48/96 kHz con +6 dB di drive: rumore brillante a
   burst, seno 11.025 kHz + rumore, seno 15.5 kHz modulato, impulsi, parlato. Requisito: sample peak ≤ ceiling sempre;
   true peak ≤ ceiling + 0.05 dB con la band guard (anche per rumore fino a Nyquist); senza guardia il rumore a banda
-  larga sfora (misurato fino a +0.6 dB). Confronto guardia accesa/spenta a 4× e 8×.
+  larga sfora (misurato fino a +0.6 dB). Confronto guardia accesa/spenta a 4× e 8×, contro la v0.2.0 a ogni
+  frequenza (v0.3: con la guardia spenta sopra 44.1 kHz la catena usa il set a banda intera della v0.2 e deve dare gli
+  stessi valori).
 - THD con 6 dB di riduzione (100 Hz, 1 kHz) e IMD SMPTE (60 Hz + 7 kHz, 4:1).
-- Risposta in frequenza senza riduzione (sweep 20 Hz-20 kHz, −12 dBFS) e latenza per oversampling 1×/4×/8×.
+- Risposta in frequenza senza riduzione e latenza per oversampling 1×/4×/8× (v0.3: rumore bianco periodico, un periodo
+  a regime, Y/X esatto per bin; il metodo Welch su segmenti corti legge il ritardo di gruppo della guardia come una
+  perdita di qualche millesimo di dB vicino a 20 kHz).
 - Transienti: variazione di energia nei 3 ms prima e nei 100 ms dopo ogni colpo (burst percussivi).
 
 ### Sistema
 - Tutte le 8 combinazioni di moduli: uscita finita, nessuna allocazione, invarianza alla dimensione dei blocchi (test).
 - Stereo: differenza di guadagno tra i canali (p95, massimo) su segnale asimmetrico per link 0/50/100 %.
 - Neutralità: tutti i moduli spenti ⇒ ingresso ritardato della latenza, bit per bit (test, anche in 5.1).
-- Latenza: ritardo misurato di un impulso = latenza riportata per Standard (band guard spenta: il passa-basso IIR
-  sparge un impulso su due campioni), Compact, Zero e latenza fissa (test e report).
+- Latenza: ritardo misurato di un impulso = latenza riportata per Standard, Compact, Zero e latenza fissa (test e
+  report). Il passa-basso IIR della guardia sparge un impulso su due campioni: dalla v0.3 Standard e Compact si misurano
+  con la guardia accesa e il true peak spento (guardia fuori dal percorso, stessa latenza: in Standard la latenza non
+  dipende dall'interruttore true peak); Compact TP con la guardia nel percorso come ritardo alle basse frequenze
+  (pendenza della fase 50 Hz-1 kHz) meno il ritardo di gruppo della guardia; la guardia spenta sopra 44.1 kHz ha la
+  sua latenza (set a banda intera) e si misura a parte.
 
 ### 4.6 Funzioni del gate (v0.2)
 - Consonanti: vocale, 150 ms di silenzio, burst acuto debole (25 ms, −47 dBFS RMS) sotto la soglia di riapertura;

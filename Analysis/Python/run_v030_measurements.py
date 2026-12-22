@@ -54,26 +54,102 @@ def with_renderer(exe):
     return _C()
 
 
+def guard_delay_samples(fs: float) -> float:
+    """Low-frequency group delay (samples) of the band guard the limiter designs at fs: the same
+    band selection (LimiterEngine::tpBandFor) and Chebyshev-II design (Cheby2Lowpass::design), in
+    Python. Used to read the integer latency of paths that keep the guard in the signal."""
+    import math
+
+    def design(order, att, stop):
+        n = 2 * (order // 2)
+        eps = 1.0 / math.sqrt(10 ** (att / 10.0) - 1.0)
+        mu = math.asinh(1.0 / eps) / n
+        ws = 2.0 * math.tan(math.pi * stop)
+        bil = lambda z: (2.0 + z) / (2.0 - z)
+        sos = []
+        for k in range(order // 2):
+            th = math.pi * (2 * k + 1) / (2 * n)
+            q = complex(-math.sinh(mu) * math.sin(th), math.cosh(mu) * math.cos(th))
+            pole, zero = bil(ws / q), bil(complex(0.0, ws / math.cos(th)))
+            b = [1.0, -2 * zero.real, abs(zero) ** 2]
+            a = [1.0, -2 * pole.real, abs(pole) ** 2]
+            g = (1 + a[1] + a[2]) / sum(b)
+            sos.append([x * g for x in b] + a)
+        return sos
+
+    def gd(sos):
+        return sum((b1 + 2 * b2) / (b0 + b1 + b2) - (a1 + 2 * a2) / (1 + a1 + a2) for b0, b1, b2, _, a1, a2 in sos)
+
+    order, stop = 14, 0.475
+    if 20947.5 < 0.475 * fs - 1e-6:
+        wp = math.tan(math.pi * 20450.0 / fs)
+        v = math.acosh(math.sqrt((10 ** 8 - 1) / (10 ** (0.1 * 0.0111) - 1)))
+        hz = 20947.5
+        while hz < 0.475 * fs:
+            n = math.ceil(v / math.acosh(math.tan(math.pi * hz / fs) / wp))
+            n += n & 1
+            if n <= 16 and gd(design(n, 80.0, hz / fs)) / fs <= 12.5e-6:
+                order, stop = n, hz / fs
+                break
+            hz += 25.0
+    return gd(design(order, 80.0, stop))
+
+
+def lf_delay_samples(y: np.ndarray, pos: int, fs: float) -> float:
+    """Delay of an impulse response at 50 Hz-1 kHz (unwrapped phase slope), in samples."""
+    h = y[pos: pos + 16384]
+    H = np.fft.rfft(h, 1 << 17)
+    f = np.fft.rfftfreq(1 << 17, 1.0 / fs)
+    band = (f > 50.0) & (f < 1000.0)
+    slope = np.polyfit(2 * np.pi * f[band], np.unwrap(np.angle(H[band])), 1)[0]
+    return float(-slope * fs)
+
+
 def latency_table():
-    """Reported latency (= measured impulse delay, checked) of the Podcast defaults per mode and rate."""
+    """Reported latency of the Podcast defaults per mode and rate, checked against the measured
+    delay of an impulse. Standard and Compact: guard on (the default band) with true peak off, so the
+    guard is out of the path and the delay is an integer (Standard does not change latency with the
+    true-peak switch). Compact TP keeps the guard in the path: its delay at low frequencies minus the
+    guard's group delay. Guard-off rows: the full-band interpolators selected above 44.1 kHz."""
     rows = []
     for fs in (44100.0, 48000.0, 96000.0):
-        x = np.zeros((1, int(0.2 * fs)))
+        x = np.zeros((1, int(0.3 * fs)))
         x[0, 3000] = 0.25
-        for lm in ("Standard", "Compact", "Compact TP", "Zero"):
-            for os_ in ("1x", "4x", "8x"):
-                if lm == "Zero" and os_ != "1x":
-                    continue
-                st = {"defaults": "Podcast", "gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.input": 0, "lim.tpGuard": 0, "latencyMode": lm, "lim.os": os_}
-                old = None
-                if lm != "Compact TP" and REF.exists():
-                    with with_renderer(REF):
-                        old = render.render("zsca", x, fs, st).latency
-                r = render.render("zsca", x, fs, st)
-                delay = int(np.argmax(np.abs(r.raw_output[0]))) - 3000
-                rows.append({"fs": fs, "mode": lm, "os": os_, "v020": old, "v030": r.latency, "measured": delay})
+        cases = [(lm, os_, 1) for lm in ("Standard", "Compact", "Compact TP", "Zero") for os_ in ("1x", "4x", "8x")
+                 if not (lm == "Zero" and os_ != "1x")]
+        cases += [("Standard", "1x", 0), ("Compact TP", "1x", 0)]
+        for lm, os_, guard in cases:
+            st = {"defaults": "Podcast", "gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.input": 0, "lim.tpGuard": guard,
+                  "lim.truePeak": 0 if (guard and lm != "Compact TP") else 1, "latencyMode": lm, "lim.os": os_}
+            old = None
+            if lm != "Compact TP" and REF.exists():
+                with with_renderer(REF):
+                    old = render.render("zsca", x, fs, st).latency
+            r = render.render("zsca", x, fs, st)
+            if lm == "Compact TP" and guard:
+                measured = round(lf_delay_samples(r.raw_output[0], 3000, fs) - guard_delay_samples(fs), 2)
+            else:
+                measured = int(np.argmax(np.abs(r.raw_output[0]))) - 3000
+            rows.append({"fs": fs, "mode": lm, "os": os_, "guard": bool(guard), "v020": old, "v030": r.latency, "measured": measured})
     RESULTS["latency_table"] = rows
     return rows
+
+
+def latency_modes_v030():
+    """v0.2's latency-mode table (48 kHz, Podcast defaults, lookahead 1.5 ms), with the guard on
+    and true peak off for the integer-delay check (the default band; see latency_table)."""
+    out = {}
+    x = np.zeros((1, int(0.3 * FS)))
+    x[0, 2000] = 0.25
+    for label, extra in [("Standard, true peak 1x", {"latencyMode": "Standard"}), ("Standard, 4x", {"latencyMode": "Standard", "lim.os": "4x"}),
+                         ("Standard, 8x", {"latencyMode": "Standard", "lim.os": "8x"}), ("Compact (sample peak)", {"latencyMode": "Compact"}),
+                         ("Zero", {"latencyMode": "Zero"}), ("Standard, fixed latency", {"latencyMode": "Standard", "fixedLatency": 1})]:
+        st = {"defaults": "Podcast", "gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.input": 0, "lim.tpGuard": 1, "lim.truePeak": 0, **extra}
+        r = render.render("zsca", x, FS, st)
+        delay = int(np.argmax(np.abs(r.raw_output[0]))) - 2000
+        out[label] = {"reported_samples": r.latency, "measured_samples": delay, "ms": round(1000.0 * r.latency / FS, 2)}
+    RESULTS["latency_modes"] = out
+    return out
 
 
 def tp_rates():
@@ -183,12 +259,15 @@ fmt = V020["fmt"]
 def section_v030():
     L = ["\n# Novità v0.3\n"]
     L.append("## Latenza per modalità e frequenza di campionamento (preset Podcast, lookahead 1.5 ms + finestra 1.5 ms)\n")
-    L.append("Banda guard spenta per la verifica a ritardo intero: la latenza riportata coincide con il ritardo misurato dell'impulso "
-             "in ogni riga.\n")
-    L.append("| fs | Modalità | OS | v0.2.0 | v0.3 | ms (v0.3) | Misurata |\n|---|---|---|---|---|---|---|")
+    L.append("Misurata = ritardo dell'impulso. Standard e Compact con la guardia accesa (banda di default) e il true peak spento, così "
+             "la guardia è fuori dal percorso e il ritardo è intero (in Standard la latenza non dipende dall'interruttore true peak); "
+             "Compact TP con la guardia nel percorso: ritardo alle basse frequenze (pendenza della fase, 50 Hz-1 kHz) meno il ritardo "
+             "di gruppo della guardia. Righe 'guardia spenta': sopra 44.1 kHz la catena true peak usa gli interpolatori a banda intera "
+             "della v0.2.\n")
+    L.append("| fs | Modalità | OS | Guardia | v0.2.0 | v0.3 | ms (v0.3) | Misurata |\n|---|---|---|---|---|---|---|---|")
     for r in RESULTS["latency_table"]:
-        L.append(f"| {r['fs'] / 1000:.1f} kHz | {r['mode']} | {r['os']} | {r['v020'] if r['v020'] is not None else '-'} | {r['v030']} | "
-                 f"{1000 * r['v030'] / r['fs']:.2f} | {r['measured']} |")
+        L.append(f"| {r['fs'] / 1000:.1f} kHz | {r['mode']} | {r['os']} | {'accesa' if r.get('guard', True) else 'spenta'} | "
+                 f"{r['v020'] if r['v020'] is not None else '-'} | {r['v030']} | {1000 * r['v030'] / r['fs']:.2f} | {r['measured']} |")
     L.append("\n## True peak per frequenza di campionamento (ceiling -1 dBTP, riferimento FFT 32x)\n")
     L.append("Segnali di stress di M12 con +6 dB di drive; 'rumore denso' = sinusoide 11.025 kHz + rumore bianco con +9 dB di drive.\n")
     L.append("| fs | OS | Stress v0.2.0 | Stress v0.3 | Rumore denso v0.2.0 | Rumore denso v0.3 | Compact TP v0.3 (stress) |\n|---|---|---|---|---|---|---|")
@@ -356,8 +435,9 @@ def main():
     steps = [M12[n] for n in ("gate_thresholds", "gate_timing", "gate_clicks", "speech_corpus_comparison", "expander_curve", "floor_tracking",
                               "limiter_peaks", "limiter_distortion")]
     steps += [limiter_response_and_latency]
-    steps += [V020[n] for n in ("stereo_image", "transient_preservation", "limiter_peaks_guard", "latency_modes",
-                                "loudness_accuracy", "consonant_cue", "duck_mode", "adaptive_threshold", "ceiling_safe_output")]
+    steps += [V020[n] for n in ("stereo_image", "transient_preservation", "limiter_peaks_guard")]
+    steps += [latency_modes_v030]
+    steps += [V020[n] for n in ("loudness_accuracy", "consonant_cue", "duck_mode", "adaptive_threshold", "ceiling_safe_output")]
     # CPU: the alternated v0.2/v0.3 comparison (cpu_v030.json) replaces the single, load-dependent run
     RESULTS["cpu_raw"] = "see the section 'CPU' below: v0.2.0 and v0.3 alternated (run_cpu_comparison.py)"
     steps += [latency_table, tp_rates, response_rates, delta_guard]

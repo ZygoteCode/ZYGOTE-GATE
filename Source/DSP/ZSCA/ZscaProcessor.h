@@ -118,6 +118,7 @@ private:
         int gateLookahead = 0;   // samples
         int limiterLatency = 0;  // Standard: limiter latency; Compact: the shared delay D
         int compactVerify = 0;   // Compact TP: verification stage after the shared delay
+        bool fullBandTp = false; // guard off above 44.1 kHz: full-band true-peak interpolators (more latency)
         int total = 0;           // processing latency
         int output = 0;          // reported latency (total, or the maximum with fixed latency)
         Oversampling oversampling = Oversampling::X1;
@@ -159,6 +160,7 @@ private:
     int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0, compactVerify = 0;
     int outputLatency = 0, padDelay = 0, maxLatency = 0;
     bool compact = false;
+    bool fullBandTp = false;
     double fade = 1.0, fadeStep = 0.0;
     bool reconfigurePending = false;
     DelayLine preGain;   // ceiling-safe output: pre-limiter gain history (compensation)

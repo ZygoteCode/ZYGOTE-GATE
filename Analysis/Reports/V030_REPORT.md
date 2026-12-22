@@ -89,8 +89,8 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 
 ## Transienti (burst percussivi, circa 6 dB di riduzione; band guard spenta: la metrica d'energia conterebbe anche il rumore bianco sopra la banda audio tolto dalla guardia)
 
-- ZSCA transient awareness 100 %: 3 ms prima del colpo -0.09 dB, 100 ms dopo -1.55 dB, picco in uscita -1.18 dBFS
-- ZSCA transient awareness 0 %: 3 ms prima del colpo -0.39 dB, 100 ms dopo -1.50 dB, picco in uscita -1.18 dBFS
+- ZSCA transient awareness 100 %: 3 ms prima del colpo -0.10 dB, 100 ms dopo -1.53 dB, picco in uscita -1.16 dBFS
+- ZSCA transient awareness 0 %: 3 ms prima del colpo -0.39 dB, 100 ms dopo -1.48 dB, picco in uscita -1.16 dBFS
 - Baseline lookahead limiter: 3 ms prima del colpo -0.54 dB, 100 ms dopo -1.16 dB, picco in uscita -0.90 dBFS
 
 
@@ -100,9 +100,9 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 | Configurazione | True peak max (dBTP, riferimento FFT 32x) |
 |---|---|
 | 4x, guard on | -0.968 |
-| 4x, guard off | -0.088 |
+| 4x, guard off | -0.385 |
 | 8x, guard on | -0.998 |
-| 8x, guard off | -0.089 |
+| 8x, guard off | -0.386 |
 
 ## Modalità di latenza (48 kHz, preset Podcast, lookahead 1.5 ms)
 
@@ -113,7 +113,7 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 | Standard, 8x | 265 | 265 | 5.52 |
 | Compact (sample peak) | 72 | 72 | 1.5 |
 | Zero | 0 | 0 | 0.0 |
-| Standard, fixed latency | 1081 | 1081 | 22.52 |
+| Standard, fixed latency | 1120 | 1120 | 23.33 |
 
 ## Loudness (meter integrato del plugin, casi EBU Tech 3341)
 
@@ -149,40 +149,46 @@ Misurata con v0.2.0 e v0.3 alternati sulla stessa macchina: vedi la sezione CPU 
 
 ## Latenza per modalità e frequenza di campionamento (preset Podcast, lookahead 1.5 ms + finestra 1.5 ms)
 
-Banda guard spenta per la verifica a ritardo intero: la latenza riportata coincide con il ritardo misurato dell'impulso in ogni riga.
+Misurata = ritardo dell'impulso. Standard e Compact con la guardia accesa (banda di default) e il true peak spento, così la guardia è fuori dal percorso e il ritardo è intero (in Standard la latenza non dipende dall'interruttore true peak); Compact TP con la guardia nel percorso: ritardo alle basse frequenze (pendenza della fase, 50 Hz-1 kHz) meno il ritardo di gruppo della guardia. Righe 'guardia spenta': sopra 44.1 kHz la catena true peak usa gli interpolatori a banda intera della v0.2.
 
-| fs | Modalità | OS | v0.2.0 | v0.3 | ms (v0.3) | Misurata |
-|---|---|---|---|---|---|---|
-| 44.1 kHz | Standard | 1x | 243 | 243 | 5.51 | 243 |
-| 44.1 kHz | Standard | 4x | 307 | 307 | 6.96 | 307 |
-| 44.1 kHz | Standard | 8x | 310 | 310 | 7.03 | 310 |
-| 44.1 kHz | Compact | 1x | 66 | 66 | 1.50 | 66 |
-| 44.1 kHz | Compact | 4x | 130 | 130 | 2.95 | 130 |
-| 44.1 kHz | Compact | 8x | 132 | 132 | 2.99 | 132 |
-| 44.1 kHz | Compact TP | 1x | - | 177 | 4.01 | 177 |
-| 44.1 kHz | Compact TP | 4x | - | 241 | 5.46 | 241 |
-| 44.1 kHz | Compact TP | 8x | - | 244 | 5.53 | 244 |
-| 44.1 kHz | Zero | 1x | 0 | 0 | 0.00 | 0 |
-| 48.0 kHz | Standard | 1x | 255 | 216 | 4.50 | 216 |
-| 48.0 kHz | Standard | 4x | 319 | 262 | 5.46 | 262 |
-| 48.0 kHz | Standard | 8x | 322 | 265 | 5.52 | 265 |
-| 48.0 kHz | Compact | 1x | 72 | 72 | 1.50 | 72 |
-| 48.0 kHz | Compact | 4x | 136 | 118 | 2.46 | 118 |
-| 48.0 kHz | Compact | 8x | 138 | 120 | 2.50 | 120 |
-| 48.0 kHz | Compact TP | 1x | - | 144 | 3.00 | 144 |
-| 48.0 kHz | Compact TP | 4x | - | 190 | 3.96 | 190 |
-| 48.0 kHz | Compact TP | 8x | - | 193 | 4.02 | 193 |
-| 48.0 kHz | Zero | 1x | 0 | 0 | 0.00 | 0 |
-| 96.0 kHz | Standard | 1x | 399 | 335 | 3.49 | 335 |
-| 96.0 kHz | Standard | 4x | 463 | 349 | 3.64 | 349 |
-| 96.0 kHz | Standard | 8x | 466 | 352 | 3.67 | 352 |
-| 96.0 kHz | Compact | 1x | 144 | 144 | 1.50 | 144 |
-| 96.0 kHz | Compact | 4x | 208 | 158 | 1.65 | 158 |
-| 96.0 kHz | Compact | 8x | 210 | 160 | 1.67 | 160 |
-| 96.0 kHz | Compact TP | 1x | - | 191 | 1.99 | 191 |
-| 96.0 kHz | Compact TP | 4x | - | 205 | 2.14 | 205 |
-| 96.0 kHz | Compact TP | 8x | - | 208 | 2.17 | 208 |
-| 96.0 kHz | Zero | 1x | 0 | 0 | 0.00 | 0 |
+| fs | Modalità | OS | Guardia | v0.2.0 | v0.3 | ms (v0.3) | Misurata |
+|---|---|---|---|---|---|---|---|
+| 44.1 kHz | Standard | 1x | accesa | 243 | 243 | 5.51 | 243 |
+| 44.1 kHz | Standard | 4x | accesa | 307 | 307 | 6.96 | 307 |
+| 44.1 kHz | Standard | 8x | accesa | 310 | 310 | 7.03 | 310 |
+| 44.1 kHz | Compact | 1x | accesa | 66 | 66 | 1.50 | 66 |
+| 44.1 kHz | Compact | 4x | accesa | 130 | 130 | 2.95 | 130 |
+| 44.1 kHz | Compact | 8x | accesa | 132 | 132 | 2.99 | 132 |
+| 44.1 kHz | Compact TP | 1x | accesa | - | 177 | 4.01 | 177.0 |
+| 44.1 kHz | Compact TP | 4x | accesa | - | 241 | 5.46 | 241.0 |
+| 44.1 kHz | Compact TP | 8x | accesa | - | 244 | 5.53 | 244.0 |
+| 44.1 kHz | Zero | 1x | accesa | 0 | 0 | 0.00 | 0 |
+| 44.1 kHz | Standard | 1x | spenta | 243 | 243 | 5.51 | 243 |
+| 44.1 kHz | Compact TP | 1x | spenta | - | 177 | 4.01 | 177 |
+| 48.0 kHz | Standard | 1x | accesa | 255 | 216 | 4.50 | 216 |
+| 48.0 kHz | Standard | 4x | accesa | 319 | 262 | 5.46 | 262 |
+| 48.0 kHz | Standard | 8x | accesa | 322 | 265 | 5.52 | 265 |
+| 48.0 kHz | Compact | 1x | accesa | 72 | 72 | 1.50 | 72 |
+| 48.0 kHz | Compact | 4x | accesa | 136 | 118 | 2.46 | 118 |
+| 48.0 kHz | Compact | 8x | accesa | 138 | 120 | 2.50 | 120 |
+| 48.0 kHz | Compact TP | 1x | accesa | - | 144 | 3.00 | 144.0 |
+| 48.0 kHz | Compact TP | 4x | accesa | - | 190 | 3.96 | 190.0 |
+| 48.0 kHz | Compact TP | 8x | accesa | - | 193 | 4.02 | 193.0 |
+| 48.0 kHz | Zero | 1x | accesa | 0 | 0 | 0.00 | 0 |
+| 48.0 kHz | Standard | 1x | spenta | 255 | 255 | 5.31 | 255 |
+| 48.0 kHz | Compact TP | 1x | spenta | - | 183 | 3.81 | 183 |
+| 96.0 kHz | Standard | 1x | accesa | 399 | 335 | 3.49 | 335 |
+| 96.0 kHz | Standard | 4x | accesa | 463 | 349 | 3.64 | 349 |
+| 96.0 kHz | Standard | 8x | accesa | 466 | 352 | 3.67 | 352 |
+| 96.0 kHz | Compact | 1x | accesa | 144 | 144 | 1.50 | 144 |
+| 96.0 kHz | Compact | 4x | accesa | 208 | 158 | 1.65 | 158 |
+| 96.0 kHz | Compact | 8x | accesa | 210 | 160 | 1.67 | 160 |
+| 96.0 kHz | Compact TP | 1x | accesa | - | 191 | 1.99 | 191.0 |
+| 96.0 kHz | Compact TP | 4x | accesa | - | 205 | 2.14 | 205.0 |
+| 96.0 kHz | Compact TP | 8x | accesa | - | 208 | 2.17 | 208.0 |
+| 96.0 kHz | Zero | 1x | accesa | 0 | 0 | 0.00 | 0 |
+| 96.0 kHz | Standard | 1x | spenta | 399 | 399 | 4.16 | 399 |
+| 96.0 kHz | Compact TP | 1x | spenta | - | 255 | 2.66 | 255 |
 
 ## True peak per frequenza di campionamento (ceiling -1 dBTP, riferimento FFT 32x)
 

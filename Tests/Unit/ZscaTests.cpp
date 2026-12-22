@@ -725,6 +725,16 @@ TEST_CASE ("Reported latency equals the measured delay of an impulse", "[zsca]")
     s[1000] = 0.25f;
     const auto out = render (p, s, s, fs);
     CHECK ((int) argmaxAbs (out.l) - 1000 == out.latency);
+    // With the guard on (the default) and true peak off the guard is out of the signal path while the
+    // latency is the true-peak one (Standard does not change latency with the true-peak switch).
+    p.limiter.tpGuard = true;
+    p.limiter.truePeak = false;
+    const auto on = render (p, s, s, fs);
+    CHECK ((int) argmaxAbs (on.l) - 1000 == on.latency);
+    if (fs > 44100.0)
+        CHECK (on.latency < out.latency); // the audio-band interpolators are shorter
+    else
+        CHECK (on.latency == out.latency);
 }
 
 TEST_CASE ("Compact and Zero latency modes: latency, alignment and ceiling", "[zsca][limiter][latency]")
@@ -1031,13 +1041,13 @@ TEST_CASE ("Compact TP: latency, alignment and the true-peak ceiling with the ga
     p.latencyMode = LatencyMode::CompactTp;
     p.gate.enabled = p.expander.enabled = false;
     p.limiter.inputDb = 0.0;
-    p.limiter.tpGuard = false; // integer delay for the impulse
+    p.limiter.tpGuard = false; // integer delay for the impulse (above 44.1 kHz: the full-band interpolators)
     p.limiter.oversampling = os;
     LimiterEngine lim;
     lim.prepare (fs, 2);
     const int la = (int) std::lround (p.lookaheadMs * 1.0e-3 * fs);
-    const int expected = std::max (la, lim.latencyFor (p.limiter.lookaheadMs * 1.0e-3, os, LimiterEngine::Topology::Compact, true))
-                         + lim.compactVerifyLatencyFor (os);
+    const int expected = std::max (la, lim.latencyFor (p.limiter.lookaheadMs * 1.0e-3, os, LimiterEngine::Topology::Compact, true, true))
+                         + lim.compactVerifyLatencyFor (os, true);
     Signal s ((std::size_t) (0.2 * fs), 0.0f);
     s[1000] = 0.25f;
     const auto imp = render (p, s, s, fs);
@@ -1094,6 +1104,74 @@ TEST_CASE ("Band of the true-peak chain: v0.2 at 44.1 kHz, shorter filters above
         lim.prepare (fs, 2);
         CHECK (lim.latencyFor (0.0015, Oversampling::X4) < (int) std::lround (0.0015 * fs) + 64 + 39 + 36 + 36);
     }
+}
+
+TEST_CASE ("Band guard off above 44.1 kHz: the full-band true-peak interpolators of v0.2", "[zsca][limiter][truepeak][latency]")
+{
+    // Without the guard nothing removes the content above the audio band, which the audio-band
+    // interpolators misread (measured in v0.3 development: bright noise up to 0.46 dB higher than
+    // v0.2.0 at 96 kHz). Above 44.1 kHz the guard switch therefore also selects the full-band set
+    // (the v0.2 design) and its latency; at 44.1 kHz both sets are the same.
+    {
+        LimiterEngine lim;
+        lim.prepare (44100.0, 2);
+        CHECK_FALSE (lim.hasFullBandSet());
+        CHECK (lim.latencyFor (0.0015, Oversampling::X4)
+               == lim.latencyFor (0.0015, Oversampling::X4, LimiterEngine::Topology::Standard, false, true));
+    }
+    {
+        LimiterEngine lim;
+        lim.prepare (48000.0, 2);
+        REQUIRE (lim.hasFullBandSet());
+        CHECK (lim.latencyFor (0.0015, Oversampling::X1) == 144);
+        CHECK (lim.latencyFor (0.0015, Oversampling::X1, LimiterEngine::Topology::Standard, false, true) == 183); // v0.2.0
+    }
+    // The processor: Podcast at 48 kHz, 216 samples with the guard, 255 (v0.2.0) without.
+    auto p = modeDefaults (ZscaMode::Podcast);
+    p.limiter.enabled = true;
+    const Signal z ((std::size_t) (0.05 * 48000.0), 0.0f);
+    CHECK (render (p, z, z, 48000.0).latency == 216);
+    p.limiter.tpGuard = false;
+    CHECK (render (p, z, z, 48000.0).latency == 255);
+    p.latencyMode = LatencyMode::CompactTp;
+    const int compactOff = render (p, z, z, 48000.0).latency;
+    p.limiter.tpGuard = true;
+    CHECK (render (p, z, z, 48000.0).latency == 144);
+    CHECK (compactOff > 144);
+    p.latencyMode = LatencyMode::Compact; // sample peak: the guard does not change the latency
+    const int compactOn = render (p, z, z, 48000.0).latency;
+    p.limiter.tpGuard = false;
+    CHECK (render (p, z, z, 48000.0).latency == compactOn);
+
+    // Accuracy without the guard at 96 kHz, broadband noise up to Nyquist: the full-band set reads
+    // the peaks the audio-band set misses.
+    const double fs = 96000.0;
+    const Signal noise = whiteNoise (fs, 1.0, -9.0, 77);
+    auto run = [&] (bool fullBand) {
+        LimiterEngine lim;
+        lim.prepare (fs, 1);
+        LimiterEngine::Config c;
+        c.inputDb = 12.0;
+        c.thresholdDb = c.ceilingDb = -1.0;
+        c.truePeak = true;
+        c.tpGuard = false;
+        c.oversampling = Oversampling::X1;
+        c.fullBandTp = fullBand;
+        lim.setConfig (c);
+        lim.reset();
+        Signal out;
+        out.reserve (noise.size());
+        for (const float v : noise)
+        {
+            double x = v;
+            lim.process (&x, 1);
+            out.push_back ((float) x);
+        }
+        return referenceTruePeakDb (Signal (out.begin() + (long) (0.1 * fs), out.end()));
+    };
+    const double full = run (true), audio = run (false);
+    INFO ("guard off, 96 kHz: full-band set " << full << " dBTP, audio-band set " << audio << " dBTP");
+    CHECK (full < audio - 0.1);
 }
 
 TEST_CASE ("AVX and SSE2 kernels give bit-identical output", "[zsca][simd]")
