@@ -155,4 +155,12 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
 - **Confronto con i concorrenti.** Host VST3 proprio (`zygate_host`): la nostra latenza veniva letta prima
   dell'aggiornamento (timer 4 Hz sul message thread) → dispatch loop prima della lettura. Waves non misurabile: la
   WaveShell 16.7 cerca `WMIC.exe`, assente su questo Windows 11, e si blocca durante la scansione.
+- **Regressione finale** (motore definitivo, 468 render: ogni preset e modalità a 44.1/48/96 kHz): a 44.1 kHz 51/156
+  bit-identici, gli altri entro −101 dB (solo la tolleranza della verifica); nessun sample peak sopra il ceiling o
+  sopra la v0.2; true peak oltre il ceiling al massimo 0.0133 dB contro 0.0166 dB della v0.2; a 48 kHz 3 render su
+  156 leggono fino a 0.008 dB di true peak in più (nessuno oltre il caso peggiore della v0.2), molti fino a 0.23 dB
+  in meno.
+- **Revisione finale dei testi**: i tooltip di Latency, Lookahead, TRUE PEAK e GUARD descrivevano ancora la v0.2
+  (niente Compact TP, guardia "da 0.475 fs") → aggiornati prima della build finale; nota di installazione con la
+  latenza della v0.3.
 

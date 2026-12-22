@@ -8,7 +8,9 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 Third release: the owner's v0.3 list (voice-aware gate, true peak in the low-latency mode, lower latency,
 multiband limiter only if measured useful, AVX with automatic CPU dispatch, measured comparison with other
 plug-ins). Every change was checked against v0.2.0 itself: its renderer is built from the git tag and every
-factory preset is rendered by both (`Analysis/Python/run_regression_vs_v020.py`).
+factory preset and latency mode is rendered by both at 44.1, 48 and 96 kHz (`Analysis/Python/run_regression_vs_v020.py`,
+468 renders): no sample peak above the ceiling or above v0.2, and the largest true peak over the ceiling (32x
+reference) went from 0.017 to 0.013 dB.
 
 ### Added
 - **Voice Focus** (gate, 0-100 %, default 0 % = the v0.2 gate): the gate listens for voicing (the periodicity of
@@ -45,7 +47,9 @@ factory preset is rendered by both (`Analysis/Python/run_regression_vs_v020.py`)
   cannot act, the crest-factor logarithms only inside the 6-12 dB range that matters, true-peak refinement skipped
   where it cannot reach the threshold, a fast path in the sliding maximum, one logarithm per detector with a full
   stereo link, floor-tracker window and bias updates only on change, the soft-clip oversampler idle while the soft
-  clipper is off, and the output true-peak meter only while the editor is open.
+  clipper is off, and the output true-peak meter only while the editor is open. Measured with v0.2 and v0.3
+  alternated on the same machine: Podcast preset -9 % (about -21 % with the editor closed), limiter with true
+  peak 8x -40 %, all modules off -20 %, no configuration slower.
 
 ### Fixed
 - **Delta listen of the limiter in true-peak mode** held the band guard's phase response (audible high-frequency

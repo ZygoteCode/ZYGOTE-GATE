@@ -52,6 +52,13 @@ riproducibili; ciò che manca è elencato esplicitamente.
 ## Aperti dopo v0.3.0
 - Waves: verificare in una DAW (la shell richiede WMIC.exe).
 - IMD: Sonible pure:limit misura −110 dB contro −99 dB (inudibili entrambi).
+- Rumori nelle pause: il gate a rete neurale (Accentize VoiceGate 2) toglie molto di più (eventi −17.7…−20.4 dB
+  contro −4.4 dB di Voice Focus) con 107 ms di latenza e 5-9 volte la CPU; un'alternativa deterministica a bassa
+  latenza (per esempio un espansore spettrale guidato dalla sonorità) va studiata e misurata prima di adottarla.
+- CPU: Ozone 12 Maximizer e IK Brickwall usano meno CPU (0.9 / 2.5 % contro 5.9 %), senza tenere il true peak.
+- Loudness: Sonible smart:limit è 0.07 LU più forte allo stesso ceiling.
+- True peak a 48 kHz: 3 render di regressione su 468 leggono fino a 0.008 dB più della v0.2 (nessuno oltre il caso
+  peggiore della v0.2).
 - Ricerca stereo linking, psicoacustica degli artefatti, metodologia dei listening test (filone M1 interrotto).
 - Ascolti in cieco a loudness allineata su registrazioni reali.
 - Test negli host dell'utente; validatori esterni (pluginval, Steinberg VST3 validator) da scaricare previa approvazione.
