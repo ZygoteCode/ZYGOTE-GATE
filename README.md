@@ -191,7 +191,7 @@ Requirements: Visual Studio 2026 (or 2022) with the C++ workload (its bundled CM
 
 ```powershell
 .\scripts\fetch_dependencies.ps1   # JUCE 9.0.7 and Catch2 3.16.1 into External/
-.\scripts\build.ps1                # Release build + all tests (58 test cases incl. real VST3 hosting)
+.\scripts\build.ps1                # Release build + all tests (64 test cases incl. real VST3 hosting)
 .\scripts\package_release.ps1      # release archives in dist/
 ```
 
