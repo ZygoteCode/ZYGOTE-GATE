@@ -112,10 +112,13 @@ Il renderer della v0.2.0 è compilato dal tag git (solo la libreria DSP e `zygat
 corrente su un programma di 6 s (parole sintetiche su rumore, rumore rosa forte, burst percussivi, sweep fino a
 20 kHz) per ogni preset di fabbrica (limiter attivo) e per le modalità di latenza, a 44.1, 48 e 96 kHz: uscite
 allineate ognuna con la propria latenza riportata, bit-identiche o profondità della differenza, picco sample e true
-peak (32×). Usato dopo ogni modifica del motore. v0.3: a 44.1 kHz tutti i 156 preset restano bit-identici fino alla
-tolleranza della verifica true peak (DSP_MATHEMATICS 7.6), dopo la quale restano entro −90 dB con true peak entro
-0.001 dB; a 48 e 96 kHz le differenze vengono dalla banda guard (fase sopra pochi kHz, latenza) e il true peak non
-peggiora mai.
+peak (32×). Usato dopo ogni modifica del motore. v0.3 finale (468 render): a 44.1 kHz tutti i 156 casi erano
+bit-identici fino alla tolleranza della verifica true peak (DSP_MATHEMATICS 7.6); con la tolleranza 51 restano
+bit-identici e gli altri differiscono al massimo di −101 dB, true peak entro 0.0003 dB. A 48 e 96 kHz le differenze
+vengono dalla banda guard (fase e ritardo frazionario: la differenza campione per campione, fino a −2.4 dB, misura lo
+sweep sopra pochi kHz, non il livello). True peak: 3 casi su 468 più alti di oltre 0.001 dB (a 48 kHz, al massimo
+0.0083 dB), miglioramenti fino a 0.23 dB; true peak oltre il ceiling (Standard, limiter e true peak attivi) al
+massimo 0.0133 dB contro 0.0166 dB della v0.2.0; nessun sample peak sopra il ceiling o sopra la v0.2.0.
 
 ### 4.12 Voice Focus (`run_voice_gate.py`)
 Parlato PTDB-TUG (canale microfono a 48 kHz) con la sonorità di riferimento del laringografo (file REF, 10 ms:

@@ -51,14 +51,15 @@ contradictory gain changes. ZYGOTE GATE is built around the **ZYGOTE Signal Cont
   the whole true-peak chain is designed for the audio band instead of a fixed fraction of the sample rate: shorter
   filters, lower latency at 48 kHz and above, equal or better accuracy.
 
-## Measured results (v0.2.0)
+## Measured results (v0.3.0)
 
-All numbers come from `Analysis/Python/run_v020_measurements.py` (full report:
-[`Analysis/Reports/V020_REPORT.md`](Analysis/Reports/V020_REPORT.md)) and from the studies it collects, on
-deterministic synthetic signals and on real recordings (PTDB-TUG speech and VocalSet singing with added noise),
-compared with textbook baseline processors implemented in the same code base under matched settings.
+All numbers come from `Analysis/Python/run_v030_measurements.py`, which repeats the whole v0.2 campaign on the
+v0.3 engine and adds the v0.3 measurements (full report: [`Analysis/Reports/V030_REPORT.md`](Analysis/Reports/V030_REPORT.md)),
+and from the studies it collects, on deterministic synthetic signals and on real recordings (PTDB-TUG speech and
+VocalSet singing with added noise), compared with textbook baseline processors implemented in the same code base
+under matched settings and, where marked, with v0.2.0 built from its tag.
 
-| Measurement | ZYGOTE GATE | Baseline / before |
+| Measurement | ZYGOTE GATE 0.3 | Baseline / before |
 |---|---|---|
 | Gate open / close threshold (set −50 / −56 dBFS, peak detector) | −50.00 / −55.65 dBFS | — |
 | Gate attack / hold / release (set 1 / 50 / 100 ms) | 0.98 / 50.00 / 99.81 ms | — |
@@ -66,24 +67,37 @@ compared with textbook baseline processors implemented in the same code base und
 | Speech corpus, late word tails (threshold −38 dBFS, hold 30 ms) | −0.00 dB | −0.57 dB (gate), −2.35 dB (expander) |
 | Speech corpus, breaths (Breath 60 %) / noise in pauses | −2.1 dB / −39.9 dB | −7.0 dB / −40.0 dB |
 | Speech corpus, gate open/close transitions per second | 0.93 | 2.15 |
-| Expander static curve vs theory | ≤ 0.11 dB error | — |
+| **Voice Focus 100 %** (Podcast Complete, held-out PTDB-TUG speakers): clicks, knocks and rustles between words / pause noise / consonant onsets / gate switching | **−5.10 dB / −9.54 dB** / −0.33 dB / **0.35 per s** | Voice Focus 0 %: −0.40 / −4.27 / −0.07 dB / 0.72 per s |
+| Expander static curve vs theory | ≤ 0.09 dB error | v0.2: ≤ 0.11 dB |
 | Noise-floor estimate error (pink noise + speech) | 0.06 dB mean | — |
-| Noise-floor over-estimation on continuous singing / continuous music (new test) | none (program untouched, 0.0 dB) | +11 / +27 dB in the first 0.2 build (soft passages −9 dB) |
+| Noise-floor over-estimation on continuous singing / continuous music | none (program untouched, 0.0 dB) | +11 / +27 dB in the first 0.2 build |
 | Limiter maximum sample peak (ceiling −1 dBFS, +6 dB drive) | −1.000 dBFS | −0.64 dBFS (lookahead), +6.65 dBFS (no lookahead) |
-| Limiter true peak, stress signals incl. broadband noise, 4x / 8x | −0.968 / −0.998 dBTP | −0.385 dBTP without the band guard (v0.1: up to +0.71 dB over) |
+| Limiter true peak, stress signals incl. broadband noise, 4x / 8x (worst of 44.1 / 48 / 96 kHz) | −0.968 / −0.998 dBTP | −0.088 dBTP without the band guard; at 96 kHz 4x: −0.991 (v0.2: −0.968) |
 | THD, 100 Hz tone limited by 6 dB / SMPTE IMD | −163 dB / −68.8 dB | −50.7 dB / −39.5 dB |
-| Energy change 3 ms before a drum hit (lookahead pre-dip) | −0.10 dB | −0.54 dB |
+| THD under true-peak limiting, 100 Hz-3 kHz at 44.1 / 48 / 96 kHz (worst) | **−151.9 dB** | v0.2: −148.9 dB (48 kHz, 300 Hz) |
+| Frequency response, true peak + band guard, 20 Hz-20 kHz (exact, periodic noise) | flat within 0.00005 dB at every rate | v0.2: same |
+| Energy change 3 ms before a drum hit (lookahead pre-dip) | −0.09 dB | −0.54 dB |
+| Limiter Delta listen with nothing to limit (true peak + guard, noise at −30 dBFS) | silent (−327 dB) | v0.2: only 1.1 dB below the signal |
 | Positive output gain (+6 dB) after a −1 dBFS limiter | −1.00 dBFS (Safe Output) | about +5 dBFS (gain after the limiter) |
-| Integrated loudness, EBU Tech 3341 cases | within 0.1 LU | — |
+| Integrated loudness, EBU Tech 3341 cases 1 / 3 (target −23 LUFS) | −22.99 / −23.01 LUFS | — |
 | Soft-clipper aliasing (7.3 kHz, 1x, 6 dB over the clip level) | −57.6 / −67.3 dB | −32.7 / −45.5 dB without ADAA |
-| Latency at 48 kHz: Standard / Compact / Zero | 255 / 72 / 0 samples | v0.1: 222 (Standard only) |
-| CPU, Podcast defaults, same busy machine back to back | −44 % vs the first 0.2 build | — |
+| Latency at 48 kHz: Standard / Compact / **Compact TP** / Zero | **216** / 72 / **144** / 0 samples | v0.2: 255 / 72 / — / 0 |
+| Latency at 96 kHz: Standard / Compact TP | **335** / **191** samples | v0.2: 399 / — |
+| CPU, Podcast defaults (48 kHz stereo, % of one core) / editor closed | 6.84 % / 5.96 % | v0.2: 7.49 % (measured alternately, same machine) |
+| CPU, limiter with 8x true peak | **6.74 %** | v0.2: 11.28 % |
+| Regression against v0.2.0: every factory preset and latency mode at 44.1 / 48 / 96 kHz (468 renders) | 0 sample peaks above the ceiling or v0.2; true peak over the ceiling at most 0.013 dB (v0.2: 0.017 dB) | 44.1 kHz: within −101 dB of v0.2 |
 
-Multiband expansion was prototyped and **not** adopted: with realizable low-latency crossovers it removed only
-0.05-0.2 dB more noise during real speech than the wideband expander (see the report).
+Multiband expansion (v0.2) and **multiband limiting (v0.3)** were prototyped, measured and **not** adopted. Two-band
+limiting halved the voice ducking under plosive pops (−2.79 → −1.18 dB) but barely helped under a kick drum
+(−2.34 → −2.12 dB) and raised intermodulation by 5.4 dB; multiband expansion removed only 0.05-0.2 dB more noise
+during real speech than the wideband expander (see the reports).
 
-What these numbers do **not** show yet: blind listening tests and behaviour in every host. The band guard removes
-content above 0.475 fs in true-peak mode and adds 0.27 samples of group delay at low frequencies.
+What these numbers do **not** show yet: blind listening tests and behaviour in every host. In true-peak mode the band
+guard passes 20 Hz-20.45 kHz within 0.011 dB and removes the content above the audio band (above 0.475 fs at
+44.1 kHz, above 21.35 kHz at 48 kHz); its low-frequency group delay is 0.27 samples at 44.1 kHz and at most
+12.5 µs at any rate (0.59 samples at 48 kHz). At 48 kHz three of the 156 regression renders read up to 0.008 dB higher
+true peak on the test programme than with v0.2 (none above the v0.2 worst case); many read lower (up to
+0.23 dB).
 
 ## Measured comparison with other plug-ins (v0.3.0)
 

@@ -8,7 +8,8 @@ regression_vs_v020.json (run_regression_vs_v020.py --write), voice_gate_eval.jso
 (run_competitor_comparison.py --write).
 The v0.2.0 renderer (built from the git tag) is taken from ZYGATE_RENDER_V020 or the default path.
 Writes Analysis/Reports/V030_REPORT.md and V030_results.json.
-Run: .venv/Scripts/python.exe Analysis/Python/run_v030_measurements.py"""
+Run: .venv/Scripts/python.exe Analysis/Python/run_v030_measurements.py [--report-only]
+(--report-only rewrites the report from V030_results.json and the studies' files without measuring.)"""
 from __future__ import annotations
 
 import json
@@ -202,28 +203,66 @@ def section_v030():
     L.append("\n## Delta listen del limiter (true peak + guard, rumore a -30 dBFS, nessuna riduzione)\n")
     L.append(f"- delta re segnale: v0.2.0 {fmt(d.get('v020'), 1)} dB, v0.3 {fmt(d['v030'], 1)} dB (la v0.2 conteneva la risposta di fase "
              f"della guardia)")
+    presets = {}
+    for f in (ROOT / "Presets" / "Factory").rglob("*.json"):
+        p = json.loads(f.read_text(encoding="utf-8"))
+        presets[p["name"]] = p["parameters"]
     reg = load("regression_vs_v020.json")
     if reg:
-        L.append("\n## Regressione contro v0.2.0 (`run_regression_vs_v020.py`, ogni preset di fabbrica, limiter attivo)\n")
+        L.append("\n## Regressione contro v0.2.0 (`run_regression_vs_v020.py`: ogni preset di fabbrica e ogni modalità di latenza; "
+                 "programma di 6 s con parlato, rumore rosa forte, colpi e sweep fino a 20 kHz)\n")
+        L.append("Uscite allineate per la latenza riportata e confrontate campione per campione; true peak con riferimento FFT 32x. "
+                 "'Oltre il ceiling' conta solo i casi con limiter e true peak attivi in modalità Standard "
+                 "(in Compact e Zero il limiter controlla il sample peak; Compact TP non esiste nella v0.2.0).\n")
+
+        def ceiling_and_tp(name):
+            """(ceiling, true-peak control active). Compact and Zero have no true-peak control (sample peak only)."""
+            if name.startswith("["):  # [defaults Vocal Cleanup, <mode>, TP <0|1>]
+                return -1.0, name.endswith("TP 1]") and ", Standard," in name
+            q = presets.get(name, {})
+            standard = q.get("latencyMode", "Standard") in (None, "Standard")
+            return float(q.get("limCeiling", -1.0)), standard and bool(q.get("limOn", False)) and bool(q.get("limTruePeak", False))
+
         by = {}
         for r in reg:
             by.setdefault(r["fs"], []).append(r)
         for fs, rs in sorted(by.items()):
             ident = sum(r["identical"] for r in rs)
             dif = [r for r in rs if not r["identical"]]
-            tp_worse = max((r["tp_new"] - r["tp_ref"] for r in rs if r["tp_ref"] < 0), default=0.0)
-            L.append(f"- {fs / 1000:.1f} kHz: {ident}/{len(rs)} bit-identici"
-                     + (f"; gli altri differiscono per la band guard (fase sopra pochi kHz, latenza diversa); true peak in uscita "
-                        f"mai peggiore di {fmt(tp_worse, 4)} dB" if dif else ""))
+            worst_null = max((r["null_db"] for r in dif), default=None)
+            tp_d = [r["tp_new"] - r["tp_ref"] for r in rs]
+            n_up = sum(d > 1e-3 for d in tp_d)
+            over_ref, over_new = [], []
+            pk_over = 0
+            for r in rs:
+                c, tp_on = ceiling_and_tp(r["name"])
+                if r["peak_new"] > max(r["peak_ref"], c) + 1e-4:
+                    pk_over += 1
+                if tp_on:
+                    over_ref.append(r["tp_ref"] - c)
+                    over_new.append(r["tp_new"] - c)
+            cause = ("cambia solo la tolleranza della verifica true peak" if fs <= 44100.0 else
+                     "passa la nuova band guard: ritardo frazionario e fase diversi, quindi qui la differenza campione per campione "
+                     "misura la fase (sweep fino a 20 kHz), non il livello")
+            L.append(f"- {fs / 1000:.1f} kHz: {ident}/{len(rs)} bit-identici; negli altri {cause} (differenza peggiore "
+                     f"{fmt(worst_null, 1)} dB sotto il segnale). True peak: {n_up} casi più alti di oltre 0.001 dB (massimo "
+                     f"{fmt(max(tp_d), 4)} dB), miglioramento massimo {fmt(-min(tp_d), 4)} dB; oltre il ceiling al massimo "
+                     f"{fmt(max(over_ref), 4)} dB nella v0.2.0 e {fmt(max(over_new), 4)} dB nella v0.3. Sample peak sopra il ceiling e "
+                     f"sopra la v0.2.0: {pk_over} casi.")
     vg = load("voice_gate_eval.json")
     if vg:
         L.append("\n## Voice Focus (`run_voice_gate.py`, parlanti PTDB-TUG esclusi dalla taratura)\n")
         L.append("Cambio d'energia (dB) per regione rispetto all'ingresso, misura shadow (limiter spento).\n")
         keys = ["voiced", "soft voiced", "unvoiced", "onset unvoiced", "events", "pauses", "transitions/s", "synthetic tail"]
-        L.append("| Configurazione | Voce | Voce debole | Non sonora | Consonanti iniziali | Eventi | Pause | Commutazioni/s | Code (sintetiche) |")
-        L.append("|---|---|---|---|---|---|---|---|---|")
+        L.append("| Preset | Voice Focus | Voce | Voce debole | Non sonora | Consonanti iniziali | Eventi | Pause | Commutazioni/s | "
+                 "Code (sintetiche) |")
+        L.append("|---|---|---|---|---|---|---|---|---|---|")
         for r in vg:
-            L.append(f"| {r['configuration']} | " + " | ".join(fmt(r.get(k)) for k in keys) + " |")
+            preset, _, setting = r["configuration"].partition(" | ")
+            if preset not in presets:
+                continue  # a preset measured during tuning and then removed
+            setting = setting.replace("voice ", "").replace("as stored", "come nel preset")
+            L.append(f"| {preset} | {setting} | " + " | ".join(fmt(r.get(k)) for k in keys) + " |")
     mb = load("multiband_limiter_study.json")
     if mb:
         L.append("\n## Studio limiter multibanda (`research/multiband_limiter_study.py`): non adottato\n")
@@ -282,6 +321,14 @@ def write_report():
     scratch.rmdir()
     base = base.replace("rumore bianco -20 dBFS, funzione di trasferimento Pxy/Pxx su tutto il segnale, band guard attiva)",
                         "rumore bianco periodico, un periodo a regime, Y/X esatto per bin; band guard attiva)")
+    base = base.replace("Deviazione max 40 Hz-18 kHz (dB)", "Deviazione max 20 Hz-20 kHz (dB)")
+    base = base.replace("conterebbe anche il rumore bianco sopra 0.475 fs tolto dalla guardia, -0.22 dB)",
+                        "conterebbe anche il rumore bianco sopra la banda audio tolto dalla guardia)")
+    cpu_head = "## CPU (zygate_perf, migliore di 5 ripetizioni, questa macchina)"
+    if cpu_head in base:
+        pre, _, rest = base.partition(cpu_head)
+        rest = rest.split("```", 2)[-1] if rest.count("```") >= 2 else rest
+        base = pre + "## CPU\n\nMisurata con v0.2.0 e v0.3 alternati sulla stessa macchina: vedi la sezione CPU tra le novità v0.3.\n" + rest
     base = base.replace("# v0.2.0 - Misure", "# v0.3.0 - Misure").replace("sul motore DSP 0.2.0", "sul motore DSP 0.3.0") \
                .replace("(motore DSP 0.2.0)", "(motore DSP 0.3.0)")
     base = base.replace("Generato da `Analysis/Python/run_v020_measurements.py`",
@@ -297,6 +344,15 @@ def write_report():
 
 def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
+    if "--report-only" in sys.argv:
+        # rewrite the report from V030_results.json and the studies' JSON files, without measuring again
+        stored = json.loads((REPORTS / "V030_results.json").read_text(encoding="utf-8"))
+        RESULTS.update(stored)
+        if M12["RESULTS"] is not RESULTS:
+            M12["RESULTS"].update(stored)
+        write_report()
+        print("report rewritten:", REPORTS / "V030_REPORT.md")
+        return
     steps = [M12[n] for n in ("gate_thresholds", "gate_timing", "gate_clicks", "speech_corpus_comparison", "expander_curve", "floor_tracking",
                               "limiter_peaks", "limiter_distortion")]
     steps += [limiter_response_and_latency]

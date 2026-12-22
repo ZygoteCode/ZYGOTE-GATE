@@ -72,7 +72,7 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 
 ## Limiter - risposta in frequenza senza riduzione e latenza (48 kHz; rumore bianco periodico, un periodo a regime, Y/X esatto per bin; band guard attiva)
 
-| Configurazione | Latenza (campioni) | Deviazione max 40 Hz-18 kHz (dB) |
+| Configurazione | Latenza (campioni) | Deviazione max 20 Hz-20 kHz (dB) |
 |---|---|---|
 | OS 1x, soft clip 0 % | 144 | 0.000 |
 | OS 1x, soft clip 20 % | 144 | 0.000 |
@@ -87,7 +87,7 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 - link 50 %: p95 6.85 dB, max 26.85 dB
 - link 100 %: p95 0.00 dB, max 0.00 dB
 
-## Transienti (burst percussivi, circa 6 dB di riduzione; band guard spenta: la metrica d'energia conterebbe anche il rumore bianco sopra 0.475 fs tolto dalla guardia, -0.22 dB)
+## Transienti (burst percussivi, circa 6 dB di riduzione; band guard spenta: la metrica d'energia conterebbe anche il rumore bianco sopra la banda audio tolto dalla guardia)
 
 - ZSCA transient awareness 100 %: 3 ms prima del colpo -0.09 dB, 100 ms dopo -1.55 dB, picco in uscita -1.18 dBFS
 - ZSCA transient awareness 0 %: 3 ms prima del colpo -0.39 dB, 100 ms dopo -1.50 dB, picco in uscita -1.18 dBFS
@@ -139,11 +139,10 @@ Variazione di livello (output - input, dB) per tipo di segmento; `pause std` = d
 - Safe Output on: picco d'uscita -1.000 dBFS
 - Safe Output off: picco d'uscita 5.000 dBFS
 
-## CPU (zygate_perf, migliore di 5 ripetizioni, questa macchina)
+## CPU
 
-```
-see the section 'CPU' below: v0.2.0 and v0.3 alternated (run_cpu_comparison.py)
-```
+Misurata con v0.2.0 e v0.3 alternati sulla stessa macchina: vedi la sezione CPU tra le novità v0.3.
+
 
 
 # Novità v0.3
@@ -208,30 +207,30 @@ Segnali di stress di M12 con +6 dB di drive; 'rumore denso' = sinusoide 11.025 k
 
 - delta re segnale: v0.2.0 -1.1 dB, v0.3 -326.6 dB (la v0.2 conteneva la risposta di fase della guardia)
 
-## Regressione contro v0.2.0 (`run_regression_vs_v020.py`, ogni preset di fabbrica, limiter attivo)
+## Regressione contro v0.2.0 (`run_regression_vs_v020.py`: ogni preset di fabbrica e ogni modalità di latenza; programma di 6 s con parlato, rumore rosa forte, colpi e sweep fino a 20 kHz)
 
-- 44.1 kHz: 51/156 bit-identici; gli altri differiscono per la band guard (fase sopra pochi kHz, latenza diversa); true peak in uscita mai peggiore di 0.0007 dB
-- 48.0 kHz: 10/156 bit-identici; gli altri differiscono per la band guard (fase sopra pochi kHz, latenza diversa); true peak in uscita mai peggiore di 0.0083 dB
-- 96.0 kHz: 10/156 bit-identici; gli altri differiscono per la band guard (fase sopra pochi kHz, latenza diversa); true peak in uscita mai peggiore di 0.0006 dB
+Uscite allineate per la latenza riportata e confrontate campione per campione; true peak con riferimento FFT 32x. 'Oltre il ceiling' conta solo i casi con limiter e true peak attivi in modalità Standard (in Compact e Zero il limiter controlla il sample peak; Compact TP non esiste nella v0.2.0).
+
+- 44.1 kHz: 51/156 bit-identici; negli altri cambia solo la tolleranza della verifica true peak (differenza peggiore -101.0 dB sotto il segnale). True peak: 0 casi più alti di oltre 0.001 dB (massimo 0.0003 dB), miglioramento massimo 0.0000 dB; oltre il ceiling al massimo 0.0133 dB nella v0.2.0 e 0.0133 dB nella v0.3. Sample peak sopra il ceiling e sopra la v0.2.0: 0 casi.
+- 48.0 kHz: 10/156 bit-identici; negli altri passa la nuova band guard: ritardo frazionario e fase diversi, quindi qui la differenza campione per campione misura la fase (sweep fino a 20 kHz), non il livello (differenza peggiore -2.4 dB sotto il segnale). True peak: 3 casi più alti di oltre 0.001 dB (massimo 0.0083 dB), miglioramento massimo 0.2335 dB; oltre il ceiling al massimo 0.0166 dB nella v0.2.0 e 0.0122 dB nella v0.3. Sample peak sopra il ceiling e sopra la v0.2.0: 0 casi.
+- 96.0 kHz: 10/156 bit-identici; negli altri passa la nuova band guard: ritardo frazionario e fase diversi, quindi qui la differenza campione per campione misura la fase (sweep fino a 20 kHz), non il livello (differenza peggiore -3.0 dB sotto il segnale). True peak: 0 casi più alti di oltre 0.001 dB (massimo 0.0002 dB), miglioramento massimo 0.0165 dB; oltre il ceiling al massimo 0.0151 dB nella v0.2.0 e 0.0048 dB nella v0.3. Sample peak sopra il ceiling e sopra la v0.2.0: 0 casi.
 
 ## Voice Focus (`run_voice_gate.py`, parlanti PTDB-TUG esclusi dalla taratura)
 
 Cambio d'energia (dB) per regione rispetto all'ingresso, misura shadow (limiter spento).
 
-| Configurazione | Voce | Voce debole | Non sonora | Consonanti iniziali | Eventi | Pause | Commutazioni/s | Code (sintetiche) |
-|---|---|---|---|---|---|---|---|---|
-| Adaptive Threshold Gate | voice 0 % | -0.00 | -0.03 | -0.01 | -0.06 | -0.40 | -4.03 | 0.67 | -1.26 |
-| Adaptive Threshold Gate | voice 50 % | -0.00 | -0.04 | -0.01 | -0.07 | -1.57 | -4.25 | 0.57 | -0.84 |
-| Adaptive Threshold Gate | voice 100 % | -0.00 | -0.07 | -0.01 | -0.18 | -3.44 | -7.71 | 0.42 | -0.88 |
-| Podcast Complete | voice 0 % | -0.00 | -0.04 | -0.01 | -0.07 | -0.40 | -4.27 | 0.72 | -1.28 |
-| Podcast Complete | voice 50 % | -0.00 | -0.04 | -0.01 | -0.08 | -2.18 | -4.29 | 0.55 | -1.00 |
-| Podcast Complete | voice 100 % | -0.00 | -0.10 | -0.02 | -0.33 | -5.10 | -9.54 | 0.35 | -0.95 |
-| Voice Focus Podcast | voice 0 % | -0.00 | -0.03 | -0.01 | -0.07 | -0.40 | -4.17 | 0.73 | -1.14 |
-| Voice Focus Podcast | as stored | -0.00 | -0.09 | -0.02 | -0.21 | -4.04 | -8.78 | 0.38 | -0.89 |
-| Keyboard and Click Rejection | voice 0 % | -0.00 | -0.07 | -0.01 | -0.10 | -0.56 | -5.20 | 0.68 | -1.68 |
-| Keyboard and Click Rejection | as stored | -0.00 | -0.12 | -0.02 | -0.24 | -4.18 | -9.54 | 0.38 | -1.46 |
-| Voice Focus Gentle | voice 0 % | -0.00 | -0.10 | -0.02 | -0.10 | -0.57 | -6.01 | 0.80 | -2.81 |
-| Voice Focus Gentle | as stored | -0.00 | -0.10 | -0.02 | -0.11 | -1.22 | -5.76 | 0.60 | -2.45 |
+| Preset | Voice Focus | Voce | Voce debole | Non sonora | Consonanti iniziali | Eventi | Pause | Commutazioni/s | Code (sintetiche) |
+|---|---|---|---|---|---|---|---|---|---|
+| Adaptive Threshold Gate | 0 % | -0.00 | -0.03 | -0.01 | -0.06 | -0.40 | -4.03 | 0.67 | -1.26 |
+| Adaptive Threshold Gate | 50 % | -0.00 | -0.04 | -0.01 | -0.07 | -1.57 | -4.25 | 0.57 | -0.84 |
+| Adaptive Threshold Gate | 100 % | -0.00 | -0.07 | -0.01 | -0.18 | -3.44 | -7.71 | 0.42 | -0.88 |
+| Podcast Complete | 0 % | -0.00 | -0.04 | -0.01 | -0.07 | -0.40 | -4.27 | 0.72 | -1.28 |
+| Podcast Complete | 50 % | -0.00 | -0.04 | -0.01 | -0.08 | -2.18 | -4.29 | 0.55 | -1.00 |
+| Podcast Complete | 100 % | -0.00 | -0.10 | -0.02 | -0.33 | -5.10 | -9.54 | 0.35 | -0.95 |
+| Voice Focus Podcast | 0 % | -0.00 | -0.03 | -0.01 | -0.07 | -0.40 | -4.17 | 0.73 | -1.14 |
+| Voice Focus Podcast | come nel preset | -0.00 | -0.09 | -0.02 | -0.21 | -4.04 | -8.78 | 0.38 | -0.89 |
+| Keyboard and Click Rejection | 0 % | -0.00 | -0.07 | -0.01 | -0.10 | -0.56 | -5.20 | 0.68 | -1.68 |
+| Keyboard and Click Rejection | come nel preset | -0.00 | -0.12 | -0.02 | -0.24 | -4.18 | -9.54 | 0.38 | -1.46 |
 
 ## Studio limiter multibanda (`research/multiband_limiter_study.py`): non adottato
 
