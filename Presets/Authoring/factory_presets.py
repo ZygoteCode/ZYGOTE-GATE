@@ -27,6 +27,8 @@ COMMON = {
     "outputSafe": True, "stereoMode": "L/R", "scBellFreq": 2500.0, "scBellGain": 0.0, "scBellQ": 1.0,
     "gateFunction": "Gate", "gateThreshMode": "Absolute", "gateOffset": 18.0, "expMode": "Downward",
     "limTpGuard": True, "limReleaseStyle": "Mode",
+    # v0.3
+    "gateVoice": 0.0,
 }
 
 

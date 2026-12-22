@@ -35,6 +35,11 @@ namespace zygote::dsp
       consonant   an onset of high-frequency energy (consonant cue c > 0.5, section 4.3) refreshes
                   the hold in HOLD/TAIL and re-opens the gate inside the re-open window, so weak
                   word-final fricatives and plosive bursts are not cut.
+    Voice Focus (amount V in [0, 1], 0 = level only, the v0.2 gate): the thresholds follow the voice
+    evidence v (section 4.5): T_o' = T_o - V R_v v + V U_v (1 - x), where x is the voice context
+    (voicing within the last few hundred ms): voiced syllables below the threshold open the gate,
+    non-voice events away from voicing need U_v dB more. The tail rule and the consonant rules
+    need x >= 0.25 V: a click or a rustle after a phrase neither extends the tail nor the hold.
     Chatter: re-openings less than 100 ms after a closing started are counted with a 1 s leaky
     integrator (events per second); >= 3 means the gate is flapping on a level near the threshold.
     Floor target F_t (optional): R_eff = min(R, max(0, F - F_t)), i.e. noise is attenuated only
@@ -71,6 +76,11 @@ public:
         double reopenWindowS = 0.18;
         double reopenDropDb = 6.0;
         double gapHoldFactor = 1.2;
+        // Voice Focus
+        double voiceFocus = 0.0;
+        double voiceReliefDb = 12.0;
+        double voiceRaiseDb = 18.0;
+        double voiceTailContext = 0.25; // context needed (at full focus) for the tail and consonant rules
     };
 
     struct Inputs
@@ -82,6 +92,8 @@ public:
         double bandSnrDb;    // largest band excess over its floor
         double breathCue = 0.0;     // 0..1 breath-like content (section 4.3)
         double consonantCue = 0.0;  // 0..1 high-frequency onset (section 4.3)
+        double voice = 0.0;         // 0..1 voice evidence (section 4.5)
+        double voiceContext = 1.0;  // 0..1 voicing in the recent past
     };
 
     void prepare (double sampleRate) noexcept
@@ -114,7 +126,9 @@ public:
     double process (const Inputs& in, const Config& c) noexcept
     {
         const double P = clamp01 (c.preservation);
-        const double tO = c.thresholdDb;
+        double tO = c.thresholdDb;
+        if (c.voiceFocus > 0.0)
+            tO += c.voiceFocus * (c.voiceRaiseDb * (1.0 - clamp01 (in.voiceContext)) - c.voiceReliefDb * clamp01 (in.voice));
         const double tC = tO - std::max (0.0, c.hysteresisDb);
         const double floor = in.floorDb;
 
@@ -137,9 +151,13 @@ public:
                                   && sinceClose < (long) (c.reopenWindowS * (0.5 + P) * fs);
         const double tReopen = reopenWindow ? std::max (tO - P * c.reopenDropDb, floor + c.tailMarginDb + 3.0) : tO;
 
-        const bool tailRule = P > 0.0 && in.closeDb > tTail
+        // With Voice Focus the tail rule and the consonant rules belong to speech: they need voicing
+        // in the recent past (a click or a rustle after a phrase neither extends the tail nor
+        // refreshes the hold).
+        const bool nearVoice = c.voiceFocus <= 0.0 || in.voiceContext >= c.voiceTailContext * c.voiceFocus;
+        const bool tailRule = P > 0.0 && in.closeDb > tTail && nearVoice
                               && (in.decayDbPerS < -c.decayMinDbPerS || in.bandSnrDb > 12.0);
-        const bool consonant = P > 0.0 && in.consonantCue > 0.5;
+        const bool consonant = P > 0.0 && in.consonantCue > 0.5 && nearVoice;
         chatterRate *= aChatter;
 
         switch (state)

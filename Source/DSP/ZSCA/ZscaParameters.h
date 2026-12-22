@@ -191,6 +191,7 @@ struct GateParameters
     GateFunction function = GateFunction::Gate;
     ThresholdMode thresholdMode = ThresholdMode::Absolute;
     double floorOffsetDb  = 18.0;   // Adaptive: open threshold above the tracked floor
+    double voiceFocus     = 0.0;    // 0..1, Voice Focus: the threshold follows voicing (0 = level only)
 };
 
 struct ExpanderParameters
@@ -261,6 +262,8 @@ struct ZscaParameters
     {
         bool consonantCue = true;      // false: no high-frequency onset cue
         bool spectralBreathCue = true; // false: v0.1 breath relief S(L_close - F; 6, 12)
+        double voiceReliefDb = -1.0;   // >= 0 overrides the Voice Focus relief (tuning)
+        double voiceRaiseDb = -1.0;    // >= 0 overrides the Voice Focus raise (tuning)
     } diagnostics;
 };
 

@@ -50,6 +50,7 @@ namespace id
     inline constexpr const char* gateFunction   = "gateFunction";
     inline constexpr const char* gateThreshMode = "gateThreshMode";
     inline constexpr const char* gateOffset     = "gateOffset";
+    inline constexpr const char* gateVoice      = "gateVoice";
     // Expander
     inline constexpr const char* expOn              = "expOn";
     inline constexpr const char* expThreshold       = "expThreshold";
@@ -85,7 +86,7 @@ enum class P : int
     mode, inputGain, outputGain, stereoLink, bypass, scSource, scHpf, scLpf, scListen, lookahead, coordination,
     floorMode, floorValue, latencyMode, fixedLatency, outputSafe, scBellFreq, scBellGain, scBellQ, stereoMode, deltaListen, loudnessMatch,
     gateOn, gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gateFloor, gateDetector,
-    gatePreserve, gateBreath, gateFunction, gateThreshMode, gateOffset,
+    gatePreserve, gateBreath, gateFunction, gateThreshMode, gateOffset, gateVoice,
     expOn, expThreshold, expRatio, expKnee, expAttack, expRelease, expRange, expDetector, expCharacter,
     expFloorOffset, expAdaptiveRelease, expMode,
     limOn, limInput, limThreshold, limCeiling, limRelease, limLookahead, limTruePeak, limOversampling, limSoftClip,
@@ -102,6 +103,7 @@ inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::outputSafe, id::scBellFreq, id::scBellGain, id::scBellQ, id::stereoMode, id::deltaListen, id::loudnessMatch,
     id::gateOn, id::gateThreshold, id::gateRange, id::gateAttack, id::gateHold, id::gateRelease, id::gateHysteresis,
     id::gateFloor, id::gateDetector, id::gatePreserve, id::gateBreath, id::gateFunction, id::gateThreshMode, id::gateOffset,
+    id::gateVoice,
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
     id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease, id::expMode,
     id::limOn, id::limInput, id::limThreshold, id::limCeiling, id::limRelease, id::limLookahead, id::limTruePeak,

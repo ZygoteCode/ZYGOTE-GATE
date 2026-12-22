@@ -109,6 +109,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoice (layout, id::gateFunction, "Gate Function", GateFunction::Count, gateFunctionName, g.function);
     addChoice (layout, id::gateThreshMode, "Gate Threshold Mode", ThresholdMode::Count, thresholdModeName, g.thresholdMode);
     addFloat (layout, id::gateOffset, "Gate Floor Offset", NormalisableRange<float> (6.0f, 40.0f, 0.1f), (float) g.floorOffsetDb, formatDb, "dB");
+    addFloat (layout, id::gateVoice, "Voice Focus", NormalisableRange<float> (0.0f, 1.0f, 0.001f), (float) g.voiceFocus, formatPercent, "");
 
     // Expander
     const auto& e = d.expander;
@@ -182,6 +183,7 @@ void applyModeDefaults (juce::AudioProcessorValueTreeState& state, dsp::ZscaMode
     setChoice (id::gateFunction, (int) g.function);
     setChoice (id::gateThreshMode, (int) g.thresholdMode);
     set (id::gateOffset, g.floorOffsetDb);
+    set (id::gateVoice, g.voiceFocus);
 
     const auto& e = d.expander;
     setBool (id::expOn, e.enabled);
@@ -265,6 +267,7 @@ dsp::ZscaParameters ParameterReader::read() const noexcept
     g.function     = choice (P::gateFunction, GateFunction::Count);
     g.thresholdMode = choice (P::gateThreshMode, ThresholdMode::Count);
     g.floorOffsetDb = v (P::gateOffset);
+    g.voiceFocus    = v (P::gateVoice);
 
     auto& e = p.expander;
     e.enabled         = on (P::expOn);

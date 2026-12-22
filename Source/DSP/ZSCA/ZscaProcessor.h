@@ -172,6 +172,9 @@ private:
     double deltaMix = 0.0;
     bool deltaGuardRunning = false;
 
+    // Voice Focus (DSP_MATHEMATICS 4.5): periodicity of the pauses, and the recent voicing
+    double voiceFloor = 0.3, voiceContext = 0.0, aVoiceFloor = 0.0, aVoiceContext = 0.0;
+
     double appliedHpf = -1.0, appliedLpf = -1.0, appliedBellHz = -1.0, appliedBellDb = -100.0, appliedBellQ = -1.0;
     bool keyHpfOn = false, keyLpfOn = false, keyBellOn = false;
     std::uint64_t sampleCounter = 0;

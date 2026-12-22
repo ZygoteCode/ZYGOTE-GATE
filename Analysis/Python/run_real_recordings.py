@@ -41,6 +41,7 @@ KEYS = {  # plugin parameter id -> render tool key
     "gateHold": "gate.hold", "gateRelease": "gate.release", "gateHysteresis": "gate.hysteresis", "gateFloor": "gate.floor",
     "gateDetector": "gate.detector", "gatePreserve": "gate.preserve", "gateBreath": "gate.breath",
     "gateFunction": "gate.function", "gateThreshMode": "gate.thresholdMode", "gateOffset": "gate.offset",
+    "gateVoice": "gate.voice",
     "expOn": "exp.on", "expThreshold": "exp.threshold", "expRatio": "exp.ratio", "expKnee": "exp.knee",
     "expAttack": "exp.attack", "expRelease": "exp.release", "expRange": "exp.range", "expDetector": "exp.detector",
     "expCharacter": "exp.character", "expFloorOffset": "exp.floorOffset", "expAdaptiveRelease": "exp.adaptiveRelease",

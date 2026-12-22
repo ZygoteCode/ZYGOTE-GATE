@@ -12,6 +12,11 @@ namespace
     constexpr double kBypassS = 0.020;
     constexpr double kFadeS = 0.005;
     constexpr int kOutputTpFactor = 4;
+    // Voice Focus (DSP_MATHEMATICS 4.5)
+    constexpr double kVoiceReliefDb = 12.0; // threshold relief at full voice evidence
+    constexpr double kVoiceRaiseDb = 18.0;  // threshold raise away from voicing
+    constexpr double kVoiceLo = 0.15, kVoiceHi = 0.35; // voicing above the pauses' periodicity
+    constexpr double kVoiceFloorTauS = 1.0, kVoiceContextTauS = 0.30;
 
     double stepTowards (double v, double targetValue, double step) noexcept
     {
@@ -41,6 +46,8 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
     preparedChannels = std::clamp (numChannels, 1, kMaxChannels);
     aGain = onePoleCoefficient (kGainTauS, fs);
+    aVoiceFloor = 1.0 - onePoleCoefficient (kVoiceFloorTauS, fs);
+    aVoiceContext = onePoleCoefficient (kVoiceContextTauS, fs);
     switchStep = 1.0 / (kSwitchS * fs);
     bypassStep = 1.0 / (kBypassS * fs);
     fadeStep = 1.0 / (kFadeS * fs);
@@ -109,6 +116,8 @@ void ZscaProcessor::reset() noexcept
         c.deltaGuard.reset();
     }
     deltaGuardRunning = false;
+    voiceFloor = 0.3;
+    voiceContext = 0.0;
     resetLatencyState();
     analysis.reset();
     memory.reset();
@@ -238,6 +247,10 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     gateCfg.floorTargetDb = g.function == GateFunction::Duck ? -120.0 : g.floorDb;
     gateCfg.preservation = clamp01 (g.preservation);
     gateCfg.breath = g.function == GateFunction::Duck ? 0.0 : clamp01 (g.breath);
+    gateCfg.voiceFocus = g.function == GateFunction::Duck ? 0.0 : clamp01 (g.voiceFocus);
+    gateCfg.voiceReliefDb = active.diagnostics.voiceReliefDb >= 0.0 ? active.diagnostics.voiceReliefDb : kVoiceReliefDb;
+    gateCfg.voiceRaiseDb = active.diagnostics.voiceRaiseDb >= 0.0 ? active.diagnostics.voiceRaiseDb : kVoiceRaiseDb;
+    gateCfg.voiceTailContext = 0.25;
     if (g.thresholdMode == ThresholdMode::Adaptive)
         gateCfg.thresholdDb = std::clamp (memory.floor() + std::clamp (g.floorOffsetDb, 0.0, 60.0), -90.0, -6.0);
     gateCfg.lookaheadS = plan.gateLookahead / fs;
@@ -505,6 +518,19 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         if (adaptiveThreshold)
             gateCfg.thresholdDb = std::clamp (floor + active.gate.floorOffsetDb, -90.0, -6.0);
 
+        //-- B2. voice evidence (Voice Focus, DSP_MATHEMATICS 4.5): fast periodicity of the mid band
+        // above the periodicity the pauses have (noise, hum), with mid-band energy above its floor;
+        // the context remembers voicing for a few hundred ms. Computed only while Voice Focus is on.
+        double voice = 0.0;
+        if (gateCfg.voiceFocus > 0.0)
+        {
+            if (! memory.isActive())
+                voiceFloor += aVoiceFloor * (f.voicing - voiceFloor);
+            voice = smoothstep (f.voicing - voiceFloor, kVoiceLo, kVoiceHi)
+                    * smoothstep (f.bandDb[1] - memory.bandFloor (1), 0.0, 6.0);
+            voiceContext = std::max (voice, voiceContext * aVoiceContext);
+        }
+
         //-- link-blended detector levels ----------------------------------------------------------
         // With a full link only the largest level of each detector is used: one logarithm each
         // (the conversions are monotonic, so this is the largest of the per-channel dB values).
@@ -571,7 +597,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             double gG = 0.0;
             if (gateRunning)
             {
-                gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr, breathCue, consonantCue }, gateCfg);
+                gG = k.gate.process ({ openL, closeL, floor, f.decayDbPerS, bandSnr, breathCue, consonantCue, voice, voiceContext }, gateCfg);
                 if (duck)
                     gG = -gateCfg.rangeDb - gG; // inverse gate: attenuated while the key is above the threshold
                 block.chatter = std::max (block.chatter, (float) k.gate.chatter());
@@ -821,6 +847,8 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             r[kTelGateThreshold]   = (float) gateCfg.thresholdDb;
             r[kTelHarmonicity]     = (float) f.harmonicity;
             r[kTelStationary]      = (float) memory.stationaryTime();
+            r[kTelVoice]           = (float) voice;
+            r[kTelVoicing]         = (float) f.voicing;
         }
         block.gateOpenDb = (float) openL0;
         block.expanderLevelDb = (float) expL0;

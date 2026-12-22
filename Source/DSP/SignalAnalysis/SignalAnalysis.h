@@ -68,6 +68,8 @@ private:
                 smoothed 50 ms. Sung or played tones and voiced speech read 0.6-0.95, broadband
                 noise below 0.2: the floor tracker uses it to tell sustained tonal program from a
                 new stationary noise source.
+      voicing   the same autocorrelation smoothed 15 ms instead of 50 ms: follows the voicing of
+                syllables (Voice Focus, 4.5).
     Cost: 3 SVFs and ~12 one-poles per sample, plus ~70 short dot products every 10 ms. No FFT. */
 class SharedAnalysis
 {
@@ -78,6 +80,7 @@ public:
         std::array<double, 3> bandDb;
         double hfOnsetDb, tiltDb;
         double harmonicity;
+        double voicing;
     };
 
     /** The band levels, the HF onset and the tilt are converted to dB every kSpectralInterval
@@ -111,6 +114,7 @@ public:
         acHistory.assign ((std::size_t) (2 * acLength), 0.0f);
         acEvery = std::max (1, (int) std::lround (0.010 * rate));
         aHarm = onePoleCoefficient (0.050, rate / acEvery); // 50 ms at the update rate (~100 Hz)
+        aVoicing = onePoleCoefficient (0.015, rate / acEvery);
         reset();
     }
 
@@ -130,6 +134,8 @@ public:
         decimCount = acCount = 0;
         harmonicity = 0.0;
         f.harmonicity = 0.0;
+        voicing = 0.0;
+        f.voicing = 0.0;
         f.bandDb = { -120.0, -120.0, -120.0 };
         f.hfOnsetDb = 0.0;
         f.tiltDb = 0.0;
@@ -192,6 +198,8 @@ public:
                 const double raw = updateHarmonicity();
                 harmonicity = raw + aHarm * (harmonicity - raw);
                 f.harmonicity = clamp01 (harmonicity);
+                voicing = raw + aVoicing * (voicing - raw);
+                f.voicing = clamp01 (voicing);
             }
         }
         if (++spectralCounter >= kSpectralInterval)
@@ -247,7 +255,7 @@ private:
     std::vector<float> acHistory = std::vector<float> (64, 0.0f);
     int decim = 8, acWindow = 152, lagMin = 7, lagMax = 75, acLength = 235, acEvery = 60;
     int acPos = 0, decimCount = 0, acCount = 0;
-    double decimAcc = 0.0, harmonicity = 0.0, aHarm = 0.0;
+    double decimAcc = 0.0, harmonicity = 0.0, aHarm = 0.0, voicing = 0.0, aVoicing = 0.0;
     int slopeDelay = 1;
     DelayLine levelHistory;
     Svf lf, mid, hf;
