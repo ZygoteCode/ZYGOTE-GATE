@@ -104,8 +104,8 @@ separatamente), Link (detector di gate ed expander tra i canali), SC HPF/LPF, **
 segnale di detection: frequenza, guadagno, Q; per esempio −12 dB a 100 Hz per non aprire sulle botte delle plosive),
 SC LISTEN, detector di gate ed expander, Lookahead di gate/expander; Floor Mode (Auto, Hold, Manual) e Coordination
 (Coordinated: vince l'attenuazione più profonda e le code proteggono anche dall'expander; Serial: le attenuazioni si
-sommano), Manual Floor, Gate Floor, Adapt Rel, **Latency** (Standard, Compact, Zero) con **FIXED**, **SAFE OUTPUT**,
-Auto Amount. Latency comprende anche **Compact TP** (v0.3, vedi Latenza).
+sommano), Manual Floor, Gate Floor, Adapt Rel, **Latency** (Standard, Compact, Compact TP, Zero; vedi Latenza) con **FIXED**,
+**SAFE OUTPUT**, Auto Amount.
 
 ## Bypass a loudness allineata e delta
 Con **MATCH** attivo, il BYPASS suona il segnale originale alla loudness di quello elaborato (loudness gated degli
