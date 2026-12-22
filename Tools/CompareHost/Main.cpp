@@ -91,8 +91,11 @@ Args parse (int argc, char** argv)
 std::optional<double> leadingNumber (juce::String t)
 {
     t = t.replace (juce::String::charToString ((juce::juce_wchar) 0x2212), "-").trim();
+    if (t.containsChar (',') && ! t.containsChar ('.'))
+        t = t.replaceCharacter (',', '.'); // decimal comma (some plug-ins follow the system locale)
     const auto lower = t.toLowerCase();
-    if (lower.startsWith ("-inf") || lower.startsWith ("-\u221e"))
+    const auto infinity = juce::String::charToString ((juce::juce_wchar) 0x221e);
+    if (lower.startsWith ("-inf") || lower.startsWith ("-" + infinity))
         return -1.0e9;
     if (lower.startsWith ("inf") || lower.startsWith ("+inf"))
         return 1.0e9;
@@ -112,6 +115,7 @@ std::optional<double> leadingNumber (juce::String t)
     int end = start + 1;
     while (end < t.length() && (juce::CharacterFunctions::isDigit (t[end]) || t[end] == '.'))
         ++end;
+    // thousands separators are not used by the plug-ins measured here
     double v = t.substring (start, end).getDoubleValue();
     // a "k" right after the number (e.g. "1.5k", "1.5 kHz") scales by 1000
     const auto rest = t.substring (end).trimStart();
@@ -410,6 +414,10 @@ int runRender (const Args& a)
     };
 
     processSilence ((int) std::lround (a.warmupS * fs)); // parameter ramps settle
+    // Some plug-ins report a latency change from a message-thread timer (ZYGOTE GATE: 4 Hz): let
+    // the message loop run before reading it.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (700);
+    processSilence ((int) std::lround (0.1 * fs));
     const int latency = std::max (0, p->getLatencySamples());
     const int tail = (int) std::lround (a.tailS * fs);
     std::vector<std::vector<float>> raw ((size_t) 2);

@@ -1,0 +1,284 @@
+"""v0.3.0 measurement campaign: the whole v0.2 campaign again on the v0.3 engine (every M12 and v0.2
+measurement), plus the v0.3 measurements (docs/MEASUREMENT_PROTOCOL.md sections 4.11-4.14): latency
+and true peak per sample rate against v0.2.0, the frequency response per rate, the delta listen of
+the limiter, and the separate studies read from their JSON files (run them first):
+regression_vs_v020.json (run_regression_vs_v020.py --write), voice_gate_eval.json
+(run_voice_gate.py --write), multiband_limiter_study.json (research/multiband_limiter_study.py
+--write), cpu_v030.json (run_cpu_comparison.py), competitor_comparison.json
+(run_competitor_comparison.py --write).
+The v0.2.0 renderer (built from the git tag) is taken from ZYGATE_RENDER_V020 or the default path.
+Writes Analysis/Reports/V030_REPORT.md and V030_results.json.
+Run: .venv/Scripts/python.exe Analysis/Python/run_v030_measurements.py"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.signal import csd, welch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from zg import metrics, render, signals  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+V020 = {"__file__": str(HERE / "run_v020_measurements.py"), "__name__": "v020"}
+exec(compile((HERE / "run_v020_measurements.py").read_text(encoding="utf-8").split('if __name__ == "__main__":')[0],
+             "run_v020_measurements.py", "exec"), V020)
+M12 = V020["M12"]
+FS = V020["FS"]
+ROOT = V020["ROOT"]
+REPORTS = ROOT / "Analysis" / "Reports"
+RESULTS = V020["RESULTS"]
+only = V020["only"]
+REF = Path(os.environ.get("ZYGATE_RENDER_V020", "C:/Users/nmjuk/AppData/Local/Temp/claude/s/510497243393/scratchpad/gate_v020/build/Tools/zygate_render.exe"))
+
+
+def with_renderer(exe):
+    """Context: render with another zygate_render (None = the current build)."""
+    class _C:
+        def __enter__(self):
+            self.old = os.environ.get("ZYGATE_RENDER")
+            if exe is None:
+                os.environ.pop("ZYGATE_RENDER", None)
+            else:
+                os.environ["ZYGATE_RENDER"] = str(exe)
+
+        def __exit__(self, *a):
+            if self.old is None:
+                os.environ.pop("ZYGATE_RENDER", None)
+            else:
+                os.environ["ZYGATE_RENDER"] = self.old
+    return _C()
+
+
+def latency_table():
+    """Reported latency (= measured impulse delay, checked) of the Podcast defaults per mode and rate."""
+    rows = []
+    for fs in (44100.0, 48000.0, 96000.0):
+        x = np.zeros((1, int(0.2 * fs)))
+        x[0, 3000] = 0.25
+        for lm in ("Standard", "Compact", "Compact TP", "Zero"):
+            for os_ in ("1x", "4x", "8x"):
+                if lm == "Zero" and os_ != "1x":
+                    continue
+                st = {"defaults": "Podcast", "gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.input": 0, "lim.tpGuard": 0, "latencyMode": lm, "lim.os": os_}
+                old = None
+                if lm != "Compact TP" and REF.exists():
+                    with with_renderer(REF):
+                        old = render.render("zsca", x, fs, st).latency
+                r = render.render("zsca", x, fs, st)
+                delay = int(np.argmax(np.abs(r.raw_output[0]))) - 3000
+                rows.append({"fs": fs, "mode": lm, "os": os_, "v020": old, "v030": r.latency, "measured": delay})
+    RESULTS["latency_table"] = rows
+    return rows
+
+
+def tp_rates():
+    """Worst true peak (32x) on the M12 stress signals and on dense limited noise, v0.2.0 vs v0.3."""
+    rows = []
+    for fs in (44100.0, 48000.0, 96000.0):
+        t = np.arange(int(fs)) / fs
+        n1 = signals.white_noise(fs, 1.0, -9.0, 16)[0]
+        dense = np.vstack([0.7 * np.sin(2 * np.pi * 11025 * t + 0.4) + 0.2 * n1, 0.8 * np.sin(2 * np.pi * 15500 * t) * np.sin(2 * np.pi * 3 * t)])
+        for os_ in ("4x", "8x"):
+            row = {"fs": fs, "os": os_}
+            for label, exe in (("v020", REF if REF.exists() else None), ("v030", None)):
+                if label == "v020" and exe is None:
+                    continue
+                with with_renderer(exe):
+                    worst = -99.0
+                    for s in M12["limiter_stress_signals"](fs).values():
+                        r = render.render("zsca", s[None, :], fs, only("lim", {"lim.ceiling": -1, "lim.threshold": -1, "lim.truePeak": 1,
+                                                                             "lim.input": 6, "lim.os": os_, "lim.tpGuard": 1}))
+                        worst = max(worst, metrics.true_peak_db(r.output[:, int(0.05 * fs):]))
+                    st = {"gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.input": 9, "lim.threshold": -1, "lim.ceiling": -1, "lim.release": 60,
+                          "lim.lookahead": 1.5, "lim.truePeak": 1, "lim.os": os_, "lim.tpGuard": 1, "lookahead": 0}
+                    y = render.render("zsca", dense, fs, st).output[:, int(0.1 * fs):]
+                    row[f"{label} stress"] = worst
+                    row[f"{label} dense noise"] = max(metrics.true_peak_db(y[0]), metrics.true_peak_db(y[1]))
+            # Compact TP (v0.3 only)
+            worst = -99.0
+            for s in M12["limiter_stress_signals"](fs).values():
+                r = render.render("zsca", s[None, :], fs, {**only("lim", {"lim.ceiling": -1, "lim.threshold": -1, "lim.truePeak": 1, "lim.input": 6,
+                                                                          "lim.os": os_, "lim.tpGuard": 1}), "latencyMode": "Compact TP"})
+                worst = max(worst, metrics.true_peak_db(r.output[:, int(0.05 * fs):]))
+            row["v030 Compact TP stress"] = worst
+            rows.append(row)
+    RESULTS["tp_rates"] = rows
+    return rows
+
+
+def response_rates():
+    """Magnitude response without gain reduction (white noise -20 dBFS, Pxy/Pxx), true peak + guard,
+    4x: largest deviation 20 Hz - 20 kHz, and the response at 20 kHz, per rate."""
+    rows = []
+    for fs in (44100.0, 48000.0, 96000.0):
+        x = signals.white_noise(fs, 8.0, -20.0, 7)
+        r = render.render("zsca", x, fs, only("lim", {"lim.truePeak": 1, "lim.tpGuard": 1, "lim.os": "4x", "lim.ceiling": -1, "lim.threshold": -1}))
+        f, pxy = csd(x[0], r.output[0], fs=fs, nperseg=16384)
+        _, pxx = welch(x[0], fs=fs, nperseg=16384)
+        h = np.abs(pxy / pxx)
+        band = (f >= 20.0) & (f <= 20000.0)
+        dev = 20 * np.log10(h[band])
+        rows.append({"fs": fs, "max_dev_db": float(np.max(np.abs(dev))), "at_20k_db": float(20 * np.log10(h[np.argmin(np.abs(f - 20000.0))]))})
+    RESULTS["response_rates"] = rows
+    return rows
+
+
+def delta_guard():
+    """Limiter delta listen with true peak + guard on a quiet signal (no gain reduction): RMS of the
+    delta re the signal, v0.2.0 vs v0.3."""
+    out = {}
+    fs = 48000.0
+    x = signals.white_noise(fs, 2.0, -30.0, 41)
+    st = {"gate.on": 0, "exp.on": 0, "lim.on": 1, "lim.truePeak": 1, "lim.tpGuard": 1, "delta": "Limiter"}
+    for label, exe in (("v020", REF if REF.exists() else None), ("v030", None)):
+        if label == "v020" and exe is None:
+            continue
+        with with_renderer(exe):
+            y = render.render("zsca", x, fs, st).output[0][int(0.1 * fs):]
+        out[label] = float(20 * np.log10(np.sqrt(np.mean(y ** 2)) + 1e-30) - (-30.0))
+    RESULTS["delta_guard"] = out
+    return out
+
+
+def load(name):
+    p = REPORTS / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+fmt = V020["fmt"]
+
+
+def section_v030():
+    L = ["\n# Novità v0.3\n"]
+    L.append("## Latenza per modalità e frequenza di campionamento (preset Podcast, lookahead 1.5 ms + finestra 1.5 ms)\n")
+    L.append("Banda guard spenta per la verifica a ritardo intero: la latenza riportata coincide con il ritardo misurato dell'impulso "
+             "in ogni riga.\n")
+    L.append("| fs | Modalità | OS | v0.2.0 | v0.3 | ms (v0.3) | Misurata |\n|---|---|---|---|---|---|---|")
+    for r in RESULTS["latency_table"]:
+        L.append(f"| {r['fs'] / 1000:.1f} kHz | {r['mode']} | {r['os']} | {r['v020'] if r['v020'] is not None else '-'} | {r['v030']} | "
+                 f"{1000 * r['v030'] / r['fs']:.2f} | {r['measured']} |")
+    L.append("\n## True peak per frequenza di campionamento (ceiling -1 dBTP, riferimento FFT 32x)\n")
+    L.append("Segnali di stress di M12 con +6 dB di drive; 'rumore denso' = sinusoide 11.025 kHz + rumore bianco con +9 dB di drive.\n")
+    L.append("| fs | OS | Stress v0.2.0 | Stress v0.3 | Rumore denso v0.2.0 | Rumore denso v0.3 | Compact TP v0.3 (stress) |\n|---|---|---|---|---|---|---|")
+    for r in RESULTS["tp_rates"]:
+        L.append(f"| {r['fs'] / 1000:.1f} kHz | {r['os']} | {fmt(r.get('v020 stress'), 4)} | {fmt(r['v030 stress'], 4)} | "
+                 f"{fmt(r.get('v020 dense noise'), 4)} | {fmt(r['v030 dense noise'], 4)} | {fmt(r['v030 Compact TP stress'], 4)} |")
+    L.append("\n## Risposta in frequenza senza riduzione (true peak 4x + band guard, Pxy/Pxx)\n")
+    for r in RESULTS["response_rates"]:
+        L.append(f"- {r['fs'] / 1000:.1f} kHz: deviazione massima 20 Hz - 20 kHz {fmt(r['max_dev_db'], 4)} dB, a 20 kHz {fmt(r['at_20k_db'], 4)} dB")
+    d = RESULTS["delta_guard"]
+    L.append("\n## Delta listen del limiter (true peak + guard, rumore a -30 dBFS, nessuna riduzione)\n")
+    L.append(f"- delta re segnale: v0.2.0 {fmt(d.get('v020'), 1)} dB, v0.3 {fmt(d['v030'], 1)} dB (la v0.2 conteneva la risposta di fase "
+             f"della guardia)")
+    reg = load("regression_vs_v020.json")
+    if reg:
+        L.append("\n## Regressione contro v0.2.0 (`run_regression_vs_v020.py`, ogni preset di fabbrica, limiter attivo)\n")
+        by = {}
+        for r in reg:
+            by.setdefault(r["fs"], []).append(r)
+        for fs, rs in sorted(by.items()):
+            ident = sum(r["identical"] for r in rs)
+            dif = [r for r in rs if not r["identical"]]
+            tp_worse = max((r["tp_new"] - r["tp_ref"] for r in rs if r["tp_ref"] < 0), default=0.0)
+            L.append(f"- {fs / 1000:.1f} kHz: {ident}/{len(rs)} bit-identici"
+                     + (f"; gli altri differiscono per la band guard (fase sopra pochi kHz, latenza diversa); true peak in uscita "
+                        f"mai peggiore di {fmt(tp_worse, 4)} dB" if dif else ""))
+    vg = load("voice_gate_eval.json")
+    if vg:
+        L.append("\n## Voice Focus (`run_voice_gate.py`, parlanti PTDB-TUG esclusi dalla taratura)\n")
+        L.append("Cambio d'energia (dB) per regione rispetto all'ingresso, misura shadow (limiter spento).\n")
+        keys = ["voiced", "soft voiced", "unvoiced", "onset unvoiced", "events", "pauses", "transitions/s", "synthetic tail"]
+        L.append("| Configurazione | Voce | Voce debole | Non sonora | Consonanti iniziali | Eventi | Pause | Commutazioni/s | Code (sintetiche) |")
+        L.append("|---|---|---|---|---|---|---|---|---|")
+        for r in vg:
+            L.append(f"| {r['configuration']} | " + " | ".join(fmt(r.get(k)) for k in keys) + " |")
+    mb = load("multiband_limiter_study.json")
+    if mb:
+        L.append("\n## Studio limiter multibanda (`research/multiband_limiter_study.py`): non adottato\n")
+        for k, v in mb.items():
+            if "wideband" in v and isinstance(v["wideband"], dict):
+                w, b = v["wideband"], v["two-band"]
+                L.append(f"- {k}: voce (250 Hz-4 kHz) durante gli eventi bassi, wideband {fmt(w['mid change during events dB'])} / due bande "
+                         f"{fmt(b['mid change during events dB'])} dB; loudness {fmt(w['integrated LUFS'])} / {fmt(b['integrated LUFS'])} LUFS")
+            elif "wideband dB" in v:
+                L.append(f"- {k}: wideband {fmt(v['wideband dB'])} dB, due bande {fmt(v['two-band dB'])} dB")
+    cpu = load("cpu_v030.json")
+    if cpu:
+        L.append("\n## CPU (`run_cpu_comparison.py`: v0.2.0 e v0.3 alternati, minimo di ogni configurazione, 48 kHz stereo, % di un core)\n")
+        L.append("| Configurazione | v0.2.0 | v0.3 | Variazione | v0.3 solo SSE2 |\n|---|---|---|---|---|")
+        for k in cpu["v0.3 (AVX)"]:
+            a = cpu["v0.2.0"].get(k)
+            b = cpu["v0.3 (AVX)"][k]
+            c = cpu["v0.3 (SSE2 only)"].get(k)
+            L.append(f"| {k} | {fmt(a)} | {fmt(b)} | {(f'{100 * (b / a - 1):+.0f} %' if a else '-')} | {fmt(c)} |")
+    cmp_ = load("competitor_comparison.json")
+    if cmp_:
+        L.append("\n## Confronto con i concorrenti (`run_competitor_comparison.py`)\n")
+        L.append("Stesso host VST3 (JUCE), 48 kHz, blocchi da 512, stessi file; plug-in installati su questa macchina con le loro licenze.\n")
+        lim = [r for r in cmp_.get("limiters", []) if "error" not in r]
+        if lim:
+            L.append("### Limiter (ceiling -1 dB, +6 dB di drive)\n")
+            L.append("| Plug-in | True peak 32x (dBTP) | Lettura meter 4x (dBTP) | THD 100 Hz (dB) | IMD SMPTE (dB) | Pre-colpo (dB) | Dopo il colpo (dB) | "
+                     "Loudness parlato (LUFS) | Latenza (campioni) | CPU (%) |")
+            L.append("|---|---|---|---|---|---|---|---|---|---|")
+            for r in lim:
+                L.append(f"| {r['plugin']} {r.get('version', '')} | {fmt(r['true peak 32x dBTP'], 3)} | {fmt(r['true peak 4x meter dBTP'], 3)} | "
+                         f"{fmt(r['THD 100 Hz dB'], 1)} | {fmt(r['IMD SMPTE dB'], 1)} | {fmt(r['pre-hit change dB'])} | {fmt(r['post-hit change dB'])} | "
+                         f"{fmt(r['speech LUFS'])} | {r['latency samples']} | {fmt(r['CPU %'])} |")
+        gat = [r for r in cmp_.get("gates", []) if "error" not in r]
+        if gat:
+            L.append("\n### Gate (parlato reale con click, colpi e fruscii nelle pause; cambio d'energia per regione, dB)\n")
+            keys = ["voiced", "soft voiced", "onset unvoiced", "events", "pause noise", "tails", "openings per s", "latency samples", "CPU %"]
+            L.append("| Plug-in | Voce | Voce debole | Consonanti iniziali | Eventi | Rumore nelle pause | Code | Aperture/s | Latenza | CPU (%) |")
+            L.append("|---|---|---|---|---|---|---|---|---|---|")
+            for r in gat:
+                L.append(f"| {r['plugin']} | " + " | ".join(fmt(r.get(k)) if k != "latency samples" else str(r.get(k)) for k in keys) + " |")
+        err = [r for r in cmp_.get("limiters", []) + cmp_.get("gates", []) if "error" in r]
+        for r in err:
+            L.append(f"\n- {r['plugin']}: non misurabile in questo host ({r['error'][:160]})")
+    return "\n".join(L) + "\n"
+
+
+def write_report():
+    scratch = REPORTS / "_v020_tmp"
+    scratch.mkdir(exist_ok=True)
+    V020["REPORTS"] = scratch
+    V020["write_report"]()
+    base = (scratch / "V020_REPORT.md").read_text(encoding="utf-8")
+    for f in scratch.iterdir():
+        f.unlink()
+    scratch.rmdir()
+    base = base.replace("# v0.2.0 - Misure", "# v0.3.0 - Misure").replace("sul motore DSP 0.2.0", "sul motore DSP 0.3.0") \
+               .replace("(motore DSP 0.2.0)", "(motore DSP 0.3.0)")
+    base = base.replace("Generato da `Analysis/Python/run_v020_measurements.py`",
+                        "Generato da `Analysis/Python/run_v030_measurements.py` (che ripete tutta la campagna v0.2)")
+    head, _, tail = base.partition("## Limiti di queste misure")
+    text = head + section_v030() + "\n## Limiti di queste misure" + tail
+    text = text.replace("- Le baseline sono implementazioni di riferimento da manuale, non prodotti commerciali.",
+                        "- Le baseline di M12 sono implementazioni di riferimento da manuale; i prodotti commerciali sono nella sezione "
+                        "del confronto, con le loro impostazioni documentate.")
+    (REPORTS / "V030_REPORT.md").write_text(text, encoding="utf-8")
+    (REPORTS / "V030_results.json").write_text(json.dumps(RESULTS, indent=1, default=float), encoding="utf-8")
+
+
+def main():
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    steps = [M12[n] for n in ("gate_thresholds", "gate_timing", "gate_clicks", "speech_corpus_comparison", "expander_curve", "floor_tracking",
+                              "limiter_peaks", "limiter_distortion")]
+    steps += [V020[n] for n in ("limiter_response_and_latency", "stereo_image", "transient_preservation", "limiter_peaks_guard", "latency_modes",
+                                "loudness_accuracy", "consonant_cue", "duck_mode", "adaptive_threshold", "ceiling_safe_output", "cpu")]
+    steps += [latency_table, tp_rates, response_rates, delta_guard]
+    for step in steps:
+        print(f"== {step.__name__}", flush=True)
+        res = step()
+        print(json.dumps(res, indent=1, default=float)[:900] if not isinstance(res, str) else res[:900], flush=True)
+    write_report()
+    print("report written:", REPORTS / "V030_REPORT.md")
+
+
+if __name__ == "__main__":
+    main()

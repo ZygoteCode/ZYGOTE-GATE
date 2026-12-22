@@ -1,0 +1,40 @@
+{
+ "speech with plosive pops": {
+  "wideband": {
+   "mid change during events dB": -2.788264614893015,
+   "mid change elsewhere dB": -0.4946924686572947,
+   "low change during events dB": -2.822646688984755,
+   "integrated LUFS": -15.3539,
+   "true peak dBTP": -0.9993715125532205
+  },
+  "two-band": {
+   "mid change during events dB": -1.1783045715061584,
+   "mid change elsewhere dB": -0.47902022391386406,
+   "low change during events dB": -1.3425677904686797,
+   "integrated LUFS": -14.9667,
+   "true peak dBTP": -0.9992457223218932
+  },
+  "low-band gain min dB": -18.00000000000022
+ },
+ "singing over a kick": {
+  "wideband": {
+   "mid change during events dB": -2.341096510280545,
+   "mid change elsewhere dB": -0.6736802412394779,
+   "low change during events dB": -2.390966403829743,
+   "integrated LUFS": -10.9527,
+   "true peak dBTP": -0.9994646376191231
+  },
+  "two-band": {
+   "mid change during events dB": -2.1212081326699788,
+   "mid change elsewhere dB": -0.7573083662404871,
+   "low change during events dB": -2.2661218283217375,
+   "integrated LUFS": -10.9004,
+   "true peak dBTP": -0.9994699173882948
+  },
+  "low-band gain min dB": -18.0000000000011
+ },
+ "two-tone IMD": {
+  "wideband dB": -61.93804960783184,
+  "two-band dB": -56.534864419670185
+ }
+}

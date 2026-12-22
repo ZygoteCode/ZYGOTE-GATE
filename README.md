@@ -1,9 +1,9 @@
 # ZYGOTE GATE
 
 **Original adaptive noise gate, downward expander and true-peak limiter — one coordinated dynamics-control processor.**
-C++20 · JUCE 9 · CMake · VST3 + Standalone (Windows x64) · AGPL-3.0 · **v0.2.0**
+C++20 · JUCE 9 · CMake · VST3 + Standalone (Windows x64) · AGPL-3.0 · **v0.3.0**
 
-![ZYGOTE GATE user interface](docs/images/zygote_gate_ui_v0.2.png)
+![ZYGOTE GATE user interface](docs/images/zygote_gate_ui_v0.3.png)
 
 ZYGOTE GATE controls the boundary between wanted and unwanted signal: it removes noise in the pauses, keeps word
 endings, weak consonants, breaths and natural decays, controls low-level noise with downward expansion and protects
@@ -24,10 +24,10 @@ contradictory gain changes. ZYGOTE GATE is built around the **ZYGOTE Signal Cont
 |---|---|
 | Signal Analysis Engine | Peak (fast/slow) and RMS detectors on the AES17 scale, short-term level, onsets, decay slope, syllabic modulation, three band levels, high-frequency onsets, spectral tilt, harmonicity — no FFT |
 | Signal State Memory | Noise-floor estimate (modulated and tonal activity evidence, long-term stationarity), per-band floors, activity with hangover, program level, tail and floor confidence |
-| Gate Engine | Hysteresis state machine with S-shaped opening, dB-linear closing, **Vocal Tail Preservation**, breath and consonant cues, adaptive threshold, duck mode, chatter detection |
+| Gate Engine | Hysteresis state machine with S-shaped opening, dB-linear closing, **Vocal Tail Preservation**, **Voice Focus** (the threshold follows voicing), breath and consonant cues, adaptive threshold, duck mode, chatter detection |
 | Expander Engine | Downward expansion with soft knee and range, Gentle/Moderate/Aggressive/Adaptive characters, **Dynamic Floor Management**; separate upward expansion |
-| Limiter Engine | Provably ceiling-safe lookahead limiting, release hold and release styles, two-stage release, **Transient-Aware Limiting**, true-peak detection with a band guard, true-peak verification, anti-aliased oversampled soft clipper |
-| Gain Coordination | "Deepest attenuation wins" (or classic serial), Mid/Side, ceiling-safe output gain, Standard / Compact / Zero / fixed latency, click-free module switches, exact neutrality when a module is off |
+| Limiter Engine | Provably ceiling-safe lookahead limiting, release hold and release styles, two-stage release, **Transient-Aware Limiting**, true-peak detection with a band guard designed for the audio band at every sample rate, true-peak verification, anti-aliased oversampled soft clipper |
+| Gain Coordination | "Deepest attenuation wins" (or classic serial), Mid/Side, ceiling-safe output gain, Standard / Compact / Compact TP / Zero / fixed latency, click-free module switches, exact neutrality when a module is off |
 | Output verification | True-peak and sample-peak metering, ITU-R BS.1770 loudness, loudness-matched bypass, delta listen, ceiling-violation counter, latency read-out |
 
 ### Signature features
@@ -42,9 +42,14 @@ contradictory gain changes. ZYGOTE GATE is built around the **ZYGOTE Signal Cont
 - **Transient-Aware Limiting** (limiter): two lookahead paths — each one provably never lets a sample exceed the
   ceiling — are blended by a transientness measure, so short high-crest peaks get a shorter pre-dip and a faster
   release while sustained limiting releases slowly. A release hold removes gain ripple on low-frequency waveforms.
-- **True-peak band guard** (new in 0.2): content between 0.475 fs and Nyquist cannot be interpolated accurately by
-  any short filter, so a 14th-order Chebyshev-II low-pass (passband to 20.4 kHz at 44.1 kHz) sits in front of the
-  true-peak detection: broadband noise now stays within +0.03 dB of the ceiling at 4x and +0.002 dB at 8x.
+- **Voice Focus** (gate, new in 0.3): a deterministic voice detector — the periodicity of the voice band, above the
+  periodicity the pauses have, with voice-band energy above its floor. Voiced syllables below the threshold still
+  open the gate; noises away from any voicing (key clicks, desk bumps, clothing rustle) need up to 18 dB more and no
+  longer stretch the tail after a phrase. No neural network, no added latency.
+- **True-peak band guard**: content near Nyquist cannot be interpolated accurately by any short filter, so a
+  Chebyshev-II low-pass (flat to 20.45 kHz at every sample rate) sits in front of the true-peak detection. Since 0.3
+  the whole true-peak chain is designed for the audio band instead of a fixed fraction of the sample rate: shorter
+  filters, lower latency at 48 kHz and above, equal or better accuracy.
 
 ## Measured results (v0.2.0)
 
@@ -80,32 +85,87 @@ Multiband expansion was prototyped and **not** adopted: with realizable low-late
 What these numbers do **not** show yet: blind listening tests and behaviour in every host. The band guard removes
 content above 0.475 fs in true-peak mode and adds 0.27 samples of group delay at low frequencies.
 
+## Measured comparison with other plug-ins (v0.3.0)
+
+Every plug-in — ZYGOTE GATE's own VST3 included — was run through the same VST3 host (JUCE's VST3 hosting,
+48 kHz, stereo, 512-sample blocks, output aligned with the latency each plug-in reports), on the same files, with
+the same analysis (`Analysis/Python/run_competitor_comparison.py`; settings and versions of every run in
+[`Analysis/Reports/competitor_comparison.json`](Analysis/Reports/competitor_comparison.json)). Only plug-ins
+installed on the development machine with their own licences were used. These are measurements on these tests and
+these settings, not a ranking of products; all trademarks belong to their owners, who have no part in this project.
+
+**Limiters** — ceiling −1 dB, +6 dB of drive, true peak on where the plug-in has it, 4x oversampling where that is
+the plug-in's true-peak setting (ZYGOTE GATE at 1x: its oversampling only serves the soft clipper; its true-peak
+detection is always at least 4x). Other settings at each plug-in's defaults.
+
+| Plug-in (version) | Worst true peak on stress signals | THD, 100 Hz, 6 dB GR | SMPTE IMD | Energy 3 ms before a hit | Speech loudness at the ceiling | Latency (samples) | CPU |
+|---|---|---|---|---|---|---|---|
+| **ZYGOTE GATE 0.3** (Standard / Compact TP) | **−0.975 dBTP** | **−168 dB** | −99 dB | **−0.74 dB** | −17.94 LUFS | 216 / **144** | 6.4 % |
+| FabFilter Pro-L 2 (2.2.5) | −0.22 dBTP | −59 dB | −45 dB | +11.5 dB | −18.80 LUFS | 3138 | 6.2 % |
+| iZotope Ozone 12 Maximizer (12.0.2) ¹ | +2.86 dBTP | −23 dB | −17 dB | −1.04 dB | −18.80 LUFS | 810 | **0.9 %** |
+| Sonible smart:limit (1.1.6) | −0.55 dBTP | −159 dB | −77 dB | +8.0 dB | **−17.87 LUFS** | 2720 | 8.5 % |
+| Sonible pure:limit (1.0.2) | −0.71 dBTP | −124 dB | **−110 dB** | +7.0 dB | −18.10 LUFS | 2720 | 9.2 % |
+| IK Multimedia Brickwall Limiter (6.3.0) ² | +0.16 dBTP | −30 dB | −25 dB | +8.7 dB | −18.97 LUFS | **75** | 2.5 % |
+
+¹ Its true-peak option is not exposed to the host as a parameter: measured at its defaults. ² Sample-peak limiter.
+True peak: 32x FFT reference (a 4x BS.1770 meter reads ZYGOTE GATE at −1.00 dBTP). "Energy before a hit" is the
+change 3 ms before drum-like hits (0 = untouched; negative = lookahead pre-dip; positive = energy added before the
+hit, such as filter pre-ringing).
+ZYGOTE GATE leads on true-peak accuracy, harmonic distortion, pre-hit transparency and latency among the true-peak
+limiters; Sonible pure:limit has lower intermodulation (−110 vs −99 dB, both far below audibility), smart:limit is
+0.07 LU louder at the same ceiling, and Ozone and IK cost less CPU. CPU figures come from a shared, busy machine.
+
+**Gates** — real speech (PTDB-TUG speakers not used for tuning) over −60 dBFS room noise with key clicks, desk
+bumps and clothing rustle in the pauses; energy change per labelled region (0 dB = untouched). Same intent for
+every gate: threshold 18 dB over the floor (also −6 / +6 dB for the level gates), range 24 dB, attack 1.5 ms,
+hold 80 ms, release 250 ms, lookahead 1.5 ms where available.
+
+| Plug-in | Noise events in pauses | Noise in pauses | Soft voiced speech | Word-initial consonants | Latency (samples) | CPU |
+|---|---|---|---|---|---|---|
+| **ZYGOTE GATE 0.3, Voice Focus 100 %** | **−4.35 dB** | −11.4 dB | −0.06 dB | −0.24 dB | 216 | 4.8 % |
+| ZYGOTE GATE 0.3, Voice Focus 100 % + expander | −4.39 dB | −15.5 dB | −0.14 dB | −0.33 dB | 216 | 6.8 % |
+| ZYGOTE GATE 0.3, Voice Focus 0 % | −0.01 dB | −3.8 dB | 0.00 dB | 0.00 dB | 216 | 3.4 % |
+| FabFilter Pro-G 1.4.1 (Classic), threshold −48 / −42 / −36 | 0.00 / −0.01 / −0.03 dB | −0.6 / −4.8 / −5.6 dB | 0.00 / 0.00 / −0.01 dB | 0.00 / 0.00 / −0.01 dB | 480 | 0.8-1.2 % |
+| iZotope Nectar 4 Gate 4.1, threshold −48 / −42 / −36 | −0.05 / −0.12 / −0.38 dB | −6.4 / −9.8 / −11.7 dB | −0.01 / −0.03 / −0.10 dB | −0.01 / −0.03 / −0.05 dB | 47 | 0.6 % |
+| iZotope Neutron 5 Gate 5.1, threshold −48 / −42 / −36 | −0.07 / −0.10 / −0.17 dB | −3.8 / −5.2 / −5.6 dB | 0.00 / −0.01 / −0.03 dB | −0.01 / −0.05 / −0.07 dB | 0 | 0.6 % |
+| Accentize VoiceGate 2.1 (neural network), sensitivity 25 / 50 / 75 | −17.7 / −19.2 / −20.4 dB | −24.2 dB | −0.04 / −0.06 / −0.11 dB | −0.08 / −0.10 / −0.13 dB | 5120 (107 ms) | 22-43 % |
+
+Among the low-latency gates, Voice Focus is the only one that keeps non-voice noises from opening the gate
+(about 4 dB less than any level gate at any threshold tried), with pause-noise reduction comparable to the most
+aggressive level-gate setting. The neural-network gate removes far more of those noises and of the pause noise, at
+107 ms of latency and 5-9 times the CPU — not usable for live or tracking work, where ZYGOTE GATE runs at 4.5 ms.
+Waves plug-ins could not be measured: the WaveShell (16.7) looks for `WMIC.exe`, which current Windows 11 no longer
+ships, and hangs while it is scanned.
+
 ## Features at a glance
 
 - Gate (or **duck**), Expander (downward or **upward**) and Limiter, each with a click-free enable switch; every one of
   the 8 combinations is tested.
-- Gate: absolute or **adaptive threshold** (follows the noise floor), Vocal Tail Preservation, breath and consonant
-  cues, chatter indicator, key EQ (bell) besides HPF/LPF on the detector, internal or external key.
+- Gate: absolute or **adaptive threshold** (follows the noise floor), **Voice Focus** (the threshold follows
+  voicing), Vocal Tail Preservation, breath and consonant cues, chatter indicator, key EQ (bell) besides HPF/LPF on
+  the detector, internal or external key.
 - 8 operating modes that change the processing strategy: Vocal Cleanup, Podcast, Broadcast, Singing, Streaming,
   Instrumental, Transient Control, Transparent. AUTO mode with confidence, hysteresis and manual override.
 - Limiter: sample peak or true peak with band guard, 1×/2×/4×/8× oversampling (halfband cascades), anti-aliased soft
   clipper, release styles (Mode, Clean, Smooth, Punchy, Dense), **ceiling-safe output gain**.
-- Latency modes: **Standard**, **Compact** (the sample-peak limiter shares the gate lookahead), **Zero** (0 samples),
-  plus **fixed latency** (always reports the maximum, so the host never re-aligns).
+- Latency modes: **Standard**, **Compact** (the sample-peak limiter shares the gate lookahead), **Compact TP** (the
+  same with true-peak detection and verification), **Zero** (0 samples), plus **fixed latency** (always reports the
+  maximum, so the host never re-aligns).
 - **Loudness meter** (ITU-R BS.1770 / EBU R128: momentary, short-term, integrated; targets −23 / −16 / −14 LUFS),
   **loudness-matched bypass**, **delta listen** (hear what the gate/expander or the limiter removes).
 - Mono, stereo (link, **Mid/Side**) and surround up to **7.1**; 44.1-192 kHz, any buffer size; no allocation or
   locking in the audio thread.
-- 150 factory presets in 11 categories (description, intended source, expected behaviour, limitations), evaluated on
+- 152 factory presets in 11 categories (description, intended source, expected behaviour, limitations), evaluated on
   real recordings; user presets, favourites, search, **bundle export/import**, A/B with **morph**, undo/redo.
+- SSE2 and **AVX** kernels chosen at run time, bit-identical results on every CPU.
 - Interface: history view with draggable thresholds, zoom and freeze; transfer curves; engineering view;
   colour-blind-safe palette; keyboard navigation; resizable, checked at 1x and 2x pixel density.
 
-![Transfer curves view](docs/images/zygote_gate_curves_v0.2.png)
+![Transfer curves view](docs/images/zygote_gate_curves_v0.3.png)
 
 ## Installation (Windows 10/11 x64)
 
-Download `ZYGOTE-GATE-v0.2.0-windows-x64-VST3.zip` from the [Releases](https://github.com/ZygoteCode/ZYGOTE-GATE/releases)
+Download `ZYGOTE-GATE-v0.3.0-windows-x64-VST3.zip` from the [Releases](https://github.com/ZygoteCode/ZYGOTE-GATE/releases)
 page, copy the `ZYGOTE GATE.vst3` folder to `C:\Program Files\Common Files\VST3\` (administrator rights needed) and
 rescan plug-ins in your host. A standalone build is also provided. The binaries are not code-signed.
 
@@ -120,8 +180,8 @@ Requirements: Visual Studio 2026 (or 2022) with the C++ workload (its bundled CM
 ```
 
 Measurement harness (optional): create `.venv` with NumPy 2.4.6, SciPy 1.17.1 and Matplotlib 3.11.2, then run
-`.venv\Scripts\python.exe Analysis\Python\run_v020_measurements.py` (the real-recording studies read PTDB-TUG and
-VocalSet from a local copy; see the measurement protocol).
+`.venv\Scripts\python.exe Analysis\Python\run_v030_measurements.py` (the real-recording studies read PTDB-TUG and
+VocalSet from a local copy; the comparison needs the plug-ins installed; see the measurement protocol).
 
 ## Documentation
 
@@ -145,7 +205,7 @@ The technical documents are written in Italian; README, user interface, presets 
 | `Source/PluginProcessor`, `Parameters`, `Presets`, `Utilities`, `PluginEditor`, `UI` | JUCE plugin, parameters, presets, AUTO, user interface |
 | `Presets/Factory`, `Presets/Authoring` | Factory presets (JSON) and the script that authors them |
 | `Tests` | Catch2 unit, integration, preset and VST3-hosting tests |
-| `Tools` | Offline renderer, CPU meter, UI snapshot tool |
+| `Tools` | Offline renderer, CPU meter, UI snapshot tool, VST3 host for comparisons |
 | `Analysis` | Python measurement harness and generated reports |
 | `docs` | Research, architecture, mathematics, measurement protocol, manual, roadmap, log |
 

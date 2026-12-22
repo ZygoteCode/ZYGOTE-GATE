@@ -58,10 +58,13 @@ def _render(exe: str | None, x, fs, st):
     return render.render("zsca", x, fs, st, columns=["gate_gain"])
 
 
+V030_ONLY = {"gate.voice"}  # parameters v0.2.0 does not have (presets that use them are new in v0.3)
+
+
 def compare(job):
     name, st, fs = job
     x = programme(fs)
-    a = _render(REF_EXE, x, fs, st)
+    a = _render(REF_EXE, x, fs, {k: v for k, v in st.items() if k not in V030_ONLY})
     b = _render(None, x, fs, st)
     ya, yb = a.output, b.output
     n = min(ya.shape[1], yb.shape[1]) - max(a.latency, b.latency)
@@ -101,6 +104,8 @@ def main():
         for p in presets:
             if args.filter and args.filter.lower() not in p["name"].lower():
                 continue
+            if float(p["parameters"].get("gateVoice", 0.0)) > 0.0:
+                continue  # new in v0.3: nothing to compare with
             jobs.append((p["name"], settings_for(p), fs))
         for lm in ("Standard", "Compact", "Zero"):
             for tp in (0, 1):

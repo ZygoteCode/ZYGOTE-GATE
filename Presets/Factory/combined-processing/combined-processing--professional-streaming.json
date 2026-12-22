@@ -30,6 +30,7 @@
     "expMode": "Downward",
     "limTpGuard": true,
     "limReleaseStyle": "Mode",
+    "gateVoice": 0.0,
     "gateOn": true,
     "gateThreshold": -48,
     "gateRange": 30,

@@ -72,8 +72,9 @@ TEST_CASE ("Factory preset library: complete, unique, in range", "[presets]")
     ZygoteGateProcessor p;
     auto& pm = p.getPresetManager();
     const auto& list = pm.getPresets();
+    // specification: at least 100, about 120-150 as the initial target (v0.1 144, v0.2 150, v0.3 152)
     REQUIRE (list.size() >= 120);
-    REQUIRE (list.size() <= 150);
+    REQUIRE (list.size() <= 160);
 
     std::set<juce::String> names, categories;
     for (const auto& info : list)

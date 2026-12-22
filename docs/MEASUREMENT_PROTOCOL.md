@@ -107,11 +107,53 @@ Misura shadow su parlato sintetico e reale con rumore bianco e rosa: rumore tolt
 variazione delle alte del parlato, per expander wideband e a 3 bande (crossover sottrattivi LR4 realizzabili e bande
 ideali non causali come limite superiore).
 
+### 4.11 Regressione contro v0.2.0 (`run_regression_vs_v020.py`)
+Il renderer della v0.2.0 è compilato dal tag git (solo la libreria DSP e `zygate_render`) e confrontato con quello
+corrente su un programma di 6 s (parole sintetiche su rumore, rumore rosa forte, burst percussivi, sweep fino a
+20 kHz) per ogni preset di fabbrica (limiter attivo) e per le modalità di latenza, a 44.1, 48 e 96 kHz: uscite
+allineate ognuna con la propria latenza riportata, bit-identiche o profondità della differenza, picco sample e true
+peak (32×). Usato dopo ogni modifica del motore. v0.3: a 44.1 kHz tutti i 156 preset restano bit-identici fino alla
+tolleranza della verifica true peak (DSP_MATHEMATICS 7.6), dopo la quale restano entro −90 dB con true peak entro
+0.001 dB; a 48 e 96 kHz le differenze vengono dalla banda guard (fase sopra pochi kHz, latenza) e il true peak non
+peggiora mai.
+
+### 4.12 Voice Focus (`run_voice_gate.py`)
+Parlato PTDB-TUG (canale microfono a 48 kHz) con la sonorità di riferimento del laringografo (file REF, 10 ms:
+`f0 = 0` dove non è sonoro). Enunciati livellati (sonoro a −22 dBFS RMS ± 3 dB), pause di 0.6-1.4 s, rumore rosa a
+−60 dBFS e una traccia di eventi nelle pause: gruppi di click di tastiera (−32...−26 dBFS di picco), colpi sul tavolo
+(45-80 Hz, −30...−24 dBFS), fruscii (1.5-8 kHz, −44...−38 dBFS RMS). Misura shadow del guadagno downward (limiter
+spento) sulle regioni: sonoro, sonoro debole (≥ 15 dB sotto il 90° percentile sonoro dell'enunciato), non sonoro,
+non sonoro nei 250 ms prima del primo sonoro (consonanti a inizio frase), eventi, rumore nelle pause, commutazioni
+del gate; e code riverberanti di parlato sintetico (t60 0.4 s). Parlanti F01-F05 / M01-M05 per la taratura,
+F06-F10 / M06-M10 per la valutazione (i numeri pubblicati vengono solo da questi).
+
+### 4.13 Confronto con i concorrenti (`run_competitor_comparison.py`)
+Tutti i plug-in, ZYGOTE GATE compreso (il suo VST3), passano per lo stesso host (`zygate_host`: hosting VST3 di JUCE,
+48 kHz, stereo, blocchi da 512, latenza compensata con quella riportata dal plug-in), gli stessi file e la stessa
+analisi. Parametri impostati per nome; i testi effettivamente impostati sono salvati con i risultati. Solo plug-in
+installati su questa macchina con le loro licenze; nessun file di terzi viene ridistribuito.
+- Limiter (ceiling −1 dB, true peak dove c'è, oversampling 4× dove c'è, +6 dB di drive, il resto ai default del
+  plug-in): true peak peggiore sui segnali di stress (riferimento FFT 32× e lettura di un meter 4×), THD a 100 Hz con
+  6 dB di riduzione, IMD SMPTE (60 Hz + 7 kHz, 4:1), transienti (+4 dB: energia 3 ms prima di ogni colpo e nei 100 ms
+  dopo), loudness integrata BS.1770-4 di parlato spinto nel ceiling, latenza riportata e ritardo residuo
+  (correlazione incrociata), CPU (migliore di 3 passate).
+- Gate: il materiale di 4.12 (parlanti di valutazione): energia d'uscita rispetto all'ingresso per regione e aperture
+  al secondo; stessa intenzione per ogni gate (soglia 18 dB sopra il floor di −60 dBFS, range 24 dB dove c'è, attacco
+  1.5 ms, hold 80 ms, release 250 ms, lookahead 1.5 ms dove c'è), più −6 e +6 dB di soglia per confrontare a pari
+  conservazione del parlato. Questa misura (rapporto d'energia per regione, senza guadagno shadow) vale per ogni
+  tipo di processore, anche spettrale; nelle regioni deboli il rumore di fondo pesa un poco.
+
+### 4.14 CPU contro v0.2.0 (`run_cpu_comparison.py`)
+La macchina è condivisa e il carico di fondo varia: `zygate_perf` della v0.2.0 (dal tag) e quello corrente sono
+eseguiti alternati per più giri e di ogni configurazione si tiene il minimo per versione; la v0.3 anche con i soli
+kernel SSE2 (`ZYGOTE_NO_AVX=1`). La configurazione "editor chiuso" (senza il metering di sola visualizzazione)
+esiste solo dalla v0.3.
+
 ## 5. Test automatici
 
 `scripts\build.ps1` esegue tutti i test (Catch2, CTest): unità DSP, integrazione plugin, libreria preset (render di
-ognuno dei 150 preset), editor a ogni scheda e densità, hosting reale del VST3. Una modifica che cambia i risultati
-deve aggiornare il report v0.2.
+ognuno dei 152 preset), editor a ogni scheda e densità, hosting reale del VST3. Una modifica che cambia i risultati
+deve aggiornare il report v0.3 (`run_v030_measurements.py`, che ripete anche tutta la campagna v0.2).
 
 ## 6. Ascolto (da eseguire, non ancora svolto)
 

@@ -8,7 +8,7 @@
 
 TEST_CASE ("DSP library links and reports its version", "[smoke]")
 {
-    CHECK (std::string (zygote::dsp::DspInfo::versionString()) == "0.2.0");
+    CHECK (std::string (zygote::dsp::DspInfo::versionString()) == "0.3.0");
 }
 
 TEST_CASE ("Bypassed processor outputs the input delayed by the reported latency, without allocating", "[smoke]")

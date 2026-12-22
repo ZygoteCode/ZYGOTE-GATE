@@ -39,7 +39,19 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | Ritaratura dei preset su registrazioni reali, bundle, morph A/B | Fatto |
 | SIMD e cascate halfband, analisi ridotta a moduli spenti | Fatto (CPU −44 % sul preset Podcast, misurato) |
 
-## Aperti dopo v0.2.0
+## v0.3.0 (lista del proprietario del 2026-12-22)
+| Voce | Stato |
+|---|---|
+| Gate che riconosce la voce (armonicità e forma spettrale, deterministico) | Fatto: Voice Focus (valutato su parlanti esclusi dalla taratura) |
+| True peak in Compact | Fatto: modalità Compact TP (144 campioni a 48 kHz, Podcast) |
+| Standard con meno latenza | Fatto: 48 kHz 255 → 216, 96 kHz 399 → 335 (44.1 kHz invariata: nessuna riduzione esatta possibile) |
+| Limiter multibanda (solo se misurato utile) | Misurato, non adottato (IMD 5-11 dB peggiore, beneficio quasi solo sulle plosive) |
+| AVX con scelta automatica | Fatto, bit-identico a SSE2; la riduzione di CPU viene dalle ottimizzazioni misurate |
+| Confronto misurato con i concorrenti | Fatto (FabFilter, iZotope, Sonible, IK, Accentize; Waves non ospitabile) |
+
+## Aperti dopo v0.3.0
+- Waves: verificare in una DAW (la shell richiede WMIC.exe).
+- IMD: Sonible pure:limit misura −110 dB contro −99 dB (inudibili entrambi).
 - Ricerca stereo linking, psicoacustica degli artefatti, metodologia dei listening test (filone M1 interrotto).
 - Ascolti in cieco a loudness allineata su registrazioni reali.
 - Test negli host dell'utente; validatori esterni (pluginval, Steinberg VST3 validator) da scaricare previa approvazione.

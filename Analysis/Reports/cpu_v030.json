@@ -1,0 +1,40 @@
+{
+ "v0.2.0": {
+  "all modules off": 3.38,
+  "gate only": 3.53,
+  "gate + expander": 3.77,
+  "limiter, sample peak": 6.21,
+  "limiter, true peak 4x": 7.1,
+  "limiter, true peak 8x": 11.28,
+  "Podcast defaults (TP 4x)": 7.49,
+  "Podcast, Compact latency": 5.8,
+  "Podcast + soft clip 4x": 9.43,
+  "heaviest (8x, soft clip, 5 ms)": 11.87
+ },
+ "v0.3 (AVX)": {
+  "all modules off": 2.7,
+  "gate only": 3.27,
+  "gate + expander": 3.47,
+  "limiter, sample peak": 5.44,
+  "limiter, true peak 4x": 6.2,
+  "limiter, true peak 8x": 6.74,
+  "Podcast defaults (TP 4x)": 6.84,
+  "Podcast, editor closed": 5.96,
+  "Podcast, Compact latency": 4.88,
+  "Podcast + soft clip 4x": 8.16,
+  "heaviest (8x, soft clip, 5 ms)": 10.19
+ },
+ "v0.3 (SSE2 only)": {
+  "all modules off": 2.85,
+  "gate only": 3.21,
+  "gate + expander": 3.59,
+  "limiter, sample peak": 5.49,
+  "limiter, true peak 4x": 6.22,
+  "limiter, true peak 8x": 7.08,
+  "Podcast defaults (TP 4x)": 6.4,
+  "Podcast, editor closed": 5.75,
+  "Podcast, Compact latency": 4.89,
+  "Podcast + soft clip 4x": 7.8,
+  "heaviest (8x, soft clip, 5 ms)": 10.69
+ }
+}

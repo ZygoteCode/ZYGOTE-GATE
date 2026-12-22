@@ -12,6 +12,13 @@ namespace
     constexpr double kGuardSwitchS = 0.010;
     constexpr double kAdaaEpsilon = 1.0e-7;
     constexpr double kGuardStepHz = 25.0;
+    /** The detection (halfband cascade) and the verification (direct polyphase) interpolators each
+        have a passband error of about 10^(-80/20) = 1e-4 (Kaiser, 80 dB): on a steady signal held
+        exactly at the ceiling by the detection, the verification can read up to ~3e-4 more. Apparent
+        overs below 4e-4 (0.0035 dB, far inside the estimators' accuracy of a few hundredths of a dB)
+        are therefore estimator noise and are not corrected: correcting them modulated every peak of
+        steady tones (measured, v0.2.0 at 48 kHz: 3rd harmonic at -149 dB for 300 Hz). */
+    constexpr double kVerifyTolerance = 4.0e-4;
 
     /** Verification window W_v = max(16, K_v): the correction ramp spans at least the half-length
         of the interpolation kernel. (Tried: 16 at every rate leaves the stress signals unchanged but
@@ -126,6 +133,9 @@ void LimiterEngine::reset() noexcept
         c.detectTp.reset();
         c.unityRun = 0;
         c.prevTp = c.grFast = c.grSlow = c.verifyPrevTp = c.verifyGr = c.clipPrev = c.grNow = 0.0;
+        // with the soft clipper on from the start the oversampler starts from rest, as in v0.2
+        c.osRunning = clamp01 (cfg.softClip) > 0.0;
+        c.osWarmup = c.osIdle = 0;
     }
     pkEnv = msEnv = 0.0;
     grRun = quietRun = 0;
@@ -165,6 +175,8 @@ void LimiterEngine::setConfig (const Config& c) noexcept
     tpLatency = ch[0].tp[(std::size_t) tpIndex()].latency();
     verifyTpLatency = ch[0].verifyTp[(std::size_t) tpIndex()].latency();
     osLatency = (factor > 1) ? ch[0].up[(std::size_t) osIndex (cfg.oversampling)].latency() + ch[0].down[(std::size_t) osIndex (cfg.oversampling)].latency() : 0;
+    osWarmupSamples = 2 * osLatency + 16;
+    osIdleSamples = (int) std::ceil (0.050 * fs);
     verifyWindow = verifyWindowFor (verifyTpLatency);
     if (cfg.topology == Topology::Compact)
     {
@@ -291,25 +303,48 @@ double LimiterEngine::inputStage (Channel& k, double x) noexcept
     {
         const int oi = osIndex (cfg.oversampling);
         k.osBypass.push (v);
-        // The oversampler always runs, so that switching the soft clipper on starts from warm filters;
-        // with the clipper off the exact delay is used (no passband ripple).
-        double hi[8], up[8];
-        k.up[(std::size_t) oi].process (v, up);
-        for (int r = 0; r < factor; ++r)
+        // With the clipper off the exact delay is used (no passband ripple) and the oversampler is
+        // idle (after a 50 ms hold). Switched on mid-stream, the oversampler restarts from rest and
+        // its output is used once its filters are full (2 K_os + 16 samples); until then the exact
+        // delay plays, which is what the oversampled path gives below the clip level anyway.
+        const bool wantClip = softAmount > 0.0;
+        if (wantClip && ! k.osRunning)
         {
-            const double s = up[r];
-            if (softAmount > 0.0)
-            {
-                hi[r] = softClipAdaa (s, k.clipPrev, clipLevel);
-            }
-            else
-            {
-                hi[r] = s;
-                k.clipPrev = s;
-            }
+            k.up[(std::size_t) oi].reset();
+            k.down[(std::size_t) oi].reset();
+            k.osRunning = true;
+            k.osWarmup = osWarmupSamples;
         }
-        const double filtered = k.down[(std::size_t) oi].process (hi);
-        v = softAmount > 0.0 ? filtered : k.osBypass.read (osLatency);
+        if (k.osRunning)
+        {
+            double hi[8], up[8];
+            k.up[(std::size_t) oi].process (v, up);
+            const bool clip = wantClip && k.osWarmup == 0;
+            for (int r = 0; r < factor; ++r)
+            {
+                const double s = up[r];
+                if (clip)
+                {
+                    hi[r] = softClipAdaa (s, k.clipPrev, clipLevel);
+                }
+                else
+                {
+                    hi[r] = s;
+                    k.clipPrev = s;
+                }
+            }
+            const double filtered = k.down[(std::size_t) oi].process (hi);
+            v = clip ? filtered : k.osBypass.read (osLatency);
+            if (k.osWarmup > 0)
+                --k.osWarmup;
+            k.osIdle = wantClip ? 0 : k.osIdle + 1;
+            if (k.osIdle > osIdleSamples)
+                k.osRunning = false;
+        }
+        else
+        {
+            v = k.osBypass.read (osLatency);
+        }
     }
     else if (softAmount > 0.0)
     {
@@ -496,7 +531,7 @@ double LimiterEngine::verifyAndClamp (const double* limited, double* out, int nu
             }
             const double p = std::max ({ std::abs (k.verifyDelay.read (verifyTpLatency)), tp, k.verifyPrevTp });
             k.verifyPrevTp = tp;
-            verifyDemand[c] = p > ceilingLin ? amplitudeToDb (p) - ceilingDb + kRoundingGuardDb : 0.0;
+            verifyDemand[c] = p > ceilingLin * (1.0 + kVerifyTolerance) ? amplitudeToDb (p) - ceilingDb + kRoundingGuardDb : 0.0;
         }
         else
         {

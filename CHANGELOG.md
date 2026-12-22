@@ -3,6 +3,59 @@
 All notable changes to ZYGOTE GATE are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-22
+
+Third release: the owner's v0.3 list (voice-aware gate, true peak in the low-latency mode, lower latency,
+multiband limiter only if measured useful, AVX with automatic CPU dispatch, measured comparison with other
+plug-ins). Every change was checked against v0.2.0 itself: its renderer is built from the git tag and every
+factory preset is rendered by both (`Analysis/Python/run_regression_vs_v020.py`).
+
+### Added
+- **Voice Focus** (gate, 0-100 %, default 0 % = the v0.2 gate): the gate listens for voicing (the periodicity of
+  the voice band, above the periodicity the pauses have). Voiced syllables below the threshold still open it
+  (threshold up to 12 dB lower); noises away from any voicing - key clicks, desk bumps, clothing rustle - need up
+  to 18 dB more, and no longer extend the tail or the hold after a phrase. Measured on real speech (PTDB-TUG
+  speakers held out from the tuning) with clicks, thumps and rustle in the pauses, Podcast Complete at 100 %:
+  those noises -0.40 -> -5.10 dB, pause noise -4.27 -> -9.54 dB, gate openings 0.72 -> 0.35 per second; voiced
+  speech unchanged, soft voiced -0.04 -> -0.10 dB, word-initial consonants -0.07 -> -0.33 dB; reverberant tails
+  kept better (-1.28 -> -0.95 dB). Whispered speech has no voicing: keep Voice Focus low for it.
+- **Compact TP latency mode**: the shared-lookahead topology of Compact with true-peak detection and a
+  verification of the final signal (after the gate and expander gains): 144 samples at 48 kHz with the Podcast
+  preset (3.0 ms) instead of 216 in Standard, true peak held as in Standard. Added as a fourth choice, so stored
+  sessions keep their mode.
+- Two factory presets: **Voice Focus Podcast** and **Keyboard and Click Rejection** (152 in total).
+- **AVX kernels** with run-time CPU detection (CPUID + XGETBV): the same lane layout and order of operations as
+  the SSE2 kernels, so the output is bit-identical on every CPU (tested); `ZYGOTE_NO_AVX=1` forces SSE2.
+- `zygate_host`: a VST3 host for measuring any plug-in on the same files (used for the comparison below);
+  `zygate_perf --components`: CPU cost of every building block.
+
+### Changed
+- **Lower latency above 44.1 kHz**: the true-peak chain is designed for the audio band (the band guard passes
+  20.45 kHz at every rate) instead of a fixed fraction of the sample rate, so its interpolators get wider
+  transitions and shorter filters. Podcast preset at 48 kHz: 255 -> 216 samples (5.3 -> 4.5 ms); at 96 kHz
+  399 -> 335. Worst true peak equal or better at every rate (96 kHz 4x: -0.968 -> -0.991 dBTP). The guard's
+  low-frequency group delay is kept at or below 12.5 us (a steeper design was measured and rejected: 3 samples of
+  delay at 96 kHz would have hurt parallel mixing and delta listen). 44.1 kHz latency unchanged.
+- **True-peak verification ignores its own estimation noise** (apparent overs below 0.0035 dB): before, it
+  corrected tiny differences between its interpolator and the detection's at every peak of steady tones (v0.2 at
+  48 kHz: 3rd harmonic at -149 dB for a 300 Hz tone under limiting). THD under limiting is now below -150 dB at
+  100 Hz-3 kHz and 44.1 / 48 / 96 kHz (48 kHz 300 Hz: -164.6 dB). At 44.1 kHz every factory preset stays within
+  -90 dB of v0.2 (true peak within 0.001 dB).
+- **CPU**, all bit-identical: cached exp/log conversions in the limiter, no logarithm where the gain computer
+  cannot act, the crest-factor logarithms only inside the 6-12 dB range that matters, true-peak refinement skipped
+  where it cannot reach the threshold, a fast path in the sliding maximum, one logarithm per detector with a full
+  stereo link, floor-tracker window and bias updates only on change, the soft-clip oversampler idle while the soft
+  clipper is off, and the output true-peak meter only while the editor is open.
+
+### Fixed
+- **Delta listen of the limiter in true-peak mode** held the band guard's phase response (audible high-frequency
+  residue even without gain reduction); the reference now goes through the same guard.
+
+### Measured and not adopted
+- **Multiband (low band first) limiter**: less voice ducking on plosive pops (2.8 -> 1.2 dB) but at most 0.2 dB
+  under a kick and 5-11 dB more intermodulation (60 Hz + 1 kHz), depending on the variant, even with a release hold
+  (`Analysis/Python/research/multiband_limiter_study.py`).
+
 ## [0.2.0] - 2026-12-21
 
 Second release: the owner's improvement list for 0.2 (everything except validation and distribution).

@@ -68,7 +68,7 @@ private:
     ui::EngineStatus engineStatus;
 
     ui::ModulePanel gatePanel, expanderPanel, limiterPanel;
-    ui::Knob gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gatePreserve, gateBreath, gateOffset;
+    ui::Knob gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gatePreserve, gateBreath, gateOffset, gateVoice;
     ui::ChoiceBox gateFunction, gateThreshMode;
     ui::StackCell gateModes { gateFunction, gateThreshMode };
     ui::Knob expThreshold, expRatio, expKnee, expRange, expAttack, expRelease, expFloorOffset;

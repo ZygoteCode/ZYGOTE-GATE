@@ -789,6 +789,27 @@ _missing = ADAPTIVE_GATE - {p["name"] for p in PRESETS}
 assert not _missing, f"unknown presets in ADAPTIVE_GATE: {_missing}"
 
 
+# ------------------------------------------------------------------------------------------------
+# v0.3 FEATURES: Voice Focus (Analysis/Python/run_voice_gate.py, PTDB-TUG speakers held out from the
+# tuning, clicks / thumps / rustle in the pauses over -60 dBFS room noise)
+preset(PC, "Voice Focus Podcast", "Podcast",
+       "Podcast chain whose gate listens for voicing: voiced syllables still open it, noises away from the voice (keyboard, "
+       "mouse clicks, desk bumps, clothing rustle) need up to 18 dB more. Threshold follows the tracked floor (+16 dB).",
+       "Spoken word with handling noise, typing or clicks between phrases.",
+       "Measured on speakers held out from the tuning: those noises about 3.6 dB lower and the pause noise about 4.6 dB lower "
+       "than the same preset at 0 % Voice Focus; voiced speech unchanged, word-initial consonants within 0.15 dB.",
+       "Whispered or very breathy speech has little voicing and is gated harder; lower Voice Focus for it.",
+       gateThreshMode="Adaptive", gateOffset=16.0, gateVoice=1.0, limInput=2.0)
+preset(SL, "Keyboard and Click Rejection", "Streaming",
+       "For streamers and video calls: full Voice Focus keeps typing, clicks and bumps between sentences down while the voice "
+       "opens the gate as usual. Threshold follows the tracked floor (+16 dB).",
+       "Headset or desk microphone next to a keyboard.",
+       "Measured: clicks and bumps between sentences about 3.6 dB lower and the pause noise 4.3 dB lower than with Voice "
+       "Focus at 0 %, and about half as many gate openings.",
+       "Clicks during speech pass with the speech; very soft unvoiced word onsets (s, f, h) can lose a fraction of a dB.",
+       gateThreshMode="Adaptive", gateOffset=16.0, gateVoice=1.0)
+
+
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 

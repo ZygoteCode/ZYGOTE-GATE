@@ -15,13 +15,14 @@
 |---|---|---|
 | A Signal Analysis Engine | `DSP/SignalAnalysis/SignalAnalysis.h` | detector per canale (peak veloce/lento, RMS AES17), livello short-term, onset, pendenza, modulazione, 3 bande, onset acuti, inclinazione spettrale, armonicità |
 | B Signal State Memory | `DSP/SignalMemory/SignalMemory.h` | noise floor (DFM con evidenza modulata e tonale, stazionarietà a lungo termine), floor per banda, attività con hangover, livello di programma, confidenze, densità di onset, coda, stato di apprendimento |
-| C Gate Engine | `DSP/Gate/GateEngine.h` | macchina a stati con isteresi, curva S di apertura, chiusura lineare in dB, Vocal Tail Preservation, segnali di respiro e consonante, floor target, conteggio del chattering (soglia adattiva e duck nel processore) |
+| C Gate Engine | `DSP/Gate/GateEngine.h` | macchina a stati con isteresi, curva S di apertura, chiusura lineare in dB, Vocal Tail Preservation, segnali di respiro e consonante, Voice Focus (soglia che segue la sonorità), floor target, conteggio del chattering (soglia adattiva, evidenza di voce e duck nel processore) |
 | D Expander Engine | `DSP/Expander/ExpanderEngine.h` | curva downward con knee e range, curva upward separata, caratteri, Adaptive (relativo al floor o al programma), release adattivo |
-| E Limiter Engine | `DSP/Limiter/LimiterEngine.*` | soft clip sovracampionato con ADAA, band guard, detection sample/true peak, due percorsi d'attacco sicuri, hold di release e stili, release a due stadi, verifica true peak con riuso della stima, topologie Standard e Compact, clamp contato |
-| F Gain Coordination | `DSP/ZSCA/ZscaProcessor.cpp` | combinazione coordinata o seriale, boost upward, M/S, uscita sicura, topologie di latenza (Standard, Compact, Zero, fissa), commutatori senza click, neutralità esatta |
-| G Verifica e metering | `DSP/ZSCA/ZscaProcessor.cpp`, `DSP/Meters/Telemetry.h`, `DSP/Meters/Loudness.h` | true peak d'uscita, conteggio superamenti, loudness BS.1770, bypass a loudness allineata, delta listen, telemetria per campione e per blocco |
+| E Limiter Engine | `DSP/Limiter/LimiterEngine.*` | soft clip sovracampionato con ADAA, band guard con banda della catena true peak per frequenza di campionamento, detection sample/true peak, due percorsi d'attacco sicuri, hold di release e stili, release a due stadi, verifica true peak con riuso della stima, topologie Standard e Compact (sample o true peak, verifica dopo i guadagni downward), conversioni in cache, clamp contato |
+| F Gain Coordination | `DSP/ZSCA/ZscaProcessor.cpp` | combinazione coordinata o seriale, boost upward, M/S, uscita sicura, topologie di latenza (Standard, Compact, Compact TP, Zero, fissa), commutatori senza click, neutralità esatta |
+| G Verifica e metering | `DSP/ZSCA/ZscaProcessor.cpp`, `DSP/Meters/Telemetry.h`, `DSP/Meters/Loudness.h` | true peak d'uscita (solo mentre l'editor è aperto), conteggio superamenti, loudness BS.1770, bypass a loudness allineata, delta listen (riferimento del limiter attraverso la band guard), telemetria per campione e per blocco |
 | Strategie dei modi | `DSP/ZSCA/ZscaStrategy.*` | costanti interne per modo, stili di release, impostazioni suggerite |
-| Primitive | `DSP/Core/*`, `DSP/Filters/*` | ritardi, massimo mobile, HoldAverage, filtri SVF (campana per la key EQ), Chebyshev II, FIR Kaiser polifase (double e float SSE2), cascate halfband, stimatori true peak |
+| Primitive | `DSP/Core/*`, `DSP/Filters/*` | ritardi, massimo mobile (con percorso rapido), HoldAverage, filtri SVF (campana per la key EQ), Chebyshev II (ritardo di gruppo in continua), FIR Kaiser polifase (double e float SSE2/AVX), cascate halfband, stimatori true peak (con raffinamento saltato dove non serve) |
+| Dispatch SIMD | `DSP/Core/Simd.*`, `DSP/Core/SimdAvx.cpp` | rilevamento AVX (CPUID + XGETBV) all'avvio, kernel AVX in un'unica unità compilata con `/arch:AVX` (senza FMA) con la stessa disposizione delle corsie e lo stesso ordine delle operazioni dei kernel SSE2: risultati bit-identici su ogni CPU; `ZYGOTE_NO_AVX=1` forza SSE2 |
 | Baseline | `DSP/Baselines/Baselines.h` | gate, expander, limiter convenzionali per il confronto |
 
 Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
@@ -34,7 +35,7 @@ Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
   chattering e stato del floor), latenza riportata dal message thread (timer 4 Hz), undo/redo (`UndoManager`
   sull'albero dei parametri), confronto A/B con morphing (slot A e B intatti durante il morph), reset ai default,
   azzeramento del loudness integrato, target di loudness salvato con la sessione.
-- `Parameters/ParameterLayout.*` — 62 parametri con ID stabili (mai rinominare), formattazione dei valori,
+- `Parameters/ParameterLayout.*` — 63 parametri con ID stabili (mai rinominare; v0.3: `gateVoice`), formattazione dei valori,
   `applyModeDefaults`, esclusioni dai preset (bypass, sorgente sidechain, listen, delta listen, bypass a loudness
   allineata, modalità di latenza e latenza fissa: un preset non deve mai cambiare la latenza della sessione).
 - `Presets/PresetManager.*` — preset JSON versionati (`zygote-gate-preset` v1), di fabbrica incorporati nel binario,
@@ -72,9 +73,11 @@ permanenti; i preset con parametri mancanti usano i default, quindi restano vali
   hosting reale del VST3 compilato tramite l'host VST3 di JUCE.
 - `Tools/`: `zygate_render` (renderer offline per l'harness Python; filtro delle colonne di telemetria),
   `zygate_perf` (CPU, migliore di N ripetizioni), `zygate_ui_snapshot` (render della GUI fuori schermo, schede,
-  palette, densità).
-- `Analysis/Python/`: harness di misura (`zg`), campagne M12 e v0.2, stress test del floor, preset su registrazioni
-  reali, studi di ricerca (stimatore true peak, expander multibanda), diagnostiche.
+  palette, densità; dalla v0.3 `--components`: costo per blocco funzionale), `zygate_host` (host VST3 del confronto
+  con i concorrenti: parametri per nome, render compensato in latenza, tempo di elaborazione).
+- `Analysis/Python/`: harness di misura (`zg`), campagne M12, v0.2 e v0.3, regressione contro la v0.2.0 (renderer
+  compilato dal tag), Voice Focus su PTDB-TUG, confronto con i concorrenti, CPU alternata, stress test del floor,
+  preset su registrazioni reali, studi di ricerca (stimatore true peak, expander e limiter multibanda), diagnostiche.
 
 ## 6. Licenze
 

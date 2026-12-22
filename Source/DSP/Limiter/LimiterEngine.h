@@ -182,6 +182,8 @@ private:
         HoldAverage verifyPath;
         double prevTp = 0.0, grFast = 0.0, grSlow = 0.0, verifyPrevTp = 0.0, verifyGr = 0.0;
         double clipPrev = 0.0;                     // ADAA state (previous clipper input)
+        bool osRunning = false;                    // the oversampler runs only around soft clipping
+        int osWarmup = 0, osIdle = 0;
         double grNow = 0.0;                        // Compact: GR for the sample at the output
         DelayLine detectTp;                        // detection TP history (verification reuse)
         long unityRun = 0;                         // samples in a row output with exactly unity gain
@@ -204,7 +206,7 @@ private:
     std::array<Channel, kMaxChannels> ch;
     Config cfg;
     int factor = 4, window = 0, shortWindow = 0, tpLatency = 0, verifyTpLatency = 0, osLatency = 0, verifyWindow = 0, currentLatency = 0;
-    int compactAudioDelay = 0, compactAlignDelay = 0, compactVerify = 0;
+    int compactAudioDelay = 0, compactAlignDelay = 0, compactVerify = 0, osWarmupSamples = 0, osIdleSamples = 0;
     TpBand tpBand;
     double drive = 1.0, driveTarget = 1.0, ceilingDb = -1.0, ceilingTarget = -1.0, thresholdDb = -1.0, thresholdTarget = -1.0;
     double aParam = 0.0, aFast = 0.0, aSlow = 0.0, aInt = 0.0, aVerify = 0.0;

@@ -23,11 +23,12 @@ using namespace zygote::dsp;
 
 namespace
 {
-double measureOnce (const ZscaParameters& p, double fs, double seconds, int block)
+double measureOnce (const ZscaParameters& p, double fs, double seconds, int block, bool metering = true)
 {
     ZscaProcessor proc;
     proc.setParameters (p);
     proc.prepare (fs, block, 2);
+    proc.setMeteringActive (metering);
     const int total = (int) (seconds * fs);
     std::vector<float> l ((size_t) block), r ((size_t) block);
     std::mt19937 rng (1);
@@ -176,11 +177,11 @@ struct Result
     double best, median;
 };
 
-Result measure (const ZscaParameters& p, double fs, double seconds, int repeats)
+Result measure (const ZscaParameters& p, double fs, double seconds, int repeats, bool metering = true)
 {
     std::vector<double> v;
     for (int i = 0; i < repeats; ++i)
-        v.push_back (measureOnce (p, fs, seconds, 512));
+        v.push_back (measureOnce (p, fs, seconds, 512, metering));
     std::sort (v.begin(), v.end());
     return { v.front(), v[v.size() / 2] };
 }
@@ -213,6 +214,7 @@ int main (int argc, char** argv)
     {
         const char* name;
         ZscaParameters p;
+        bool metering = true; // false: the plugin with its editor closed (no display metering)
     };
     const auto podcast = modeDefaults (ZscaMode::Podcast);
     auto off = podcast;
@@ -244,6 +246,7 @@ int main (int argc, char** argv)
                                { "limiter, true peak 4x", limTp4 },
                                { "limiter, true peak 8x", limTp8 },
                                { "Podcast defaults (TP 4x)", podcast },
+                               { "Podcast, editor closed", podcast, false },
                                { "Podcast, Compact latency", compact },
                                { "Podcast + soft clip 4x", x4clip },
                                { "heaviest (8x, soft clip, 5 ms)", heavy } };
@@ -259,7 +262,7 @@ int main (int argc, char** argv)
         std::printf ("%-34s", c.name);
         for (double fs : rates)
         {
-            const auto r = measure (c.p, fs, seconds, repeats);
+            const auto r = measure (c.p, fs, seconds, repeats, c.metering);
             if (median)
                 std::printf (" %9.2f%% (%6.2f%%)", r.best, r.median);
             else

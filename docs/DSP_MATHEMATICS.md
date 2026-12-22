@@ -44,6 +44,11 @@ Un aumento del guadagno sopra 0 dB arriva quindi in uscita al più con `L` campi
   `D − K_os − W`. Un eventuale boost dell'expander upward è applicato prima del ritardo (senza lookahead), così la
   richiesta resta un limite superiore; in M/S il link del limiter è forzato a 1 (vedi sezione 9). `L = D`
   (misurato: 72 campioni invece di 255 a 48 kHz con 1.5 ms + 1.5 ms).
+- **Compact TP** (v0.3): la stessa topologia con detection true peak: `D = max(L_g, W + K_os + K_tp)`; la verifica
+  true peak (sezione 7.6) gira sul segnale finale, *dopo* i guadagni downward (le loro rampe veloci possono creare
+  picchi inter-campione propri), e aggiunge `K_v + W_v`: `L = D + K_v + W_v`. Misurato a 48 kHz, preset Podcast:
+  144 campioni (3.0 ms) contro 216 di Standard; true peak sui segnali di stress come Standard. È una quarta scelta
+  in coda all'elenco, così gli indici salvati delle altre modalità non cambiano.
 - **Zero**: nessun lookahead (`L_g = 0`, `W = 0`), sample peak, 1×: `L = 0`; il limiter con `W = 0` applica a
   ogni campione la propria richiesta (nessuno sforamento, attacco istantaneo).
 - **Latenza fissa** (`fixedLatency`): la latenza riportata è sempre la massima possibile
@@ -95,6 +100,27 @@ Sul segnale della banda media, decimato a circa 6 kHz con media a blocchi (`D = 
 `h = max_τ r(τ) / sqrt(e_0 e_τ)` per `τ` tra i periodi di 800 e 80 Hz, finestra 25 ms (multiplo di 8 per il
 prodotto scalare SIMD), energia della finestra ritardata aggiornata in modo scorrevole; `h` filtrata 50 ms.
 Misurato: rumore ≤ 0.27, accordi ≥ 0.5, voci e strumenti solisti 0.8-0.99. Serve al floor tracker (sezione 6.2).
+**Voicing** `v_s` (v0.3): la stessa autocorrelazione grezza filtrata 15 ms invece di 50 ms (nessun calcolo in più):
+segue la sonorità delle sillabe (sezione 4.5).
+
+### 4.5 Voice Focus (`ZscaProcessor::process`, `GateEngine`)
+Con `V ∈ [0, 1]` (parametro Voice Focus; `V = 0` è il gate a livello della v0.2, bit-identico):
+- periodicità delle pause `h_p`: media mobile (τ = 1 s) di `v_s` mentre il floor tracker non vede attività (rumore,
+  ronzio, ventole hanno la loro periodicità);
+- evidenza di voce `e = S(v_s − h_p; 0.15, 0.35) · S(L_MID − F_MID; 0, 6)`: periodico più delle pause **e** energia
+  nella banda della voce sopra il suo floor;
+- contesto `x = max(e, a x)` (τ = 300 ms): sonorità recente;
+- soglia `T_o' = T_o − V R_v e + V U_v (1 − x)`, `R_v = 12 dB`, `U_v = 18 dB`: le sillabe sonore sotto soglia aprono
+  il gate, i rumori lontani dalla voce (click, colpi, fruscii) devono essere fino a 18 dB più forti; la regola della
+  coda e le regole delle consonanti (5.3) richiedono `x ≥ 0.25 V`.
+Taratura su metà dei parlanti PTDB-TUG, valutazione sull'altra metà (`run_voice_gate.py`, rumore rosa a −60 dBFS
+con eventi nelle pause, misura shadow). Valutazione, preset Podcast Complete con `V = 1`: eventi da −0.40 a
+−5.10 dB, rumore nelle pause da −4.27 a −9.54 dB, commutazioni da 0.72 a 0.35/s; voce sonora invariata, voce debole
+da −0.04 a −0.10 dB, consonanti a inizio frase da −0.07 a −0.33 dB; code riverberanti sintetiche meglio preservate
+(da −1.28 a −0.95 dB). Con `V = 0.5` le consonanti non cambiano (−0.08 dB) e gli eventi scendono a −2.18 dB.
+Varianti scartate in taratura (misurate): esenzione delle consonanti dal rialzo (i click e i fruscii sono inizi di
+energia acuta come le fricative: eventi solo −3.8 dB), esenzione delle fricative sostenute (eventi −2.6 dB).
+Limite: il parlato sussurrato non ha sonorità e con `V` alto viene trattato come rumore.
 
 ## 5. C — Gate e Vocal Tail Preservation (`Source/DSP/Gate/GateEngine.h`)
 
@@ -131,6 +157,7 @@ Misurato: rumore ≤ 0.27, accordi ≥ 0.5, voci e strumenti solisti 0.8-0.99. S
 - **Consonanti** (`P > 0`): con `c > 0.5` (sezione 4.3) l'hold viene rinnovato in HOLD, la coda torna in HOLD in
   TAIL, e dentro la finestra di riapertura il gate si riapre anche se il livello resta sotto `T_ro`
   (misurato: burst debole 150 ms dopo una vocale con impostazioni veloci: −0.32 dB contro −14.73 dB senza).
+  Con Voice Focus la regola della coda e queste regole richiedono sonorità recente (sezione 4.5).
 - **Chattering**: le riaperture meno di 100 ms dopo l'inizio di una chiusura sono contate con un integratore a
   perdita (τ = 1 s), che legge eventi al secondo; ≥ 3 significa che il gate sbatte vicino alla soglia (spia
   CHATTER nell'interfaccia).
@@ -219,6 +246,18 @@ rimozione con dissolvenza di 10 ms. Misurato sui segnali di stress (riferimento 
 a 4× e −0.998 dBTP a 8× con ceiling −1 (senza guardia −0.385 dBTP); simulazione su rumore bianco: errore dello
 stimatore da 0.99 a 0.03 dB.
 
+**Banda della catena true peak per frequenza di campionamento** (v0.3, `LimiterEngine::tpBandFor`). La guardia passa
+20.45 kHz (−0.011 dB) a ogni frequenza. A 44.1 kHz e sotto resta il progetto v0.2 (ordine 14, arresto a 0.475 fs:
+uscita bit-identica alla v0.2 su tutti i preset). Sopra, l'arresto è la frequenza più bassa ≥ 20.95 kHz che un
+progetto di ordine pari ≤ 16 raggiunge con un ritardo di gruppo a bassa frequenza ≤ 12.5 µs (passi di 25 Hz; ordine
+dalla formula di Chebyshev II con pre-warping); gli interpolatori di detection e verifica hanno il bordo di banda
+passante a quell'arresto (invece di 0.465 fs) e l'oversampler a 20.45 kHz: transizioni più larghe, filtri più corti.
+A 48 kHz: arresto 21.35 kHz, ordine 16, 12.3 µs, `K_tp` da 39 a 26, `K_v` da 36 a 23. Il vincolo sul ritardo nasce
+da una misura: senza, a 96 kHz il progetto più ripido ritardava le basse di 3 campioni (33 µs) con 10 campioni di
+dispersione nella banda audio (somme in parallelo e delta listen peggiori della v0.2). Misurato: true peak peggiore
+uguale o migliore a ogni frequenza (96 kHz 4×: da −0.968 a −0.991 dBTP; rumore denso limitato di 9 dB a 48 kHz 4×:
+da −0.992 a −0.993), latenza del limiter a 48 kHz 4× da 247 a 190 campioni, a 96 kHz da 319 a 205.
+
 ### 7.3 Attacco: garanzia senza sforamento
 `HoldAverage`: massimo mobile su `W+1` campioni seguito da media mobile su `W+1`. Con l'audio ritardato di `W`,
 l'uscita all'istante `n` è la media di `W+1` massimi ciascuno dei quali copre `d[n − W]` (la richiesta del campione
@@ -247,8 +286,19 @@ nessun clamp con tutti gli stili).
 ### 7.6 Verifica true peak
 Applicare a frequenza base un guadagno che cambia rapidamente crea nuovi picchi inter-campione. Un secondo stadio
 stima di nuovo il true peak del segnale limitato, `d_v = max(0, L(p_v) − C) + guardia`, e lo rimuove con il proprio
-percorso `HoldAverage` (`W_v = max(16, K_tp)`) e release di 20 ms. Le sue variazioni di guadagno sono piccole, quindi
-crea pochissimi nuovi picchi. A true peak spento è un ritardo puro.
+percorso `HoldAverage` (`W_v = max(16, K_v)`: la rampa di correzione copre almeno metà del nucleo di
+interpolazione) e release di 20 ms. Le sue variazioni di guadagno sono piccole, quindi crea pochissimi nuovi picchi.
+A true peak spento è un ritardo puro. (Provato in v0.3: `W_v = 16` a ogni frequenza lascia invariati i segnali di
+stress ma su rumore denso limitato di 9 dB a 48 kHz sfora di 0.14 dB: rampe più veloci creano picchi propri.
+Scartato.) In Compact TP la verifica gira dopo i guadagni downward e non riusa la stima della detection.
+**Tolleranza della verifica** (v0.3): detection (cascata halfband) e verifica (polifase diretto) hanno ciascuna un
+errore di banda passante di circa `10^(−80/20) = 1e-4`; su un segnale stazionario tenuto dalla detection esattamente
+al ceiling la verifica può leggere fino a circa 3e-4 in più. Gli sforamenti apparenti sotto `4e-4` (0.0035 dB, ben
+dentro l'accuratezza degli stimatori, qualche centesimo di dB) sono rumore di stima e non vengono corretti. Prima la
+verifica li correggeva a ogni picco dei toni stazionari (misurato: v0.2 a 48 kHz, terza armonica a −149 dB per 300 Hz;
+la prima build v0.3, con la banda a 48 kHz più stretta, −122 dB a 100 Hz). Ora la THD sotto riduzione è sotto
+−150 dB a ogni frequenza e frequenza di campionamento (100 Hz-3 kHz, 44.1/48/96 kHz). A 44.1 kHz l'uscita resta entro
+−90 dB da quella della v0.2 su ogni preset di fabbrica, true peak entro 0.001 dB.
 Mentre il segnale limitato esce con guadagno esattamente unitario da `2 K_v + 1` campioni, è il segnale rilevato
 ritardato di `K_tp + W`: la verifica riusa allora la stima della detection dello stesso intervallo (letta da una
 storia ritardata di `K_v + W`) invece di interpolare di nuovo; lo stimatore della verifica è polifase diretto, che
@@ -256,6 +306,10 @@ resta caldo memorizzando solo l'ingresso e riparte all'istante. Il limite v0.1 s
 4×, +0.51 dB a 8×) è risolto dalla band guard (sezione 7.2).
 
 ### 7.7 Soft clipper, ADAA e oversampling
+L'oversampler gira solo intorno al soft clip (v0.3): con il clipper spento si usa il ritardo esatto (come in v0.2) e
+i filtri si fermano dopo 50 ms; acceso a metà flusso riparte da fermo e la sua uscita è usata quando i filtri sono
+pieni (`2 K_os + 16` campioni; intanto suona il ritardo esatto, identico sotto il livello di clip). Con il clipper
+acceso dall'inizio il comportamento è quello della v0.2.
 Prima del limiter (mai come ceiling finale): `u = |v|/c`, lineare fino a `k = 0.6`, poi
 `y = u − (u − k)²/(4(1 − k))` fino a `u = 2 − k`, quindi 1 (C¹). Livello di clip `c = C · 10^((1 − s)·6/20)`.
 Calcolato a `M` volte la frequenza base (cascate halfband 90 dB, sezione 7.9); con `s = 0` il percorso è un ritardo
@@ -274,8 +328,9 @@ ceiling. A frequenze tipiche (1.2 kHz) il contenuto armonico non cambia (< 0.1 d
 ### 7.8 Clamp di sicurezza e latenza
 Clamp finale al ceiling contato (`safetyClamps`): non deve mai agire (test: zero interventi a 44.1-192 kHz, anche in
 Compact e Zero).
-`L_lim = K_os,up + K_os,down + K_tp + W + K_v + W_v` (48 kHz, lookahead 1.5 ms: 183 campioni a 1×, 247 a 4×, 250 a
-8×; con il lookahead del gate di 1.5 ms la latenza totale è 255 / 319 / 322 campioni).
+`L_lim = K_os,up + K_os,down + K_tp + W + K_v + W_v` (v0.3, 48 kHz, lookahead 1.5 ms: 144 campioni a 1×, 190 a 4×,
+193 a 8×; con il lookahead del gate di 1.5 ms la latenza totale è 216 / 262 / 265 campioni, v0.2: 255 / 319 / 322;
+44.1 kHz invariata: 243 / 307 / 310; 96 kHz 335 / 349 / 352, v0.2 399 / 463 / 466).
 
 ### 7.9 Cascate halfband (`Source/DSP/Filters/Halfband.h`)
 Un passa-basso halfband di lunghezza `N = 4J + 1` (sinc con finestra di Kaiser, taglio a un quarto della propria
@@ -368,7 +423,10 @@ Tutto pubblicato senza lock (atomics, massimi accumulati con compare-exchange).
 Segnali differenza allineati nel tempo: downward `x_a − x_a 10^(g_D/20)` (con `x_a` l'audio all'istante in cui il
 guadagno è applicato, ritardato fino all'uscita del limiter in Standard), limiter `z_senza limiter − z` (il percorso
 senza limiter è già disponibile alla stessa latenza), totale = somma. Uscita elaborata + delta = ingresso (test:
-errore < 1e-5 in Standard e Compact, anche in M/S).
+errore < 1e-5 in Standard e Compact, anche in M/S). In true peak (v0.3) il riferimento senza limiter passa per la
+stessa band guard (una seconda istanza, avviata con la dissolvenza del delta): il delta contiene il lavoro del
+limiter e non la risposta di fase della guardia (misurato su rumore a −30 dBFS senza riduzione: v0.2 circa −11 dB
+rispetto al segnale, v0.3 sotto −100 dB).
 
 ## 15. Costo (CPU)
 Misurato con `zygate_perf` (migliore di 5 ripetizioni) uno dopo l'altro sulla stessa macchina carica, v0.2 rispetto

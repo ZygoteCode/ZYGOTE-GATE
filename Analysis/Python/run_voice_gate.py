@@ -187,13 +187,18 @@ def configurations():
     presets = {json.loads(f.read_text(encoding="utf-8"))["name"]: json.loads(f.read_text(encoding="utf-8"))
                for f in (ROOT / "Presets" / "Factory").rglob("*.json")}
     out = []
-    for name in ("Adaptive Threshold Gate", "Podcast Complete", "Dialogue Cleanup"):
+    for name in ("Adaptive Threshold Gate", "Podcast Complete", "Voice Focus Podcast", "Keyboard and Click Rejection"):
         p = presets.get(name)
         if p is None:
             continue
         st = settings_for(p)
         st.pop("lim.on", None)
         la = int(round(float(p["parameters"].get("lookahead", 1.5)) * 1e-3 * FS))
+        if name.startswith(("Voice Focus", "Keyboard")):
+            # the preset as stored, and the same preset at 0 % (the level-only reference)
+            out.append((f"{name} | voice 0 %", {**st, "gate.voice": 0.0}, la))
+            out.append((f"{name} | as stored", st, la))
+            continue
         for focus in (0, 50, 100):
             out.append((f"{name} | voice {focus} %", {**st, "gate.voice": focus / 100.0}, la))
     return out

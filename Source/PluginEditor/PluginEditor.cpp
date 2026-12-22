@@ -52,6 +52,10 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
                   "Noise in pauses and soft voiced sounds get no relief."),
       gateOffset (p.getValueTreeState(), pid::gateOffset, "Offset", Role::Floor,
                   "Adaptive threshold: the open threshold sits this far above the tracked noise floor."),
+      gateVoice (p.getValueTreeState(), pid::gateVoice, "Voice", Role::Tail,
+                 "Voice Focus: the gate listens for voicing (periodic content in the voice band). Voiced syllables below the "
+                 "threshold still open it (up to 12 dB lower), while noises away from any voicing (clicks, bumps, rustle) need "
+                 "up to 18 dB more. 0 % = level only. Whispers have no voicing: keep it low for whispered speech."),
       gateFunction (p.getValueTreeState(), pid::gateFunction, "Function",
                     "Gate: attenuates below the threshold. Duck: attenuates by the range while the key (usually the external "
                     "sidechain) is above the threshold."),
@@ -123,9 +127,10 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
                      "so the comparison is not fooled by level.")
 {
     processor.setMeteringActive (true);
-    gatePanel.setColumns (5);
+    gatePanel.setColumns (6);
     for (juce::Component* k : std::initializer_list<juce::Component*> { &gateThreshold, &gateRange, &gateAttack, &gateHold, &gateRelease,
-                                                                         &gateHysteresis, &gatePreserve, &gateBreath, &gateOffset, &gateModes })
+                                                                         &gateHysteresis, &gatePreserve, &gateBreath, &gateOffset, &gateVoice,
+                                                                         &gateModes })
         gatePanel.addCell (*k);
     expanderPanel.setColumns (4);
     for (juce::Component* k : std::initializer_list<juce::Component*> { &expThreshold, &expRatio, &expKnee, &expRange,
@@ -526,9 +531,11 @@ void ZygoteGateEditor::resized()
     r.removeFromBottom (px (6.0f));
     {
         auto modules = r.removeFromBottom (px (232.0f));
-        const int unit = modules.getWidth() / 14;
-        gatePanel.setBounds (modules.removeFromLeft (unit * 5).withTrimmedRight (px (4.0f)));
-        expanderPanel.setBounds (modules.removeFromLeft (unit * 4).withTrimmedRight (px (4.0f)).withTrimmedLeft (px (2.0f)));
+        // widths in proportion to the columns (gate 6, expander 4, limiter 5), with a little more for the
+        // expander, whose combo boxes hold the longest texts ("Downward", "Adaptive")
+        const float w = (float) modules.getWidth();
+        gatePanel.setBounds (modules.removeFromLeft ((int) (w * 5.65f / 15.0f)).withTrimmedRight (px (4.0f)));
+        expanderPanel.setBounds (modules.removeFromLeft ((int) (w * 4.3f / 15.0f)).withTrimmedRight (px (4.0f)).withTrimmedLeft (px (2.0f)));
         limiterPanel.setBounds (modules.withTrimmedLeft (px (2.0f)));
     }
     r.removeFromBottom (px (8.0f));
@@ -731,6 +738,7 @@ void ZygoteGateEditor::refreshFromProcessor()
     expFloorOffset.setEnabled (adaptive && ! upward);
     gateThreshold.setEnabled (! adaptiveGate);
     gateOffset.setEnabled (adaptiveGate);
+    gateVoice.setEnabled (! duck); // Duck: the key, not the voice, decides
     // The true-peak switch applies in Standard; Compact TP is always true peak, Compact and Zero
     // never (the guard applies wherever true peak is active).
     const bool truePeakActive = (latency == dsp::LatencyMode::Standard && param (pid::limTruePeak) >= 0.5f)

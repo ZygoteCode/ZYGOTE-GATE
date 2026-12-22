@@ -64,6 +64,13 @@ preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780
   la voce, mandare la voce al sidechain e scegliere SC Source = External).
 - **Threshold mode**: Absolute (il knob Threshold) o **Adaptive**: la soglia segue il noise floor misurato più
   **Offset** (utile quando il rumore di fondo cambia).
+- **Voice** (Voice Focus, v0.3): il gate ascolta la sonorità (contenuto periodico nella banda della voce). Le sillabe
+  sonore sotto soglia lo aprono comunque (soglia fino a 12 dB più bassa), i rumori lontani dalla voce (click della
+  tastiera, colpi sul tavolo, fruscii dei vestiti) devono essere fino a 18 dB più forti per aprirlo, e non
+  prolungano la coda dopo una frase. 0 % = solo livello (come la v0.2). Misurato al 100 % su parlato reale: quei
+  rumori circa 4-5 dB più bassi e il rumore nelle pause circa 5 dB più basso, parlato sonoro invariato, consonanti a
+  inizio frase entro 0.3 dB; al 50 % nessun costo misurabile sulle consonanti. Il parlato sussurrato non ha
+  sonorità: con Voice alto viene trattato come rumore. In Duck non si applica.
 - Avanzati: **Gate Floor** (livello di rumore residuo desiderato), **Gate Detector** (Peak, RMS, Hybrid = apre sul
   picco veloce, chiude su un picco lento senza chattering).
 
@@ -83,9 +90,11 @@ preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780
 - **Threshold**: inizio del limiting morbido sotto il ceiling (uguale al ceiling = limiting duro).
 - **Soft Clip**: clipper morbido sovracampionato e anti-aliasato prima del limiter. **Transient**:
   Transient-Aware Limiting.
-- **TRUE PEAK** e **GUARD**: con la band guard il contenuto sopra 0.475 fs (oltre 20.4 kHz a 44.1 kHz) viene tolto
-  davanti alla detection, così anche il rumore a banda larga resta entro pochi centesimi di dB dal ceiling.
-- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo). Cambia la latenza.
+- **TRUE PEAK** e **GUARD**: con la band guard il contenuto oltre la banda audio (da 20.95 kHz a 44.1 kHz, da
+  21.35 kHz a 48 kHz) viene tolto davanti alla detection, così anche il rumore a banda larga resta entro pochi
+  centesimi di dB dal ceiling; sotto 20.45 kHz la risposta è piatta.
+- **Oversampling**: fattore del soft clip e del rilevamento true peak (4× minimo). Cambia la latenza. Senza soft
+  clip serve solo a passare al rilevamento 8×: per il true peak 1× è già sovracampionato 4×.
 - **Release Style**: Mode (quello del modo), Clean (poca distorsione), Smooth (lento, senza pompaggio), Punchy
   (recupero rapido dopo i picchi), Dense (denso e forte, più distorsione sui bassi).
 
@@ -96,13 +105,14 @@ segnale di detection: frequenza, guadagno, Q; per esempio −12 dB a 100 Hz per 
 SC LISTEN, detector di gate ed expander, Lookahead di gate/expander; Floor Mode (Auto, Hold, Manual) e Coordination
 (Coordinated: vince l'attenuazione più profonda e le code proteggono anche dall'expander; Serial: le attenuazioni si
 sommano), Manual Floor, Gate Floor, Adapt Rel, **Latency** (Standard, Compact, Zero) con **FIXED**, **SAFE OUTPUT**,
-Auto Amount.
+Auto Amount. Latency comprende anche **Compact TP** (v0.3, vedi Latenza).
 
 ## Bypass a loudness allineata e delta
 Con **MATCH** attivo, il BYPASS suona il segnale originale alla loudness di quello elaborato (loudness gated degli
 ultimi 10 s), così il confronto non viene ingannato dal livello. **DELTA** fa ascoltare la differenza (allineata nel
 tempo): Gate+Exp (ciò che tolgono gate ed expander), Limiter (ciò che tolgono limiter e soft clip), All. Entrambi sono
-impostazioni di ascolto e non vengono salvati nei preset.
+impostazioni di ascolto e non vengono salvati nei preset. Dalla v0.3, in true peak il delta del limiter non contiene
+più la risposta di fase della band guard: senza riduzione è silenzioso.
 
 ## A/B e morph
 A/B passa tra due impostazioni complete. Il cursore **A ↔ B** interpola le impostazioni continue tra i due slot
@@ -111,7 +121,7 @@ morph sono temporanee, per modificare uno slot portare il cursore all'estremo. P
 allo slot più lontano.
 
 ## Preset
-150 preset di fabbrica in 11 categorie, con descrizione, sorgente prevista, comportamento atteso e limiti (menu `...`
+152 preset di fabbrica in 11 categorie (v0.3: Voice Focus Podcast, Keyboard and Click Rejection), con descrizione, sorgente prevista, comportamento atteso e limiti (menu `...`
 → "About this preset"). I preset utente vanno in `Documenti/ZYGOTE GATE/Presets/User`. **Export user presets / Export
 all presets** scrive un unico file `.zgbundle`; **Import presets or bundle** accetta bundle o singoli preset (un nome
 già presente viene importato come "... (imported)", le voci non valide vengono saltate e segnalate). I preset non
@@ -124,10 +134,14 @@ confidenza sufficiente, con isteresi; un controllo mosso a mano non viene più t
 RECOMMENDED.
 
 ## Latenza
-- **Standard**: lookahead del gate + latenza del limiter (a 48 kHz con le impostazioni di default 255 campioni,
-  5.3 ms), costante quando si accendono o spengono i moduli, il true peak o il soft clip.
+- **Standard**: lookahead del gate + latenza del limiter, costante quando si accendono o spengono i moduli, il true
+  peak o il soft clip. Preset Podcast: 216 campioni a 48 kHz (4.5 ms; v0.2: 255), 243 a 44.1 kHz (5.5 ms), 335 a
+  96 kHz (3.5 ms; v0.2: 399).
 - **Compact**: il limiter (solo sample peak) condivide il lookahead del gate: la latenza è la maggiore delle due
   invece della somma (72 campioni a 48 kHz con 1.5 ms).
+- **Compact TP** (v0.3): come Compact, con rilevamento true peak e verifica del segnale finale: 144 campioni a
+  48 kHz (3.0 ms) con il preset Podcast, true peak garantito come in Standard. Per il monitoraggio a bassa latenza
+  di un'uscita che deve rispettare il ceiling true peak.
 - **Zero**: nessun lookahead, 0 campioni (per registrare o suonare dal vivo; il gate apre senza anticipo).
 - **FIXED**: riporta sempre la latenza massima possibile, così cambiare lookahead, oversampling o modalità non
   costringe l'host a riallineare la sessione.
@@ -139,10 +153,12 @@ Spento, il guadagno d'uscita è dopo il limiter come in v0.1 e un valore sopra 0
 (avviso nella riga di stato).
 
 ## Limiti noti
-- Il gate non separa voce e rumore oltre ciò che livello e statistiche consentono: rumore più forte delle sillabe più
-  deboli resta indistinguibile per livello.
-- La band guard toglie il contenuto sopra 0.475 fs in modalità true peak e aggiunge 0.27 campioni di ritardo di
-  gruppo alle basse frequenze (irrilevante per l'ascolto, visibile in un null test con il segnale originale).
+- A Voice 0 % il gate non separa voce e rumore oltre ciò che livello e statistiche consentono; Voice Focus separa
+  per sonorità, quindi non distingue la voce da altre voci (brusio, dialoghi in sottofondo) né da strumenti intonati,
+  e il parlato sussurrato è trattato come rumore.
+- La band guard toglie il contenuto oltre la banda audio in modalità true peak e aggiunge un piccolo ritardo di
+  gruppo alle basse frequenze (0.27 campioni a 44.1 kHz, 12.3 µs a 48 kHz: irrilevante per l'ascolto, visibile in un
+  null test con il segnale originale).
 - Senza pause il noise floor non è osservabile: in un programma continuo la stima resta bassa (sicura) finché non
   arriva una pausa.
 - Le misure usano registrazioni reali (parlato PTDB-TUG, canto VocalSet) con rumore aggiunto; gli ascolti in cieco

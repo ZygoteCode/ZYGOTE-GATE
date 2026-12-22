@@ -117,3 +117,39 @@ Lista di miglioramenti del proprietario (tutte le voci tranne Validazione e Dist
   rimasto identico.
 - **Preset.** 150 preset (6 nuovi per le funzioni v0.2), bundle, morph A/B, valutazione su registrazioni reali
   (PTDB-TUG, VocalSet, copie locali di ZYGOTE-TUNE) a più livelli di rumore e ritaratura (vedi V020_REPORT).
+
+## 2026-12-22 — v0.3.0
+
+Lista del proprietario per la v0.3: gate che riconosce la voce, true peak in Compact, Standard con meno latenza,
+limiter multibanda solo se misurato utile, AVX con scelta automatica, confronto misurato con i concorrenti
+installati. Regola di questo giro: nessuna regressione; per verificarla il renderer della v0.2.0 è stato compilato
+dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
+
+- **Latenza.** Le uniche riduzioni esatte possibili in Standard erano dentro la catena true peak: il lookahead del
+  gate non si può sovrapporre a quello del limiter senza che il limiter veda il segnale non ancora attenuato
+  (provato a ragionamento: sovra-limitazione su duck e sugli attacchi del gate). La catena era progettata in
+  proporzione a fs (0.465/0.535): a 48 kHz e oltre interpolava con fatica una banda inutile. Progetto per la banda
+  audio: guardia che passa 20.45 kHz ovunque. Prima versione: arresto il più basso possibile con ordine ≤ 16 → a
+  96 kHz 3 campioni di ritardo di gruppo e dispersione forte (il confronto di regressione mostrava null di +2 dB:
+  non era un cambio di livello ma di fase) → vincolo ≤ 12.5 µs. Finestra di verifica fissa a 16 campioni provata e
+  scartata (rumore denso limitato di 9 dB: +0.14 dB a 48 kHz).
+- **Compact TP.** Nuova modalità invece di attivare il true peak in Compact: con l'interruttore true peak acceso di
+  default, le sessioni e i preset in Compact avrebbero cambiato latenza.
+- **Regressione trovata dal confronto con i concorrenti.** THD sotto riduzione con true peak a 48 kHz −122 dB
+  (v0.2 −167.6): la verifica correggeva la differenza di ondulazione tra i due interpolatori a ogni picco. Il
+  difetto c'era già nella v0.2 in forma minore (300 Hz: −149 dB). Tolleranza di 4e-4 sugli sforamenti apparenti:
+  ora < −150 dB ovunque; a 44.1 kHz l'uscita resta entro −90 dB dalla v0.2 (prima di questa correzione era
+  bit-identica su 156/156 preset).
+- **CPU.** AVX bit-identico a SSE2 implementato, ma da solo non dava un guadagno misurabile: il profilo per blocchi
+  (`zygate_perf --components`) mostrava che il costo era nei logaritmi/esponenziali per campione e nei filtri tenuti
+  caldi. Ottimizzazioni tutte bit-identiche (verificate con il confronto con la v0.2 e AVX/SSE2).
+- **Voice Focus.** Taratura su metà dei parlanti, valutazione sull'altra metà. L'esenzione delle consonanti dal
+  rialzo della soglia annullava l'effetto sui click (sono inizi di energia acuta come le fricative): tolta; costo
+  misurato sulle consonanti a inizio frase 0.26 dB a Voice 100 %. Il preset "Voice Focus Gentle" (50 %) è stato
+  tolto: −0.65 dB sugli eventi non giustificano un preset.
+- **Multibanda.** Prototipo "prima la banda bassa", quattro varianti: utile sulle plosive (voce schiacciata 2.8 →
+  1.2 dB), da −0.6 a +0.2 dB sotto una cassa, 5-11 dB di IMD in più anche con l'hold di release → non adottato.
+- **Confronto con i concorrenti.** Host VST3 proprio (`zygate_host`): la nostra latenza veniva letta prima
+  dell'aggiornamento (timer 4 Hz sul message thread) → dispatch loop prima della lettura. Waves non misurabile: la
+  WaveShell 16.7 cerca `WMIC.exe`, assente su questo Windows 11, e si blocca durante la scansione.
+
