@@ -87,6 +87,7 @@ const char* latencyModeName (LatencyMode m) noexcept
         case LatencyMode::Standard: return "Standard";
         case LatencyMode::Compact:  return "Compact";
         case LatencyMode::Zero:     return "Zero";
+        case LatencyMode::CompactTp: return "Compact TP";
         case LatencyMode::Count:    break;
     }
     return "Standard";

@@ -32,6 +32,8 @@ namespace zygote::dsp
     Latency (docs/DSP_MATHEMATICS.md section 9):
       Standard  gate/expander lookahead + limiter latency;
       Compact   max(lookahead, W + 2 K_os): the sample-peak limiter shares the lookahead delay;
+      Compact TP  max(lookahead, W + 2 K_os + K_tp) + K_v + W_v: the same with true-peak detection
+                and a verification of the final signal;
       Zero      no lookahead, sample peak, 1x: 0 samples;
       fixed     optionally the largest possible latency is always reported (the difference is a
                 pure delay at the output), so the host never has to re-align the session.
@@ -82,6 +84,9 @@ public:
     }
     /** Restarts the integrated loudness at the next block (any thread). */
     void requestLoudnessReset() noexcept { loudnessReset.store (true, std::memory_order_relaxed); }
+    /** Display-only metering (the output true-peak meter) runs only while someone looks at it (the
+        plugin clears it while its editor is closed); default on. Any thread. */
+    void setMeteringActive (bool on) noexcept { meteringActive.store (on, std::memory_order_relaxed); }
     [[nodiscard]] const SignalMemory& getSignalMemory() const noexcept { return memory; }
 
 private:
@@ -100,14 +105,19 @@ private:
         DelayLine dry;       // bypass path (output latency)
         DelayLine listen;    // sidechain listen (output latency)
         TruePeakEstimatorHB outputTp;
+        // delta listen of the limiter: the limiter-free reference through the same band guard, so
+        // the delta holds what the limiter does to the signal and not the guard's phase response
+        Cheby2Lowpass<LimiterEngine::kGuardMaxOrder / 2> deltaGuard;
     };
 
     /** Latency layout of a parameter set. */
     struct LatencyPlan
     {
         bool compact = false;
+        bool compactTruePeak = false;
         int gateLookahead = 0;   // samples
         int limiterLatency = 0;  // Standard: limiter latency; Compact: the shared delay D
+        int compactVerify = 0;   // Compact TP: verification stage after the shared delay
         int total = 0;           // processing latency
         int output = 0;          // reported latency (total, or the maximum with fixed latency)
         Oversampling oversampling = Oversampling::X1;
@@ -146,7 +156,7 @@ private:
     int limiterWarmup = 0;
 
     // Latency management.
-    int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0;
+    int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0, compactVerify = 0;
     int outputLatency = 0, padDelay = 0, maxLatency = 0;
     bool compact = false;
     double fade = 1.0, fadeStep = 0.0;
@@ -157,7 +167,10 @@ private:
     LoudnessMeter outMeter, procMeter, dryMeter;
     double matchGainDb = 0.0, matchGainTarget = 1.0, matchGain = 1.0;
     std::atomic<bool> loudnessReset { false };
+    std::atomic<bool> meteringActive { true };
+    bool meteringWasActive = true;
     double deltaMix = 0.0;
+    bool deltaGuardRunning = false;
 
     double appliedHpf = -1.0, appliedLpf = -1.0, appliedBellHz = -1.0, appliedBellDb = -100.0, appliedBellQ = -1.0;
     bool keyHpfOn = false, keyLpfOn = false, keyBellOn = false;

@@ -122,6 +122,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
                      "Loudness-matched bypass: the bypassed signal plays at the processed loudness (gated, last 10 s), "
                      "so the comparison is not fooled by level.")
 {
+    processor.setMeteringActive (true);
     gatePanel.setColumns (5);
     for (juce::Component* k : std::initializer_list<juce::Component*> { &gateThreshold, &gateRange, &gateAttack, &gateHold, &gateRelease,
                                                                          &gateHysteresis, &gatePreserve, &gateBreath, &gateOffset, &gateModes })
@@ -323,6 +324,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
 
 ZygoteGateEditor::~ZygoteGateEditor()
 {
+    processor.setMeteringActive (false);
     stopTimer();
     setLookAndFeel (nullptr);
 }
@@ -729,9 +731,12 @@ void ZygoteGateEditor::refreshFromProcessor()
     expFloorOffset.setEnabled (adaptive && ! upward);
     gateThreshold.setEnabled (! adaptiveGate);
     gateOffset.setEnabled (adaptiveGate);
-    const bool samplePeakOnly = latency != dsp::LatencyMode::Standard;
-    limTruePeak.setEnabled (! samplePeakOnly);
-    limTpGuard.setEnabled (! samplePeakOnly && param (pid::limTruePeak) >= 0.5f);
+    // The true-peak switch applies in Standard; Compact TP is always true peak, Compact and Zero
+    // never (the guard applies wherever true peak is active).
+    const bool truePeakActive = (latency == dsp::LatencyMode::Standard && param (pid::limTruePeak) >= 0.5f)
+                                || latency == dsp::LatencyMode::CompactTp;
+    limTruePeak.setEnabled (latency == dsp::LatencyMode::Standard);
+    limTpGuard.setEnabled (truePeakActive);
     lookahead.setEnabled (latency != dsp::LatencyMode::Zero);
     limLookahead.setEnabled (latency != dsp::LatencyMode::Zero);
     limOversampling.setEnabled (latency != dsp::LatencyMode::Zero);

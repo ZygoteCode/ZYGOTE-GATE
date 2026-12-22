@@ -72,6 +72,17 @@ public:
     double process (double v) noexcept
     {
         ++time;
+        // A value at or above the current maximum empties the (decreasing) deque and becomes its
+        // only entry: the state the general path below reaches, without the loops. This is the
+        // common case (idle zeros, rising demands).
+        if (count > 0 && values[head] <= v)
+        {
+            values[head] = v;
+            stamps[head] = time;
+            tail = (head + 1 == capacity) ? 0 : head + 1;
+            count = 1;
+            return v;
+        }
         while (count > 0 && values[back()] <= v)
         {
             tail = (tail == 0) ? capacity - 1 : tail - 1;

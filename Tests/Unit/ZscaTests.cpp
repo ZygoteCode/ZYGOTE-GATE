@@ -1,5 +1,6 @@
 // ZSCA engine tests: neutrality, module combinations, gate / tail preservation, expander curve,
 // limiter ceiling guarantee (sample and true peak), floor tracking, latency, stereo link.
+#include "DSP/Core/Simd.h"
 #include "DSP/ZSCA/ZscaProcessor.h"
 #include "Support/AllocationCounter.h"
 #include "Support/TestSignals.h"
@@ -774,7 +775,7 @@ TEST_CASE ("Fixed latency always reports the maximum and the output stays aligne
     proc.prepare (fs, 512, 2);
     const int maxLatency = proc.getMaxLatencySamples();
     CHECK (proc.getLatencySamples() == maxLatency);
-    for (const auto lm : { LatencyMode::Standard, LatencyMode::Compact, LatencyMode::Zero })
+    for (const auto lm : { LatencyMode::Standard, LatencyMode::Compact, LatencyMode::Zero, LatencyMode::CompactTp })
     {
         p.latencyMode = lm;
         p.lookaheadMs = lm == LatencyMode::Compact ? 7.0 : 2.0;
@@ -1020,4 +1021,148 @@ TEST_CASE ("Full stereo link applies identical gains to both channels", "[zsca][
     for (std::size_t i = 0; i < l.size(); ++i)
         worst = std::max (worst, std::abs ((double) out.r[i] - 0.1 * (double) out.l[i]));
     CHECK (worst < 1.0e-6);
+}
+
+TEST_CASE ("Compact TP: latency, alignment and the true-peak ceiling with the gate active", "[zsca][limiter][latency][truepeak]")
+{
+    const double fs = GENERATE (44100.0, 48000.0, 96000.0);
+    const auto os = GENERATE (Oversampling::X1, Oversampling::X4);
+    auto p = modeDefaults (ZscaMode::Podcast);
+    p.latencyMode = LatencyMode::CompactTp;
+    p.gate.enabled = p.expander.enabled = false;
+    p.limiter.inputDb = 0.0;
+    p.limiter.tpGuard = false; // integer delay for the impulse
+    p.limiter.oversampling = os;
+    LimiterEngine lim;
+    lim.prepare (fs, 2);
+    const int la = (int) std::lround (p.lookaheadMs * 1.0e-3 * fs);
+    const int expected = std::max (la, lim.latencyFor (p.limiter.lookaheadMs * 1.0e-3, os, LimiterEngine::Topology::Compact, true))
+                         + lim.compactVerifyLatencyFor (os);
+    Signal s ((std::size_t) (0.2 * fs), 0.0f);
+    s[1000] = 0.25f;
+    const auto imp = render (p, s, s, fs);
+    CHECK (imp.latency == expected);
+    CHECK ((int) argmaxAbs (imp.l) - 1000 == expected);
+
+    // Loud broadband bursts with the gate and expander working: inter-sample peaks at the ceiling,
+    // no safety clamp (the verification runs after the downward gains, whose ramps it covers).
+    auto q = modeDefaults (ZscaMode::Podcast);
+    q.latencyMode = LatencyMode::CompactTp;
+    q.limiter.oversampling = os;
+    q.limiter.inputDb = 12.0;
+    q.limiter.ceilingDb = q.limiter.thresholdDb = -1.0;
+    Signal l = whiteNoise (fs, 1.0, -12.0, 21), r = whiteNoise (fs, 1.0, -12.0, 22);
+    for (std::size_t i = 0; i < l.size(); ++i)
+    {
+        const double env = (i / (std::size_t) (0.1 * fs)) % 2 == 0 ? 1.0 : 0.02;
+        l[i] = (float) (l[i] * env);
+        r[i] = (float) (r[i] * env);
+    }
+    const auto out = render (q, l, r, fs, 512, 9);
+    const auto start = (std::size_t) (0.05 * fs);
+    const double tp = std::max (referenceTruePeakDb (Signal (out.l.begin() + (long) start, out.l.end())),
+                                referenceTruePeakDb (Signal (out.r.begin() + (long) start, out.r.end())));
+    INFO ("fs " << fs << " true peak " << tp << " dBTP");
+    CHECK (tp <= -1.0 + 0.05);
+    CHECK (out.safetyClamps == 0);
+}
+
+TEST_CASE ("Band of the true-peak chain: v0.2 at 44.1 kHz, shorter filters above, guard delay <= 12.5 us", "[limiter][truepeak]")
+{
+    const auto b441 = LimiterEngine::tpBandFor (44100.0);
+    CHECK (b441.guardOrder == LimiterEngine::kGuardOrder);
+    CHECK (b441.guardStop == LimiterEngine::kGuardStopEdge);
+    CHECK (b441.tpPass == LimiterEngine::kTpPassEdge);
+    CHECK (b441.osPass == LimiterEngine::kOsPassEdge);
+    for (const double fs : { 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+    {
+        const auto b = LimiterEngine::tpBandFor (fs);
+        INFO ("fs " << fs << " order " << b.guardOrder << " stop " << b.guardStop * fs);
+        CHECK (b.guardOrder <= LimiterEngine::kGuardMaxOrder);
+        CHECK (b.guardStop * fs >= LimiterEngine::kGuardMinStopHz - 1.0e-6);
+        CHECK (b.guardStop < LimiterEngine::kGuardStopEdge); // a wider transition than v0.2
+        CHECK (b.tpPass == std::min (LimiterEngine::kTpPassEdge, b.guardStop));
+        Cheby2Lowpass<LimiterEngine::kGuardMaxOrder / 2> g;
+        g.design (b.guardOrder, LimiterEngine::kGuardAttenuationDb, b.guardStop);
+        CHECK (g.groupDelayAtDc() / fs <= LimiterEngine::kGuardMaxDelayS);
+        CHECK (20.0 * std::log10 (g.magnitudeAt (20000.0 / fs)) > -0.02);              // audio band flat
+        CHECK (20.0 * std::log10 (g.magnitudeAt (LimiterEngine::kAudioBandHz / fs)) > -0.0112);
+        CHECK (20.0 * std::log10 (g.magnitudeAt (b.guardStop)) < -79.9);              // stopband
+        CHECK (20.0 * std::log10 (g.magnitudeAt (0.499)) < -79.9);
+        // the latency of the limiter is lower than with the v0.2 band
+        LimiterEngine lim;
+        lim.prepare (fs, 2);
+        CHECK (lim.latencyFor (0.0015, Oversampling::X4) < (int) std::lround (0.0015 * fs) + 64 + 39 + 36 + 36);
+    }
+}
+
+TEST_CASE ("AVX and SSE2 kernels give bit-identical output", "[zsca][simd]")
+{
+    if (! simd::cpuSupportsAvx())
+        SUCCEED ("no AVX on this CPU");
+    else
+    {
+        auto p = modeDefaults (ZscaMode::Podcast);
+        p.limiter.oversampling = Oversampling::X8;
+        p.limiter.softClip = 0.4;
+        p.limiter.inputDb = 6.0;
+        const double fs = 48000.0;
+        const Signal l = whiteNoise (fs, 1.0, -10.0, 31), r = whiteNoise (fs, 1.0, -12.0, 32);
+        simd::setAvxEnabled (true);
+        REQUIRE (simd::avxActive());
+        const auto a = render (p, l, r, fs);
+        simd::setAvxEnabled (false);
+        const auto b = render (p, l, r, fs);
+        simd::setAvxEnabled (true);
+        CHECK (a.l == b.l);
+        CHECK (a.r == b.r);
+    }
+}
+
+TEST_CASE ("Limiter delta listen holds the limiter's work, not the band guard's phase", "[zsca][delta][truepeak]")
+{
+    // A quiet signal (no gain reduction) through the true-peak limiter with the guard: the delta of
+    // the limiter is (practically) silent; before v0.3 it held the guard's phase response.
+    const double fs = 48000.0;
+    auto p = allOff();
+    p.limiter.enabled = true;
+    p.limiter.truePeak = true;
+    p.limiter.tpGuard = true;
+    p.deltaListen = DeltaListen::Limiter;
+    const Signal l = whiteNoise (fs, 1.0, -30.0, 41), r = whiteNoise (fs, 1.0, -30.0, 42);
+    const auto out = render (p, l, r, fs);
+    const auto start = (std::size_t) (0.1 * fs);
+    CHECK (rmsDb (out.l, start, out.l.size()) < -30.0 - 100.0);
+}
+
+TEST_CASE ("Output true-peak meter: skipped while metering is off, the same maximum otherwise", "[zsca][meter]")
+{
+    // pushAbove: the running maximum is the same as with push() at every step
+    TruePeakEstimatorHB a, b;
+    a.prepare (4, 60.0, 0.40);
+    b.prepare (4, 60.0, 0.40);
+    std::mt19937 rng (5);
+    std::normal_distribution<double> nd (0.0, 0.2);
+    double ma = 0.0, mb = 0.0;
+    for (int i = 0; i < 48000; ++i)
+    {
+        const double x = nd (rng) * (i % 4800 < 2400 ? 1.0 : 0.05);
+        ma = std::max (ma, a.push (x));
+        mb = std::max (mb, b.pushAbove (x, mb));
+        REQUIRE (ma == mb);
+        if (i % 512 == 0)
+            ma = mb = 0.0; // block maxima
+    }
+    // metering off: no true-peak measurement in the block telemetry
+    ZscaProcessor proc;
+    proc.setParameters (allOff());
+    proc.prepare (48000.0, 512, 2);
+    proc.setMeteringActive (false);
+    Signal l = whiteNoise (48000.0, 0.1, -10.0, 51), r = l;
+    float* ch[] = { l.data(), r.data() };
+    proc.process (ch, 2, nullptr, 0, 512);
+    CHECK (proc.getBlockTelemetry().outputTruePeak == 0.0f);
+    proc.setMeteringActive (true);
+    proc.process (ch, 2, nullptr, 0, 512);
+    CHECK (proc.getBlockTelemetry().outputTruePeak > 0.0f);
 }

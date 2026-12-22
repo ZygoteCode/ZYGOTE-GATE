@@ -43,6 +43,11 @@ public:
     [[nodiscard]] double peakFastDb() const noexcept { return amplitudeToDb (pkFast); }
     [[nodiscard]] double peakSlowDb() const noexcept { return amplitudeToDb (pkSlow); }
     [[nodiscard]] double rmsDb() const noexcept { return powerToDb (ms); }
+    // linear values (the dB conversions are monotonic: the largest dB value of several detectors is
+    // the conversion of their largest linear value, computed with one logarithm)
+    [[nodiscard]] double peakFast() const noexcept { return pkFast; }
+    [[nodiscard]] double peakSlow() const noexcept { return pkSlow; }
+    [[nodiscard]] double meanSquare() const noexcept { return ms; }
 
 private:
     double aFast = 0.0, aSlow = 0.0, aRms = 0.0;

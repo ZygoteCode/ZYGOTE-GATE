@@ -97,6 +97,18 @@ public:
 
     [[nodiscard]] int numSections() const noexcept { return sections; }
 
+    /** Group delay at DC in samples: per section (b1 + 2 b2) / (b0 + b1 + b2) - (a1 + 2 a2) / (1 + a1 + a2). */
+    [[nodiscard]] double groupDelayAtDc() const noexcept
+    {
+        double d = 0.0;
+        for (int k = 0; k < sections; ++k)
+        {
+            const auto& b = s[(std::size_t) k];
+            d += (b.b1 + 2.0 * b.b2) / (b.b0 + b.b1 + b.b2) - (b.a1 + 2.0 * b.a2) / (1.0 + b.a1 + b.a2);
+        }
+        return d;
+    }
+
 private:
     std::array<Biquad, MaxSections> s {};
     int sections = 0;

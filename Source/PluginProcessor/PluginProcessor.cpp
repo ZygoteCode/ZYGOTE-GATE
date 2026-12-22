@@ -15,6 +15,7 @@ ZygoteGateProcessor::ZygoteGateProcessor()
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (params::id::bypass));
     jassert (bypassParameter != nullptr);
     zsca.setParameters (reader.read());
+    zsca.setMeteringActive (false); // until an editor opens
     startTimerHz (4);
 }
 

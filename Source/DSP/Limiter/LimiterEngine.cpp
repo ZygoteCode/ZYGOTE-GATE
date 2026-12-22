@@ -11,28 +11,74 @@ namespace
     constexpr double kRoundingGuardDb = 1.0e-6; // covers log/exp and running-sum rounding (inaudible)
     constexpr double kGuardSwitchS = 0.010;
     constexpr double kAdaaEpsilon = 1.0e-7;
+    constexpr double kGuardStepHz = 25.0;
+
+    /** Verification window W_v = max(16, K_v): the correction ramp spans at least the half-length
+        of the interpolation kernel. (Tried: 16 at every rate leaves the stress signals unchanged but
+        lets dense noise limited by 9 dB overshoot by 0.14 dB at 48 kHz: the faster ramps create
+        inter-sample peaks of their own.) */
+    int verifyWindowFor (int verifyKernel) noexcept { return std::max (16, verifyKernel); }
 } // namespace
+
+LimiterEngine::TpBand LimiterEngine::tpBandFor (double sampleRate) noexcept
+{
+    TpBand b;
+    if (! (sampleRate > 0.0) || kGuardMinStopHz >= kGuardStopEdge * sampleRate - 1.0e-6)
+        return b; // 44.1 kHz and below: the v0.2 design (bit-identical)
+    // Chebyshev-II order for the passband edge (kGuardPassDb) and the stop edge (-80 dB), bilinear
+    // prewarping: N = acosh(sqrt((10^(As/10) - 1) / (10^(Ap/10) - 1))) / acosh(tan(pi S/fs) / tan(pi B/fs)).
+    const double wp = std::tan (kPi * kAudioBandHz / sampleRate);
+    const double v = std::acosh (std::sqrt ((std::pow (10.0, 0.1 * kGuardAttenuationDb) - 1.0)
+                                            / (std::pow (10.0, 0.1 * kGuardPassDb) - 1.0)));
+    // The lowest stop edge whose design has order <= 16 and delays low frequencies by <= 12.5 us
+    // (the guard is minimum phase: a steeper design delays and disperses the audio band more).
+    double stopHz = kGuardMinStopHz;
+    int order = kGuardOrder;
+    Cheby2Lowpass<kGuardMaxOrder / 2> trial;
+    for (; stopHz < kGuardStopEdge * sampleRate; stopHz += kGuardStepHz)
+    {
+        int n = (int) std::ceil (v / std::acosh (std::tan (kPi * stopHz / sampleRate) / wp));
+        n += n & 1; // even orders (biquad sections)
+        if (n > kGuardMaxOrder)
+            continue;
+        trial.design (n, kGuardAttenuationDb, stopHz / sampleRate);
+        if (trial.groupDelayAtDc() / sampleRate <= kGuardMaxDelayS)
+        {
+            order = n;
+            break;
+        }
+    }
+    if (stopHz >= kGuardStopEdge * sampleRate)
+        return b; // nothing better than the v0.2 design
+    b.guardOrder = std::max (2, order);
+    b.guardStop = stopHz / sampleRate;
+    b.tpPass = std::min (kTpPassEdge, b.guardStop);
+    b.osPass = std::min (kOsPassEdge, kAudioBandHz / sampleRate);
+    return b;
+}
 
 void LimiterEngine::prepare (double sampleRate, int numChannels)
 {
     fs = sampleRate > 0.0 ? sampleRate : 48000.0;
     channelsPrepared = std::clamp (numChannels, 1, kMaxChannels);
+    tpBand = tpBandFor (fs);
+    const double tpStop = (tpBand.tpPass == kTpPassEdge) ? kTpStopEdge : 1.0 - tpBand.tpPass;
     const int maxWindow = (int) std::ceil (kMaxLookaheadS * fs) + 2;
     int maxOs = 0;
     for (auto& c : ch)
     {
         for (int i = 0; i < 3; ++i)
         {
-            c.up[(std::size_t) i].prepare (kFactors[i], kOsAttenuationDb, 0.45);
-            c.down[(std::size_t) i].prepare (kFactors[i], kOsAttenuationDb, 0.45);
+            c.up[(std::size_t) i].prepare (kFactors[i], kOsAttenuationDb, tpBand.osPass);
+            c.down[(std::size_t) i].prepare (kFactors[i], kOsAttenuationDb, tpBand.osPass);
             maxOs = std::max (maxOs, c.up[(std::size_t) i].latency() + c.down[(std::size_t) i].latency());
         }
         c.osBypass.prepare (maxOs + 2);
-        c.guard.design (kGuardOrder, kGuardAttenuationDb, kGuardStopEdge);
-        c.tp[0].prepare (4, kTpAttenuationDb, kTpPassEdge);
-        c.tp[1].prepare (8, kTpAttenuationDb, kTpPassEdge);
-        c.verifyTp[0].prepare (4, kTpAttenuationDb, kTpPassEdge, kTpStopEdge);
-        c.verifyTp[1].prepare (8, kTpAttenuationDb, kTpPassEdge, kTpStopEdge);
+        c.guard.design (tpBand.guardOrder, kGuardAttenuationDb, tpBand.guardStop);
+        c.tp[0].prepare (4, kTpAttenuationDb, tpBand.tpPass);
+        c.tp[1].prepare (8, kTpAttenuationDb, tpBand.tpPass);
+        c.verifyTp[0].prepare (4, kTpAttenuationDb, tpBand.tpPass, tpStop);
+        c.verifyTp[1].prepare (8, kTpAttenuationDb, tpBand.tpPass, tpStop);
         const int maxTp = std::max (c.tp[0].latency(), c.tp[1].latency());
         const int maxTpV = std::max (c.verifyTp[0].latency(), c.verifyTp[1].latency());
         c.audio.prepare (maxWindow + maxTp + 2);
@@ -88,45 +134,53 @@ void LimiterEngine::reset() noexcept
     drive = driveTarget;
     ceilingDb = ceilingTarget;
     thresholdDb = thresholdTarget;
-    guardMix = (cfg.truePeak && cfg.tpGuard && cfg.topology == Topology::Standard) ? 1.0 : 0.0;
+    guardMix = (cfg.truePeak && cfg.tpGuard) ? 1.0 : 0.0;
     updateReleaseCoefficients();
 }
 
-int LimiterEngine::latencyFor (double lookaheadS, Oversampling os, Topology t) const noexcept
+int LimiterEngine::latencyFor (double lookaheadS, Oversampling os, Topology t, bool compactTruePeak) const noexcept
 {
     const int m = oversamplingFactor (os);
     const int w = std::clamp ((int) std::lround (lookaheadS * fs), 0, (int) std::ceil (kMaxLookaheadS * fs));
     const int osLat = (m > 1) ? ch[0].up[(std::size_t) osIndex (os)].latency() + ch[0].down[(std::size_t) osIndex (os)].latency() : 0;
-    if (t == Topology::Compact)
-        return osLat + w;
     const int tpLat = ch[0].tp[m >= 8 ? 1 : 0].latency();
+    if (t == Topology::Compact)
+        return osLat + w + (compactTruePeak ? tpLat : 0);
     const int tpvLat = ch[0].verifyTp[m >= 8 ? 1 : 0].latency();
-    return osLat + tpLat + w + tpvLat + std::max (16, tpvLat);
+    return osLat + tpLat + w + tpvLat + verifyWindowFor (tpvLat);
+}
+
+int LimiterEngine::compactVerifyLatencyFor (Oversampling os) const noexcept
+{
+    const int tpvLat = ch[0].verifyTp[oversamplingFactor (os) >= 8 ? 1 : 0].latency();
+    return tpvLat + verifyWindowFor (tpvLat);
 }
 
 void LimiterEngine::setConfig (const Config& c) noexcept
 {
     cfg = c;
-    if (cfg.topology == Topology::Compact)
-        cfg.truePeak = false; // sample peak only
     factor = oversamplingFactor (cfg.oversampling);
     window = std::clamp ((int) std::lround (cfg.lookaheadS * fs), 0, (int) std::ceil (kMaxLookaheadS * fs));
     shortWindow = std::clamp ((int) std::lround (window * cfg.shortWindowFraction), std::min (window, 1), window);
     tpLatency = ch[0].tp[(std::size_t) tpIndex()].latency();
     verifyTpLatency = ch[0].verifyTp[(std::size_t) tpIndex()].latency();
     osLatency = (factor > 1) ? ch[0].up[(std::size_t) osIndex (cfg.oversampling)].latency() + ch[0].down[(std::size_t) osIndex (cfg.oversampling)].latency() : 0;
-    verifyWindow = std::max (16, verifyTpLatency);
+    verifyWindow = verifyWindowFor (verifyTpLatency);
     if (cfg.topology == Topology::Compact)
     {
-        const int maxD = (int) std::ceil (kMaxLookaheadS * fs) + osLatency;
-        const int d = std::clamp (cfg.compactDelay, osLatency + window, std::max (osLatency + window, maxD));
+        // shared delay D: the oversampler, the true-peak kernel (true peak only) and the window must fit
+        const int tpLat = cfg.truePeak ? tpLatency : 0;
+        const int minD = osLatency + window + tpLat;
+        const int maxD = (int) std::ceil (kMaxLookaheadS * fs) + osLatency + tpLat;
+        const int d = std::clamp (cfg.compactDelay, minD, std::max (minD, maxD));
         compactAudioDelay = d - osLatency;
-        compactAlignDelay = d - osLatency - window;
-        currentLatency = d;
+        compactAlignDelay = d - minD;
+        compactVerify = cfg.truePeak ? verifyTpLatency + verifyWindow : 0;
+        currentLatency = d + compactVerify;
     }
     else
     {
-        compactAudioDelay = compactAlignDelay = 0;
+        compactAudioDelay = compactAlignDelay = compactVerify = 0;
         currentLatency = osLatency + tpLatency + window + verifyTpLatency + verifyWindow;
     }
     const int hold = std::clamp ((int) std::lround (cfg.releaseHoldS * fs), 0, (int) std::ceil (0.050 * fs));
@@ -140,10 +194,13 @@ void LimiterEngine::setConfig (const Config& c) noexcept
     driveTarget = dbToAmplitude (std::clamp (cfg.inputDb, -24.0, 36.0));
     ceilingTarget = std::clamp (cfg.ceilingDb, -60.0, 0.0);
     thresholdTarget = std::clamp (cfg.thresholdDb, -60.0, 0.0);
+    coefDirty = true;
 }
 
 void LimiterEngine::updateReleaseCoefficients() noexcept
 {
+    coefDirty = false;
+    coefTransientness = transientness;
     const double a = clamp01 (cfg.transient);
     const double rel = std::max (cfg.releaseS, 1.0e-4);
     const double fast = rel * (1.0 - (1.0 - std::clamp (cfg.releaseFastFactor, 0.05, 1.0)) * a * transientness);
@@ -206,11 +263,22 @@ void LimiterEngine::smoothParameters() noexcept
     drive = driveTarget + aParam * (drive - driveTarget);
     ceilingDb = ceilingTarget + aParam * (ceilingDb - ceilingTarget);
     thresholdDb = thresholdTarget + aParam * (thresholdDb - thresholdTarget);
-    ceilingLin = dbToAmplitude (ceilingDb);
     tEff = std::min (thresholdDb, ceilingDb);
     margin = cfg.truePeak ? std::max (0.0, cfg.truePeakMarginDb) : 0.0;
     softAmount = clamp01 (cfg.softClip);
-    clipLevel = ceilingLin * dbToAmplitude ((1.0 - softAmount) * 6.0);
+    // the conversions run only when their inputs change (identical values, far fewer exp())
+    if (ceilingDb != cachedCeilingDb || softAmount != cachedSoftAmount)
+    {
+        ceilingLin = dbToAmplitude (ceilingDb);
+        clipLevel = ceilingLin * dbToAmplitude ((1.0 - softAmount) * 6.0);
+        cachedCeilingDb = ceilingDb;
+        cachedSoftAmount = softAmount;
+    }
+    if (tEff - margin != cachedFloorArg)
+    {
+        cachedFloorArg = tEff - margin;
+        levelFloor = dbToAmplitude (cachedFloorArg) * (1.0 - 1.0e-9);
+    }
     const double guardTarget = (cfg.truePeak && cfg.tpGuard) ? 1.0 : 0.0;
     guardMix = guardMix < guardTarget ? std::min (guardTarget, guardMix + guardStep) : std::max (guardTarget, guardMix - guardStep);
 }
@@ -263,7 +331,9 @@ double LimiterEngine::inputStage (Channel& k, double x) noexcept
 
 double LimiterEngine::demandFor (double peak) const noexcept
 {
-    // 4. gain computer
+    // 4. gain computer (no reduction at or below the level floor: the logarithm is skipped)
+    if (peak <= levelFloor)
+        return 0.0;
     const double l = amplitudeToDb (peak) + margin;
     double gr = 0.0;
     if (l > tEff)
@@ -294,12 +364,31 @@ double LimiterEngine::classify (const double* demand, int numChannels, double li
     {
         grRun = 0;
     }
-    const double crest = amplitudeToDb (pkEnv) - powerToDb (msEnv) + 3.0103; // peak re RMS of the same scale
-    transientness = smoothstep (crest, 6.0, 12.0) * (1.0 - smoothstep ((double) grRun / fs * 1000.0, 5.0, 20.0));
+    // transientness = S(crest; 6, 12 dB) (1 - S(demand duration; 5, 20 ms)), crest = peak re RMS of
+    // the same scale. The two logarithms of the crest are taken only where they matter: not after
+    // 20 ms of demand (second factor 0) and not where the crest is clearly outside 6-12 dB (first
+    // factor exactly 0 or 1; decided on the power ratio with a 1e-9 relative margin).
+    const double runFactor = 1.0 - smoothstep ((double) grRun / fs * 1000.0, 5.0, 20.0);
+    double crestFactor = 0.0;
+    if (runFactor > 0.0)
+    {
+        static const double kRatioAt6 = std::pow (10.0, (6.0 - 3.0103) / 10.0);
+        static const double kRatioAt12 = std::pow (10.0, (12.0 - 3.0103) / 10.0);
+        const double pk = std::max (pkEnv, kMinAmplitude), ms = std::max (msEnv, kMinPower);
+        const double ratio = pk * pk / ms;
+        if (ratio <= kRatioAt6 * (1.0 - 1.0e-9))
+            crestFactor = 0.0;
+        else if (ratio >= kRatioAt12 * (1.0 + 1.0e-9))
+            crestFactor = 1.0;
+        else
+            crestFactor = smoothstep (amplitudeToDb (pkEnv) - powerToDb (msEnv) + 3.0103, 6.0, 12.0);
+    }
+    transientness = crestFactor * runFactor;
     if (++coefCounter >= 16)
     {
         coefCounter = 0;
-        updateReleaseCoefficients();
+        if (coefDirty || transientness != coefTransientness)
+            updateReleaseCoefficients();
     }
     awareness = clamp01 (cfg.transient);
     alpha = awareness * transientness;
@@ -337,7 +426,10 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
         double p = std::abs (xj);
         if (cfg.truePeak)
         {
-            const double tp = k.tp[(std::size_t) tpIndex()].push (v);
+            // Below min(threshold, ceiling) the estimate only has to be known to be below (it
+            // feeds the gain computer and the verification's reuse, both compared with levels at
+            // or above that): the parabolic refinement is skipped there.
+            const double tp = k.tp[(std::size_t) tpIndex()].pushAbove (v, std::min (levelFloor, ceilingLin));
             p = std::max ({ p, tp, k.prevTp });
             k.prevTp = tp;
             k.detectTp.push (tp);
@@ -363,12 +455,23 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
         k.grDelay.push (d);
         const double grShort = k.shortPath.process (k.grDelay.read (window - shortWindow));
         const double gr = releaseStage (k, alpha * grShort + (1.0 - alpha) * grLong);
-        limited[c] = k.audio.read (tpLatency + window) * dbToAmplitude (-gr);
+        const double delayed = k.audio.read (tpLatency + window);
+        limited[c] = gr == 0.0 ? delayed : delayed * dbToAmplitude (-gr);
         k.unityRun = (gr == 0.0) ? k.unityRun + 1 : 0;
         grMax = std::max (grMax, gr);
     }
 
-    // 9. true-peak verification of the limited signal (pure delay when true peak is off)
+    // 9-10. true-peak verification of the limited signal (pure delay when true peak is off), clamp
+    grMax = std::max (grMax, verifyAndClamp (limited, x, C, true));
+    st.grDb = grMax;
+    st.requiredDb = maxDemand;
+    st.transientness = transientness;
+}
+
+double LimiterEngine::verifyAndClamp (const double* limited, double* out, int numChannels, bool reuse) noexcept
+{
+    const int C = std::min (numChannels, kMaxChannels);
+    const double lambda = clamp01 (cfg.link);
     double verifyDemand[kMaxChannels] {}, verifyMax = 0.0;
     for (int c = 0; c < C; ++c)
     {
@@ -379,9 +482,10 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
             // While the last 2 K_v + 1 samples left with exactly unity gain, the limited signal is the
             // detected signal delayed by K_tp + W, so the interval the verification estimates now was
             // estimated by the detection K_v + W samples ago: reuse that value (an estimate of the
-            // same interval of the same signal) instead of interpolating again.
+            // same interval of the same signal) instead of interpolating again. (Standard only: in
+            // Compact the caller's downward gains are applied in between.)
             double tp;
-            if (k.unityRun > 2L * verifyTpLatency + 2)
+            if (reuse && k.unityRun > 2L * verifyTpLatency + 2)
             {
                 k.verifyTp[(std::size_t) tpIndex()].pushOnly (limited[c]);
                 tp = k.detectTp.read (verifyTpLatency + window); // same interval of the same signal
@@ -401,6 +505,7 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
         }
         verifyMax = std::max (verifyMax, verifyDemand[c]);
     }
+    double grMax = 0.0;
     for (int c = 0; c < C; ++c)
     {
         auto& k = ch[(std::size_t) c];
@@ -416,12 +521,10 @@ void LimiterEngine::process (double* x, int numChannels) noexcept
             y = std::copysign (ceilingLin, y);
             ++st.safetyClamps;
         }
-        x[c] = y;
+        out[c] = y;
         grMax = std::max (grMax, k.verifyGr);
     }
-    st.grDb = grMax;
-    st.requiredDb = maxDemand;
-    st.transientness = transientness;
+    return grMax;
 }
 
 //==================================================================================================
@@ -438,7 +541,15 @@ void LimiterEngine::compactInput (const double* x, int numChannels) noexcept
         const double v = inputStage (k, x[c]);
         linkedPeak = std::max (linkedPeak, std::abs (v));
         k.audio.push (v);
-        demand[c] = demandFor (std::abs (v)); // sample peak of the sample W + align samples ahead
+        double p = std::abs (v); // sample peak of the sample W + align samples ahead
+        if (cfg.truePeak)
+        {
+            // true peak of the sample K_tp in the past (the alignment delay accounts for K_tp)
+            const double tp = k.tp[(std::size_t) tpIndex()].pushAbove (v, std::min (levelFloor, ceilingLin));
+            p = std::max ({ std::abs (k.audio.read (tpLatency)), tp, k.prevTp });
+            k.prevTp = tp;
+        }
+        demand[c] = demandFor (p);
     }
     const double maxDemand = classify (demand, C, linkedPeak);
 
@@ -451,8 +562,8 @@ void LimiterEngine::compactInput (const double* x, int numChannels) noexcept
         const double grLong = k.longPath.process (d);
         k.grDelay.push (d);
         const double grShort = k.shortPath.process (k.grDelay.read (window - shortWindow));
-        // the shaped demand is aligned to the sample W in the past; the output sample is
-        // compactAudioDelay = W + align in the past
+        // the shaped demand is aligned to the sample W (+ K_tp) in the past; the output sample is
+        // compactAudioDelay = W (+ K_tp) + align in the past
         k.compactAlign.push (alpha * grShort + (1.0 - alpha) * grLong);
         k.grNow = releaseStage (k, k.compactAlign.read (compactAlignDelay));
         grMax = std::max (grMax, k.grNow);
@@ -470,19 +581,32 @@ double LimiterEngine::compactAudio (int channel) const noexcept
 void LimiterEngine::compactOutput (double* y, int numChannels) noexcept
 {
     const int C = std::min (numChannels, kMaxChannels);
+    if (! cfg.truePeak)
+    {
+        for (int c = 0; c < C; ++c)
+        {
+            auto& k = ch[(std::size_t) c];
+            double v = y[c];
+            if (k.grNow > 0.0)
+                v *= dbToAmplitude (-k.grNow);
+            if (std::abs (v) > ceilingLin)
+            {
+                v = std::copysign (ceilingLin, v);
+                ++st.safetyClamps;
+            }
+            y[c] = v;
+        }
+        return;
+    }
+    // True peak: the limited signal (with the caller's downward gains) is verified like the
+    // Standard output and leaves compactVerify samples later.
+    double limited[kMaxChannels] {};
     for (int c = 0; c < C; ++c)
     {
-        auto& k = ch[(std::size_t) c];
-        double v = y[c];
-        if (k.grNow > 0.0)
-            v *= dbToAmplitude (-k.grNow);
-        if (std::abs (v) > ceilingLin)
-        {
-            v = std::copysign (ceilingLin, v);
-            ++st.safetyClamps;
-        }
-        y[c] = v;
+        const auto& k = ch[(std::size_t) c];
+        limited[c] = k.grNow > 0.0 ? y[c] * dbToAmplitude (-k.grNow) : y[c];
     }
+    st.grDb = std::max (st.grDb, verifyAndClamp (limited, y, C, false));
 }
 
 } // namespace zygote::dsp

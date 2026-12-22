@@ -307,10 +307,41 @@ public:
         prev1 = hs[cascade.factor() - 1];
     }
 
+    /** Like push(), but the result is only needed where it reaches `level`: if no refined value can
+        (every parabola vertex is <= 1.25 x the largest of the three samples it passes through), the
+        parabolic refinement is skipped and the largest magnitude is returned instead, which is then
+        also below `level`. Every comparison against a level >= `level` therefore gives the same
+        answer as with push(), at a fraction of the cost (no division) for quiet passages. */
+    double pushAbove (double x, double level) noexcept
+    {
+        double hs[8];
+        cascade.process (x, hs);
+        const int m = cascade.factor();
+        double mx = std::max (std::abs (prev2), std::abs (prev1));
+        for (int r = 0; r < m; ++r)
+            mx = std::max (mx, std::abs (hs[r]));
+        if (1.25 * mx < level)
+        {
+            prev2 = hs[m - 2];
+            prev1 = hs[m - 1];
+            return mx;
+        }
+        return refine (hs);
+    }
+
     double push (double x) noexcept
     {
         double hs[8];
         cascade.process (x, hs);
+        return refine (hs);
+    }
+
+    [[nodiscard]] int latency() const noexcept { return cascade.latency(); }
+    [[nodiscard]] int factor() const noexcept { return cascade.factor(); }
+
+private:
+    double refine (const double* hs) noexcept
+    {
         double peak = 0.0;
         const int m = cascade.factor();
         for (int r = 0; r < m; ++r)
@@ -333,10 +364,6 @@ public:
         return peak;
     }
 
-    [[nodiscard]] int latency() const noexcept { return cascade.latency(); }
-    [[nodiscard]] int factor() const noexcept { return cascade.factor(); }
-
-private:
     HalfbandCascadeUp cascade;
     double prev2 = 0.0, prev1 = 0.0;
 };

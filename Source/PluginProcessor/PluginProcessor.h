@@ -105,6 +105,8 @@ public:
 
     /** Restarts the integrated loudness measurement (any thread). */
     void resetLoudness() noexcept { zsca.requestLoudnessReset(); }
+    /** The editor turns the display-only metering on while it is open (CPU saved otherwise). */
+    void setMeteringActive (bool on) noexcept { zsca.setMeteringActive (on); }
     /** Loudness target shown by the meter (LUFS; stored with the session, not a parameter). */
     [[nodiscard]] float getLoudnessTarget() const { return (float) (double) state.state.getProperty ("lufsTarget", -16.0); }
     void setLoudnessTarget (float lufs) { state.state.setProperty ("lufsTarget", lufs, nullptr); }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP/Core/MathUtils.h"
+#include "DSP/Core/Simd.h"
 
 #include <array>
 #include <vector>
@@ -212,11 +213,15 @@ private:
 
 /** Single-precision polyphase interpolator for the true-peak estimators (estimation needs about
     1e-4 relative accuracy; float gives 6e-8): coefficients and history in float, taps padded to a
-    multiple of 8, SSE2 dot products (x86-64 baseline: no CPU dispatch needed), fixed summation order
-    (deterministic, block-size invariant). Same design and latency as PolyphaseInterpolator. */
+    multiple of 8, SSE2 dot products (x86-64 baseline), AVX from kAvxMinTaps taps where the CPU has it
+    (Core/Simd.h: same lanes and order, bit-identical), fixed summation order (deterministic,
+    block-size invariant). Same design and latency as PolyphaseInterpolator. */
 class PolyphaseInterpolatorF
 {
 public:
+    /** Below this length the inline SSE2 kernel is faster than the call to the AVX kernel (measured). */
+    static constexpr int kAvxMinTaps = 32;
+
     void prepare (int factor, double attenuationDb = 80.0, double passEdge = 0.45, double stopEdge = 0.55)
     {
         m = std::max (1, factor);
@@ -260,6 +265,22 @@ public:
         return (double) dot (phases.data() + (std::size_t) (r * padded), history.data() + pos, padded);
     }
 
+    /** Phases first .. first + count - 1 (count <= 8) in one pass over the history (AVX: the
+        history is loaded once for all phases; every value equals output (r)). */
+    void outputs (int first, int count, float* out) const noexcept
+    {
+        const float* x = history.data() + pos;
+#if ZYGOTE_HAS_SSE2
+        if (padded >= kAvxMinTaps && simd::avxActive())
+        {
+            simd::dotRowsAvx (phases.data() + (std::size_t) (first * padded), padded, count, x, padded, out);
+            return;
+        }
+#endif
+        for (int r = 0; r < count; ++r)
+            out[r] = dot (phases.data() + (std::size_t) ((first + r) * padded), x, padded);
+    }
+
     [[nodiscard]] double delayed() const noexcept { return (double) history[(std::size_t) (pos + k)]; }
     [[nodiscard]] int factor() const noexcept { return m; }
     [[nodiscard]] int latency() const noexcept { return k; }
@@ -268,6 +289,8 @@ public:
     static float dot (const float* a, const float* b, int n) noexcept
     {
 #if ZYGOTE_HAS_SSE2
+        if (n >= kAvxMinTaps && simd::avxActive())
+            return simd::dotAvx (a, b, n);
         __m128 s0 = _mm_setzero_ps(), s1 = _mm_setzero_ps();
         for (int i = 0; i < n; i += 8)
         {
@@ -328,9 +351,11 @@ public:
         interp.push (x);
         double peak = 0.0;
         const int m = interp.factor();
+        float phase[8] {};
+        interp.outputs (1, m - 1, phase);
         for (int r = 0; r < m; ++r)
         {
-            const double s = (r == 0) ? interp.delayed() : interp.output (r); // phase 0 = the sample itself
+            const double s = (r == 0) ? interp.delayed() : (double) phase[r - 1]; // phase 0 = the sample itself
             peak = std::max (peak, std::abs (s));
             // prev1 is a local extremum of the signed sequence: refine with the parabola vertex.
             if ((prev1 >= prev2 && prev1 >= s) || (prev1 <= prev2 && prev1 <= s))

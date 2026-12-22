@@ -146,6 +146,7 @@ public:
         pauseSquare = 8100.0;
         pauseSeen = false;
         biasDb = 0.5;
+        appliedWindowS = -1.0;
         ltRing.fill (0.0);
         ltPos = ltCount = ltFilled = 0;
         ltAcc = ltSum = ltSquare = 0.0;
@@ -189,9 +190,10 @@ public:
             }
             pauseMean = lst + aStat * (pauseMean - lst);
             pauseSquare = lst * lst + aStat * (pauseSquare - lst * lst);
+            // the bias changes only with the pause statistics (0.5 dB until a pause is seen)
+            const double sigma = std::sqrt (std::max (0.0, pauseSquare - pauseMean * pauseMean));
+            biasDb = std::clamp (kBiasPerSigma * sigma, 0.5, 4.0);
         }
-        const double sigma = pauseSeen ? std::sqrt (std::max (0.0, pauseSquare - pauseMean * pauseMean)) : 0.0;
-        biasDb = std::clamp (kBiasPerSigma * sigma, 0.5, 4.0);
 
         // Long-term stationarity: standard deviation of the 10 ms mean level over 2 s, and how long
         // it has stayed below 1 dB (hysteresis 1 / 1.5 dB).
@@ -246,9 +248,13 @@ public:
         // the 20 ms level smoother from silence) never enter the window.
         const bool acquiring = samples < acquisitionSamples;
         const double windowS = acquiring ? 0.4 : s.windowS;
-        window.setWindow (windowS);
-        for (auto& b : bandWindows)
-            b.setWindow (windowS);
+        if (windowS != appliedWindowS)
+        {
+            appliedWindowS = windowS;
+            window.setWindow (windowS);
+            for (auto& b : bandWindows)
+                b.setWindow (windowS);
+        }
         bool block = false;
         if (samples > startupSamples)
         {
@@ -370,6 +376,7 @@ private:
     long blocksSinceProgram = 0, settleSamples = 0;
     double programSeconds = 0.0, tonalSeconds = 0.0, pauseMean = -90.0, pauseSquare = 8100.0, biasDb = 0.5, aStat = 0.0;
     bool pauseSeen = false;
+    double appliedWindowS = -1.0;
     // long-term stationarity (2 s of 10 ms block means)
     static constexpr int kLtBlocks = 200;
     std::array<double, kLtBlocks> ltRing {};

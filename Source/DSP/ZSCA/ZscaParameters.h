@@ -88,13 +88,16 @@ enum class Oversampling : std::uint8_t
       Standard - gate lookahead + limiter latency; the limiter keeps a constant latency whether true
                  peak is on or off;
       Compact  - sample-peak limiter sharing the gate lookahead: latency max(La, W + 2 K_os) instead
-                 of their sum (true peak is not available in this topology);
-      Zero     - no lookahead anywhere, sample peak, 1x: zero latency. */
+                 of their sum;
+      Zero     - no lookahead anywhere, sample peak, 1x: zero latency;
+      CompactTp - Compact with true-peak detection and verification: max(La, W + 2 K_os + K_tp)
+                 + K_v + W_v (appended last, so the stored indices of the other modes are unchanged). */
 enum class LatencyMode : std::uint8_t
 {
     Standard = 0,
     Compact,
     Zero,
+    CompactTp,
     Count
 };
 

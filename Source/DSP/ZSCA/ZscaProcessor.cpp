@@ -62,8 +62,12 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
         c.outputTp.prepare (kOutputTpFactor, 60.0, 0.40); // metering only: shorter filter
     }
     preGain.prepare (maxLatency + 2);
+    const auto& band = limiter.band();
     for (auto& c : ch)
+    {
         c.deltaDelay.prepare (maxLimiter + 2);
+        c.deltaGuard.design (band.guardOrder, LimiterEngine::kGuardAttenuationDb, band.guardStop);
+    }
     outMeter.prepare (fs, preparedChannels);
     procMeter.prepare (fs, preparedChannels);
     dryMeter.prepare (fs, preparedChannels);
@@ -102,7 +106,9 @@ void ZscaProcessor::reset() noexcept
         c.gate.reset();
         c.expander.reset();
         c.outputTp.reset();
+        c.deltaGuard.reset();
     }
+    deltaGuardRunning = false;
     resetLatencyState();
     analysis.reset();
     memory.reset();
@@ -150,11 +156,13 @@ ZscaProcessor::LatencyPlan ZscaProcessor::planFor (const ZscaParameters& p) cons
         l.limiterLookaheadS = 0.0;
     }
     l.compact = p.latencyMode != LatencyMode::Standard;
+    l.compactTruePeak = p.latencyMode == LatencyMode::CompactTp;
     if (l.compact)
     {
-        l.limiterLatency = std::max (l.gateLookahead,
-                                     limiter.latencyFor (l.limiterLookaheadS, l.oversampling, LimiterEngine::Topology::Compact));
-        l.total = l.limiterLatency;
+        l.limiterLatency = std::max (l.gateLookahead, limiter.latencyFor (l.limiterLookaheadS, l.oversampling,
+                                                                          LimiterEngine::Topology::Compact, l.compactTruePeak));
+        l.compactVerify = l.compactTruePeak ? limiter.compactVerifyLatencyFor (l.oversampling) : 0;
+        l.total = l.limiterLatency + l.compactVerify;
     }
     else
     {
@@ -193,6 +201,7 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
     const auto plan = planFor (target);
     const bool latencyChange = plan.gateLookahead != gateLookahead || plan.total != totalLatency || plan.output != outputLatency
                                || plan.compact != compact || plan.limiterLatency != limiterLatency
+                               || plan.compactVerify != compactVerify
                                || plan.oversampling != planFor (active).oversampling;
     targetLatency = plan.output;
     if (latencyChange)
@@ -267,7 +276,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.ceilingDb = l.ceilingDb;
     lc.releaseS = std::clamp (l.releaseMs, 0.1, 10000.0) * 1.0e-3;
     lc.lookaheadS = plan.limiterLookaheadS;
-    lc.truePeak = l.truePeak && ! plan.compact;
+    lc.truePeak = plan.compact ? plan.compactTruePeak : l.truePeak;
     lc.tpGuard = l.tpGuard;
     lc.oversampling = plan.oversampling;
     lc.softClip = clamp01 (l.softClip);
@@ -288,6 +297,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
         compact = plan.compact;
         gateLookahead = plan.gateLookahead;
         limiterLatency = plan.limiterLatency;
+        compactVerify = plan.compactVerify;
         totalLatency = plan.total;
         outputLatency = plan.output;
         padDelay = std::max (0, outputLatency - totalLatency);
@@ -339,6 +349,11 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     ScopedFlushDenormals noDenormals;
     if (loudnessReset.exchange (false, std::memory_order_relaxed))
         outMeter.resetIntegrated();
+    const bool metering = meteringActive.load (std::memory_order_relaxed);
+    if (metering && ! meteringWasActive)
+        for (auto& k : ch)
+            k.outputTp.reset(); // its history is stale: restart from rest
+    meteringWasActive = metering;
     block = {};
     block.safetyClamps = limiter.status().safetyClamps - safetyBase;
     double sumIn = 0.0, sumOut = 0.0;
@@ -407,7 +422,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         {
             limiter.reset();
             limiterRunning = true;
-            limiterWarmup = limiterLatency + 8;
+            limiterWarmup = limiter.latency() + 8;
         }
         if (limiterWarmup > 0)
             --limiterWarmup;
@@ -491,16 +506,35 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             gateCfg.thresholdDb = std::clamp (floor + active.gate.floorOffsetDb, -90.0, -6.0);
 
         //-- link-blended detector levels ----------------------------------------------------------
+        // With a full link only the largest level of each detector is used: one logarithm each
+        // (the conversions are monotonic, so this is the largest of the per-channel dB values).
         double pf[kMaxChannels] {}, ps[kMaxChannels] {}, rm[kMaxChannels] {};
         double pfMax = -120.0, psMax = -120.0, rmMax = -120.0;
-        for (int c = 0; c < C; ++c)
+        if (lambda >= 1.0)
         {
-            pf[c] = ch[(std::size_t) c].detector.peakFastDb();
-            ps[c] = ch[(std::size_t) c].detector.peakSlowDb();
-            rm[c] = ch[(std::size_t) c].detector.rmsDb();
-            pfMax = std::max (pfMax, pf[c]);
-            psMax = std::max (psMax, ps[c]);
-            rmMax = std::max (rmMax, rm[c]);
+            double a = 0.0, b = 0.0, m = 0.0;
+            for (int c = 0; c < C; ++c)
+            {
+                const auto& d = ch[(std::size_t) c].detector;
+                a = std::max (a, d.peakFast());
+                b = std::max (b, d.peakSlow());
+                m = std::max (m, d.meanSquare());
+            }
+            pfMax = std::max (pfMax, amplitudeToDb (a));
+            psMax = std::max (psMax, amplitudeToDb (b));
+            rmMax = std::max (rmMax, powerToDb (m));
+        }
+        else
+        {
+            for (int c = 0; c < C; ++c)
+            {
+                pf[c] = ch[(std::size_t) c].detector.peakFastDb();
+                ps[c] = ch[(std::size_t) c].detector.peakSlowDb();
+                rm[c] = ch[(std::size_t) c].detector.rmsDb();
+                pfMax = std::max (pfMax, pf[c]);
+                psMax = std::max (psMax, ps[c]);
+                rmMax = std::max (rmMax, rm[c]);
+            }
         }
 
         //-- C/D. gate and expander, F. coordination, audio path --------------------------------
@@ -511,9 +545,10 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         for (int c = 0; c < C; ++c)
         {
             auto& k = ch[(std::size_t) c];
-            const double lpf = lambda * pfMax + (1.0 - lambda) * pf[c];
-            const double lps = lambda * psMax + (1.0 - lambda) * ps[c];
-            const double lrm = lambda * rmMax + (1.0 - lambda) * rm[c];
+            // (full link: exactly the largest level; 1 * x + 0 * y == x for the finite levels here)
+            const double lpf = lambda >= 1.0 ? pfMax : lambda * pfMax + (1.0 - lambda) * pf[c];
+            const double lps = lambda >= 1.0 ? psMax : lambda * psMax + (1.0 - lambda) * ps[c];
+            const double lrm = lambda >= 1.0 ? rmMax : lambda * rmMax + (1.0 - lambda) * rm[c];
 
             double openL = lpf, closeL = lpf;
             switch (active.gate.detector)
@@ -583,7 +618,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             else
             {
                 const double xa = k.audio.read (gateLookahead);
-                z[c] = xa * dbToAmplitude (gD);
+                z[c] = gD == 0.0 ? xa : xa * dbToAmplitude (gD);
                 dDown[c] = xa - z[c];
             }
             if (c == 0)
@@ -608,11 +643,40 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             decodeMidSide (dDown);
         }
         double dLim[kMaxChannels] {};
+        // Delta listen of the limiter in true-peak mode: the reference goes through the band guard
+        // too (started with the delta's 10 ms fade-in, whose first milliseconds hide the guard's
+        // start from rest).
+        const double guardAmount = limiterRunning ? limiter.guardAmount() : 0.0;
+        const bool deltaGuard = deltaMix > 0.0 && guardAmount > 0.0;
+        if (deltaGuard && ! deltaGuardRunning)
+            for (auto& k : ch)
+                k.deltaGuard.reset();
+        deltaGuardRunning = deltaGuard;
+        auto limiterReference = [&] (int c, double free) noexcept
+        {
+            if (! deltaGuard)
+                return free;
+            const double g = ch[(std::size_t) c].deltaGuard.process (free);
+            return free + guardAmount * (g - free);
+        };
         if (compact)
         {
-            double lim[kMaxChannels] {};
+            // Compact TP: the limiter output is verified and leaves compactVerify samples after the
+            // shared delay; the limiter-free path and the downward delta are delayed to match.
+            double lim[kMaxChannels] {}, zb[kMaxChannels] {};
             for (int c = 0; c < C; ++c)
+            {
+                if (compactVerify > 0)
+                {
+                    auto& k = ch[(std::size_t) c];
+                    k.limBypass.push (z[c]);
+                    z[c] = k.limBypass.read (compactVerify);
+                    k.deltaDelay.push (dDown[c]);
+                    dDown[c] = k.deltaDelay.read (compactVerify);
+                }
+                zb[c] = z[c];
                 lim[c] = z[c];
+            }
             if (limiterRunning)
             {
                 if (ms)
@@ -630,9 +694,9 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             }
             for (int c = 0; c < C; ++c)
             {
-                const double zb = z[c]; // the limiter-free signal at the output time
-                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? zb : zb + limMix * (lim[c] - zb));
-                dLim[c] = zb - z[c];
+                // zb: the limiter-free signal at the output time
+                z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? zb[c] : zb[c] + limMix * (lim[c] - zb[c]));
+                dLim[c] = limiterReference (c, zb[c]) - z[c];
             }
         }
         else
@@ -648,7 +712,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 k.limBypass.push (z[c]);
                 const double bypassed = k.limBypass.read (limiterLatency);
                 z[c] = limMix >= 1.0 ? lim[c] : (limMix <= 0.0 ? bypassed : bypassed + limMix * (lim[c] - bypassed));
-                dLim[c] = bypassed - z[c];
+                dLim[c] = limiterReference (c, bypassed) - z[c];
                 k.deltaDelay.push (dDown[c]);
                 dDown[c] = k.deltaDelay.read (limiterLatency); // aligned to the limiter output
             }
@@ -699,7 +763,10 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
 
             block.inputPeak[c] = std::max (block.inputPeak[c], (float) std::abs (u[c]));
             block.outputPeak[c] = std::max (block.outputPeak[c], (float) std::abs (y));
-            block.outputTruePeak = std::max (block.outputTruePeak, (float) k.outputTp.push (y));
+            // display only: skipped while nobody looks; the refinement only where it can raise
+            // the block's maximum (the same maximum, fewer divisions)
+            if (metering)
+                block.outputTruePeak = std::max (block.outputTruePeak, (float) k.outputTp.pushAbove (y, (double) block.outputTruePeak));
             sumIn += u[c] * u[c];
             sumOut += y * y;
         }
