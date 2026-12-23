@@ -1,11 +1,12 @@
 """Trains the network of ZYGOTE GATE within a fixed time, or for a fixed number of steps.      (run inside ML/)
 
-    python -m zgml.train --minutes 60                 one network, all latencies
+    python -m zgml.train --minutes 60                 one network, all latencies; 60 minutes from the start of the program to the finished network:
+                                                      loading, checks and the final choice are part of them
     python -m zgml.train --steps 1000 --name try-a ... a short comparison: the schedule follows the steps, so the result does not depend on
                                                       who else uses the card
     an empty file ML/runs/stop                        ends the run within seconds, everything saved; the same command goes on later
 
-Warm-up, plateau and decay follow the share of the time (or steps) that is used up; pauses, checks and the start do not count. The last sixth
+Warm-up, plateau and decay follow the share of the time (or steps) that is used up. The last sixth
 uses scenes four times as long (32 s): a network that only knows short clips gets worse on long recordings.
 
 The averages of the weights are chosen after the run (optim.Averages): two of them are kept with snapshots, and at the end the length that does
@@ -48,6 +49,7 @@ LEARNT = 42                                                                     
 ROWS = [f"live {1000 * d * 128 / FS:.1f} ms" for d in LIVE] + ["studio"]
 
 
+BORN = time.time() - 4.0                                                                        # when the program began, about: Python and PyTorch need four seconds to load
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _commands = {}
 
@@ -134,6 +136,7 @@ class Trainer:
             assert k in TERMS, f"{k}: not one of {PARTS}"
             self.judge.terms[k] = float(v)
         self.step, self.spent, self.best, self.start, self.breaks = 0, 0.0, 1e9, None, 0
+        self.takes, self.before = 0.0, 0.0                                                        # seconds of a check; seconds before the first step
         last = self.dir / "last.pt"
         if a.fresh:                                                                             # nothing of an earlier run in this folder may be taken for this one
             for n in ("last.pt", "best.pt", "result.json"):
@@ -160,7 +163,10 @@ class Trainer:
         return (few, a.batch * a.seconds / few) if long else (a.batch, a.seconds)
 
     def progress(self):
-        return self.step / self.a.steps if self.a.steps else self.spent / (60 * self.a.minutes)
+        if self.a.steps:
+            return self.step / self.a.steps
+        # finish() makes seven comparisons of a whole check and one more for the figures
+        return self.spent / max(1.0, 60 * self.a.minutes - self.before - 8 * self.takes - 5)
 
     def rate(self):
         x = self.progress()
@@ -178,6 +184,7 @@ class Trainer:
     def check(self, net, rows=None, wide=4):
         """(loss, parts, smallest possible parts, outputs x scenes x MEASURES) on the scenes of the mock exam. The loss of a check is the sum of the
         parts in FAIR with their standard weights: comparable between networks, whatever they were trained with."""
+        begun = time.time()
         rng, self.judge.through = np.random.default_rng(5), 2                              # always the same choices
         rows = range(len(self.kinds)) if rows is None else rows
         out, m = [], []
@@ -190,7 +197,9 @@ class Trainer:
             m.append(measures(self.judge.front, net, x, s))
         self.judge.through = max(1, self.a.batch // 2)
         t, p, least = (torch.stack(v).mean(0) for v in zip(*out))
-        return float(t), p.tolist(), least.tolist(), torch.cat(m, 1).cpu()
+        r = float(t), p.tolist(), least.tolist(), torch.cat(m, 1).cpu()
+        self.takes = (time.time() - begun) * len(self.kinds) / max(1, len(rows))                  # (the last one counts: the first one also compiles kernels)
+        return r
 
     def save(self, name, net=None):
         t = self.dir / (name + ".tmp")
@@ -232,6 +241,7 @@ class Trainer:
             self.table(log, m)
         torch.cuda.synchronize()
         tick = checked = saved = time.time()
+        self.before = tick - BORN
         sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
         company, long = Company() if getattr(a, "polite", False) else None, False
         while self.progress() < 1:
@@ -295,7 +305,9 @@ class Trainer:
             sums.zero_()
             n, audio = 0, 0.0
             torch.cuda.synchronize()
-            tick = checked = time.time()
+            checked = time.time()
+            if a.steps:                                                                          # (with --minutes the checks are part of the time)
+                tick = checked
         self.mean.shoot()
         self.save("last.pt")
         if self.progress() >= 1:
@@ -330,6 +342,7 @@ class Trainer:
             self.report(log, f"      {t:.4f} is worse than the best check of the run ({self.best:.4f}): best.pt stays what it was")
             self.shown.load_state_dict(torch.load(self.dir / "best.pt", map_location="cpu", weights_only=True)["shown"])
             t, p, least, m = self.check(self.shown)
+        self.report(log, f"{(time.time() - BORN) / 60:.1f} minutes since the program began; a check takes {self.takes:.1f} s")
         self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, check {t:.4f} (before training {self.start['loss']:.4f}), average over {100 * best[1]:.1f} %")
         self.report(log, "      " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p)) + "; way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
         self.table(log, m, True)

@@ -63,7 +63,7 @@ NeuralStrip::NeuralStrip (juce::AudioProcessorValueTreeState& state)
     auto* parameter = state.getParameter (pid::neuralMode);
     const auto names = dynamic_cast<juce::AudioParameterChoice*> (parameter)->choices;
     const char* tips[] = { "The network does not run: every sample passes untouched and it costs nothing.",
-                           "LIVE: the network sets the thresholds of 32 gates behind a filter without delay. For recording and monitoring.",
+                           "LIVE: the network sets the thresholds of 32 gates, with 0 to 10.7 ms of latency. For recording, monitoring and streaming.",
                            "STUDIO: a gate for every spectral line. For mixing and restoration (43 or 85 ms, compensated by the host)." };
     for (int i = 0; i < names.size(); ++i)
     {

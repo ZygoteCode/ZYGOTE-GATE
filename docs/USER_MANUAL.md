@@ -74,6 +74,22 @@ preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780
 - Avanzati: **Gate Floor** (livello di rumore residuo desiderato), **Gate Detector** (Peak, RMS, Hybrid = apre sul
   picco veloce, chiude su un picco lento senza chattering).
 
+## GATE NEURALE (v0.4, in preparazione)
+
+Uno stadio facoltativo **davanti** a tutti gli altri: una rete addestrata a riconoscere la voce regola le soglie di molti gate stretti, uno per banda. Spento non esegue nulla e il suono passa identico.
+Tutto gira nel computer: nessun servizio esterno.
+
+- **OFF / LIVE / STUDIO.** LIVE usa 32 gate con latenza da 0 a 10,7 ms, per registrare, ascoltarsi in cuffia e trasmettere. STUDIO usa un gate per ogni riga dello spettro, per il mixaggio e il restauro:
+  43 o 85 ms, compensati dall'host.
+- **Look-ahead** (LIVE). 0 ms non aggiunge latenza; già 1,3 ms tengono la voce molto più pulita; 5 e 11 ms permettono di scartare i click e di aprire prima della prima consonante.
+- **Range.** Quanto attenua un gate chiuso. Un fondo basso e uniforme suona più naturale del silenzio: di solito bastano 8-18 dB.
+- **Sensitivity.** Verso destra i gate si aprono più facilmente (parole deboli al sicuro), verso sinistra sono più severi.
+- **Under voice.** A 100 % il rumore scende anche mentre qualcuno parla; a 0 % solo nelle pause, e la voce passa intatta.
+- **Breaths.** A 100 % i respiri restano; a 0 % scendono di quanto dice Range.
+
+La rete conosce le voci, parlate e cantate. Strumenti e batteria per lei sono rumore: lì si usa il GATE qui sopra. Cambiare modalità o latenza silenzia l'uscita per un istante. I preset non cambiano mai
+modalità né latenza del gate neurale.
+
 ## EXPANDER
 - **Threshold**, **Ratio**, **Knee**, **Range**, **Attack** (recupero), **Release** (attenuazione).
 - **Character**: Custom (ratio e knee impostati), Gentle, Moderate, Aggressive, Adaptive (downward: soglia e rapporto
