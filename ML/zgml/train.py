@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -41,12 +42,12 @@ ROWS = [f"live {1000 * d * 128 / FS:.1f} ms" for d in LIVE] + ["studio"]
 
 
 def others_on_card():
-    """Command lines of other Python programs that compute on the card."""
+    """Other Python programs that compute on the card. Every Python on this computer that uses it is a training of ours or of another project."""
     try:
         ids = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout
     except Exception:
         return []
-    return [line.strip() for line in ids.splitlines() if "python" in line.lower()]
+    return [line.strip() for line in ids.splitlines() if "python" in line.lower() and line.split(",")[0].strip() != str(os.getpid())]
 
 
 def wait_for_card(minutes):
@@ -242,12 +243,12 @@ class Trainer:
         times, flats = [t for t, _ in self.mean.shots], [v for _, v in self.mean.shots]
         half = [list(range(k, len(self.kinds), 2)) for k in (0, 1)]
         best = None
-        for reach in (0.0, 0.02, 0.035, 0.05, 0.075, 0.10, 0.14):
+        for reach in ((0.05, 0.10) if getattr(self.a, "quick", False) else (0.0, 0.02, 0.035, 0.05, 0.075, 0.10, 0.14)):
             if reach == 0.0:
                 w = [p.detach() for p in self.weights]
             else:
                 c = Averages.blend(times, gamma_of(reach))
-                flat = sum(float(c[i, j]) * flats[i][j].double() for i in range(len(times)) for j in range(2) if abs(float(c[i, j])) > 1e-6).float().cuda()
+                flat = sum(float(c[i, j]) * flats[i][j].cpu().double() for i in range(len(times)) for j in range(2) if abs(float(c[i, j])) > 1e-6).float().cuda()
                 w, at = [], 0
                 for p in self.weights:
                     w.append(flat[at: at + p.numel()].view_as(p))

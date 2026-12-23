@@ -1,5 +1,5 @@
 """Rehearsal of a whole training run in miniature: start, steps, long scenes at the end, checks, saving, going on after an interruption. The
-learning rate is zero and the folder is removed afterwards: nothing is trained. Needs about 1 GB on the card and half a minute.
+learning rate is zero and the folder is removed afterwards: nothing is trained. Needs about 1.3 GB on the card and a minute.
 
     python ML/tests/test_trainer.py"""
 from __future__ import annotations
@@ -20,7 +20,7 @@ folder = T.RUNS / name
 
 
 def run(steps):
-    torch.cuda.set_per_process_memory_fraction(0.16)
+    torch.cuda.set_per_process_memory_fraction(0.21)
     a = argparse.Namespace(minutes=0.0, steps=steps, name=name, channels=32, blocks=2, studio=1, late=1, no_volume=False, no_near=False, no_early=False, no_muon=False, batch=2, seconds=1.0, rate=0.0, turn=0.0,
                            every=99.0, share=1.0, seed=1, fresh=False, stubborn=True, term=[], small=True)
     t = T.Trainer(a)
