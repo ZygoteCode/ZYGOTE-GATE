@@ -24,7 +24,10 @@ from .front import BANDS, HOP, shares
 
 SIZE, TAPS, LONGEST = 1024, 512, 896     # transform; taps behind the centre; taps of the longest filter (what one transform can convolve)
 LEAST = math.log(10 ** (-60 / 20))       # the deepest gain a filter is asked for
-DELAYS = (0, 128, 256, 512)              # samples, one for each look-ahead of the live gates
+# What the user can choose in LIVE: the delay in samples, and the two gates of the network (model.LIVE) whose mean sets the filter. Half a hop has
+# no gates of its own: it lies between those of none and one, and its 1.3 ms let the filter keep most of the phase.
+OPTIONS = ((0, 0, 0), (64, 0, 1), (128, 1, 1), (256, 2, 2), (512, 3, 3))
+DELAYS = tuple(o[0] for o in OPTIONS)
 
 
 class Shape:

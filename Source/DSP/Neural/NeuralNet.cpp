@@ -338,7 +338,7 @@ void NeuralNet::turn (std::size_t between) noexcept
     if (model->volume.empty())
         return;
     auto& w = loudness;
-    model->volume[between].apply (x.data() + (std::size_t) (kBands * C), w.data());
+    model->volume[between].apply (y.data() + (std::size_t) (kBands * C), w.data());
     const __m128 two = _mm_set1_ps (2.0f);
     for (int c = 0; c < C; c += 4)
         _mm_storeu_ps (w.data() + c, _mm_mul_ps (two, logistic4 (_mm_loadu_ps (w.data() + c))));
@@ -481,12 +481,13 @@ bool NeuralNet::slice() noexcept
     if (++atBlock == m.depth)
         return true;
     // between two blocks: trackers whose speed the network controls, and the volume of the channels
+    unitTokens();
     for (int b = 0; b < kBands; ++b)
     {
         alignas (16) float g[8], e[8] {};
         const float v = level[(std::size_t) b];
         float* t = steered.data() + (std::size_t) (((int) i * kBands + b) * kSteered);
-        m.steer[i].apply (x.data() + (std::size_t) (b * C), g);
+        m.steer[i].apply (y.data() + (std::size_t) (b * C), g);
         for (int k = 0; k < kSteered; ++k)
             g[k] += m.steerRate[i][(std::size_t) (b * kSteered + k)];
         follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, fresh);
@@ -536,6 +537,7 @@ void NeuralNet::deepStep() noexcept
     const auto& m = *model;
     for (auto i = (std::size_t) m.depth; i < m.blocks.size(); ++i)
     {
+        unitTokens();
         turn (i - 1);
         for (int phase = 0; phase < kPhases; ++phase)
             part (m.blocks[i], cell.data() + i * x.size(), fresh || ! deepBegun, phase, 0, phase == 1 ? m.across : kTokens);

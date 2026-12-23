@@ -66,7 +66,7 @@ private:
     void finishStep() noexcept;                                                     // the outputs
     void deepStep() noexcept;                                                       // the blocks of STUDIO
     void part (const NeuralModel::Block& b, float* cells, bool start, int phase, int from, int to) noexcept;
-    void turn (std::size_t between) noexcept; // the channels of the bands, scaled by the whole-spectrum tokens
+    void turn (std::size_t between) noexcept; // the channels of the bands, scaled by the whole-spectrum tokens (as they lie in y)
     void unitTokens() noexcept; // y = x with every token at unit power
 
     std::shared_ptr<const NeuralModel> model;

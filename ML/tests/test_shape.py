@@ -15,6 +15,7 @@ torch.set_num_threads(2)
 torch.manual_seed(1)
 good, D = True, torch.float64
 f = S.Shape("cpu", D)
+ALL = list(range(len(S.DELAYS)))
 
 
 def check(name, value, limit, unit="", below=True):
@@ -24,14 +25,14 @@ def check(name, value, limit, unit="", below=True):
     print(f"{'ok  ' if fine else 'FAIL'} {name:78s} {value:9.3g}{unit} (limit {limit:g})")
 
 
-one = f.impulse(torch.zeros(4, 1, BANDS, dtype=D), [0, 1, 2, 3])[:, 0]
+one = f.impulse(torch.zeros(len(ALL), 1, BANDS, dtype=D), ALL)[:, 0]
 want = torch.zeros_like(one)
 for i, d in enumerate(S.DELAYS):
     want[i, d] = 1
-check("open gates: distance from an impulse after the delay", float((one - want * f.fade[torch.arange(4), torch.tensor(S.DELAYS)][:, None]).abs().max()), 1e-12)
-check("the fade leaves the centre of the filter alone", float((f.fade[torch.arange(4), torch.tensor(S.DELAYS)] - 1).abs().max()), 1e-12)
+check("open gates: distance from an impulse after the delay", float((one - want * f.fade[torch.arange(len(ALL)), torch.tensor(S.DELAYS)][:, None]).abs().max()), 1e-12)
+check("the fade leaves the centre of the filter alone", float((f.fade[torch.arange(len(ALL)), torch.tensor(S.DELAYS)] - 1).abs().max()), 1e-12)
 g = torch.nn.functional.interpolate(torch.randn(1, 1, 9, dtype=D) * 1.2, BANDS, mode="linear", align_corners=True)[0]          # smooth gains, +-10 dB
-h = f.impulse(g.expand(4, 1, -1), [0, 1, 2, 3])[:, 0]
+h = f.impulse(g.expand(len(ALL), 1, -1), ALL)[:, 0]
 a = 20 * torch.log10(torch.fft.rfft(h, 4096).abs())
 b = 20 / math.log(10) * torch.nn.functional.interpolate((g @ f.spread)[None], 2049, mode="linear", align_corners=True)[0, 0]
 for i, d in enumerate(S.DELAYS):
@@ -55,7 +56,7 @@ for i, d in enumerate(S.DELAYS):
     k = slice(4000, len(y) - 4000)
     errors.append(10 * math.log10(float((y[k] - r[k]).pow(2).mean() / r[k].pow(2).mean())))
 print("     error of the harmonics that should pass untouched, dB:", ", ".join(f"{d}: {e:.1f}" for d, e in zip(S.DELAYS, errors)))
-check("128 samples of delay take at least 5 dB of that error away", errors[1], errors[0] - 5, " dB")
-check("256 samples at least 10 dB", errors[2], errors[0] - 10, " dB")
+check("128 samples of delay take at least 5 dB of that error away", errors[S.DELAYS.index(128)], errors[0] - 5, " dB")
+check("256 samples at least 10 dB", errors[S.DELAYS.index(256)], errors[0] - 10, " dB")
 print("the filters are right" if good else "A FILTER IS WRONG")
 sys.exit(0 if good else 1)

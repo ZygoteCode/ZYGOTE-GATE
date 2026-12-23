@@ -23,10 +23,10 @@ import math
 import torch
 import torch.nn.functional as F
 
-from .front import BANDS, FS, HOP, LONG, STEP, centre
+from .front import BANDS, FS, HOP, LONG, STEP, centre, centres
 from .model import AHEAD, FINE_LINES, LIVE, fine_plan
 from .scenes import loudness
-from .shape import SIZE
+from .shape import DELAYS, OPTIONS, SIZE
 
 VOICE_COUNTS = 0.644 / 0.452
 C = 0.3
@@ -115,17 +115,18 @@ class Judge:
         # ---- the sound of some of the scenes behind the real filter, each with another look-ahead
         k = min(self.through, B)
         rest = slice(k, B) if B > k else slice(0, B)
-        which = [int(v) for v in rng.integers(0, len(LIVE), k)]
+        which = [int(v) for v in rng.integers(0, len(OPTIONS), k)]
         M = 2 * T - 3
-        l = torch.stack([F.logsigmoid(odds[2: 2 + M, j, :, w]) * net.exponent(w) for j, w in enumerate(which)])     # scenes x hops x bands, ln of the gains
+        heads = [OPTIONS[w][1:] for w in which]                                                             # (1.3 ms: the mean of two)
+        l = torch.stack([F.logsigmoid(0.5 * (odds[2: 2 + M, j, :, a] + odds[2: 2 + M, j, :, b])) * 0.5 * (net.exponent(a) + net.exponent(b)) for j, (a, b) in enumerate(heads)])
         r = low[:k, None, None]
         h = self.shape.impulse(torch.log(r + (1 - r) * torch.exp(l)), which)
         out = self.shape.apply(x[:k, 4 * HOP: 4 * HOP + SIZE - HOP + M * HOP], h)
         with torch.no_grad():
-            begin = [LONG + (4 - LIVE[w]) * HOP for w in which]
+            begin = [LONG + 4 * HOP - DELAYS[w] for w in which]
             n = out.shape[1]
             want = torch.stack([s[j, a: a + n] + low[j] * (x[j, a: a + n] - s[j, a: a + n]) for j, a in enumerate(begin)])
-            phase = torch.tensor([0.3 if LIVE[w] else 0.0 for w in which], device=device)
+            phase = torch.tensor([0.3 if DELAYS[w] else 0.0 for w in which], device=device)
         heard_live = 0.0
         for n, w in self.windows.items():
             Y, S = (torch.stft(v * scale[:k], n, n // 4, window=w, center=False, return_complex=True) for v in (out, want))
@@ -157,9 +158,12 @@ class Judge:
             top = e.kthvalue(max(1, int(0.95 * T)), 0).values
             there = torch.sigmoid((e - top + 38) / 2) * (top > -90)
             blown = there * (Eb[1::2] > 0.5 * Es[1::2].sum(-1)).float()
+            # Only the breaths that were put in are labelled. A soft sound far from any word may be a breath of the recording: nobody knows, no judgement.
+            word = F.max_pool1d((e > top - 25).float().T[:, None], 2 * 15 + 1, 1, 15)[:, 0].T
+            sure = 1 - ((e < top - 12) & (e > top - 50) & (word < 0.5) & (blown < 0.1)).float()
         p = net.voice(y)
         m = self.settle(T, STEP / FS)[:, None]
-        presence = ((F.binary_cross_entropy_with_logits(p[..., 0], there, reduction="none") + F.binary_cross_entropy_with_logits(p[..., 1], blown, reduction="none")) * m).mean()
+        presence = ((F.binary_cross_entropy_with_logits(p[..., 0], there, reduction="none") + F.binary_cross_entropy_with_logits(p[..., 1], blown, reduction="none") * sure) * m).mean()
         parts = [live, heard_live, studio, fine, heard_studio, presence, first]
         total = sum(self.terms[n] * v for n, v in zip(TERMS, parts))
         parts = torch.stack(parts).detach()
@@ -220,13 +224,15 @@ def measures(front, net, x, s, skip=5.0):
         far = lambda m, before, after: F.max_pool1d(F.pad(m.float().T[:, None], (after, before)), before + after + 1, 1)[:, 0].T > 0    # m within so many frames
         t = lambda ms: max(1, round(ms * FS / 1000 / hop))
         pause = (silent & ~far(~silent, t(25), t(100))) | ~there
-        q = lambda a, b, m: 10 * torch.log10((a * m).sum((0, 2)) / (b * m).sum((0, 2)).clamp(min=1e-20) + 1e-9)
+        q = lambda a, b, m: 10 * torch.log10((a * m).sum((0, 2)) / (b * m).sum((0, 2)).clamp(min=1e-20) + 1e-6)     # (nobody hears what lies below -60 dB)
+        heard_ = torch.tensor([v >= 100 for v in centres()], device=x.device)
         nan = torch.full_like(top, float("nan"))
         some = lambda v, m, n=20: torch.where(m.sum((0, 2) if m.dim() == 3 else 0) >= n, v, nan)
-        noisy = (ev > 10 * es) & active[..., None] & there[None, :, None]
+        noisy = (ev > 10 * es) & active[..., None] & there[None, :, None] & heard_
+        still = pause[..., None] & heard_
         clear = (es > 10 * ev) & (es > 1e-3 * es.sum(-1, keepdim=True)) & active[..., None] & there[None, :, None]
         w = es ** 0.3 * clear
-        rows_ = [some(torch.where((ev * pause[..., None]).sum((0, 2)) > 1e-9 * (es + ev).sum((0, 2)), q(g * ev, ev, pause[..., None]), nan), pause), some(q(g * ev, ev, noisy), noisy, 50),
+        rows_ = [some(torch.where((ev * pause[..., None]).sum((0, 2)) > 1e-9 * (es + ev).sum((0, 2)), q(g * ev, ev, still), nan), pause), some(q(g * ev, ev, noisy), noisy, 50),
                  some(100 * (w * (g < 0.5)).sum((0, 2)) / w.sum((0, 2)).clamp(min=1e-9), clear, 50)]
         fresh = active & (F.pad((~active).float().T[:, None], (t(100), 0)).unfold(-1, t(100) + 1, 1)[..., :-1].amin(-1)[:, 0].T > 0)
         begin = (F.max_pool1d(F.pad(fresh.float().T[:, None], (t(40) - 1, 0)), t(40), 1)[:, 0].T > 0) & active & there

@@ -7,7 +7,8 @@
     books    LibriVox: readers in 17 languages
     avid     50 speakers, each soft, normal, loud and very loud
     felt     ARCA23K and FSD50K: whispers, shouts, screams, laughter, crying
-    singing  VocalSet
+    singing  VocalSet: scales, arpeggios, long notes, and a little of the next
+    songs    VocalSet: only the excerpts of songs, with words
   what it has to remove:
     dns      noises of the DNS Challenge 5: doors, keys, fans, chairs, eating
     sounds   ARCA23K and FSD50K: everything that is neither voice nor instrument
@@ -196,6 +197,25 @@ def again(job):
     return np.clip(x * 32768, -32767, 32767).astype(np.int16)
 
 
+def song(job):
+    """A recording of somebody who sings, from its own file: silence at the ends cut, freed from its background, its loud parts at -26 dBFS."""
+    from .collect import decode
+    from scipy.signal import resample_poly
+    x, fs = decode(None, job[0])
+    g = np.gcd(fs, FS)
+    x = resample_poly(x[:, 0], FS // g, fs // g).astype(np.float32)
+    ends = inside(x)
+    if ends is None:
+        return None
+    x = purified(x[ends[0]: ends[1]])
+    e = (x[: len(x) // 960 * 960].reshape(-1, 960) ** 2).mean(1)
+    x = x * min(0.05 / float(np.sqrt(e[e > e.max() * 1e-3].mean())), 0.97 / float(np.abs(x).max()))
+    r = np.linspace(0, 1, 240, dtype=np.float32)
+    x[:240] *= r
+    x[-240:] *= r[::-1]
+    return np.clip(x * 32768, -32767, 32767).astype(np.int16)
+
+
 def pools():
     """(name, conversion, jobs, source) of every pool."""
     from . import collect as C
@@ -203,10 +223,14 @@ def pools():
     rows, role = C.choose()
     author = {k: r["author"] for k, r in rows.items()}
     files = [p for part in ("dns5_freesound", "dns5_freesound_1") for p in (REPAIR / "data" / part).rglob("*.wav")]
+    numbers = {C.number_of(p): C.split_of(author.get(C.number_of(p), C.number_of(p))) for p in files}
+    near = C.too_near(numbers)
     count, jobs = {}, {}
     for p in sorted(files, key=lambda p: mix(p.name)):
         c, number = p.name.split("_Freesound")[0].rstrip("0123456789_"), C.number_of(p)
-        split = C.split_of(author.get(number, number))
+        split = numbers[number]
+        if number in near:
+            continue
         count[split, c] = count.get((split, c), 0) + 1
         if c not in ("breath_spit", "mislabeled_munching") and count[split, c] <= {"train": 2000}.get(split, 60):      # breaths belong to the voice; 5640 doors are too many
             jobs.setdefault(split, []).append((None, str(p), mix(p.name)))
@@ -229,6 +253,13 @@ def pools():
                 readings = sorted(rows[n]["where"] for n in mine if "para" in n and rows[n]["force"] in ("soft", "normal"))[:6]
                 jobs += [(path, [rows[n]["where"] for n in mine[i: i + 16]], gain, p, readings) for i in range(0, len(mine), 16)]
             yield f"avid.{split}", spoken, jobs, "AVID, Aalto Vocal Intensity Database (CC BY 4.0)"
+    root = ROOT.parent / "ZYGOTE-TUNE" / "Research" / "Datasets" / "VocalSet" / "extracted" / "FULL"
+    who = lambda p: p.relative_to(root).parts[0]
+    songs = sorted((p for p in root.glob("*/excerpts/**/*.wav") if "spoken" not in p.parts), key=lambda p: mix(p.name))
+    for split in ("train", "valid"):                                                          # the same singers on the same sides as in `singing`
+        mine = [p for p in songs if (split == "valid") == (who(p) in ("female3", "male3")) and who(p) not in ("female1", "female2", "male1", "male2")]
+        if mine:
+            yield f"songs.{split}", song, [(str(p),) for p in mine], "VocalSet (CC BY 4.0), excerpts of songs"
     for name in ("speech", "singing", "books"):
         for split in ("train", "valid", "final"):
             path = REPAIR / "cache" / f"{name}.{split}.npy"

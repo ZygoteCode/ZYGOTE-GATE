@@ -106,6 +106,9 @@ finestre non ancora piene viene corretto per la parte mancante, e durante il sil
 Condividere i pesi fra le bande è ciò che rende bastante una rete piccola: ogni istante fornisce 32 esempi invece di uno **[letteratura]**
 (FastEnhancer, TF-Refiner, GTCRN usano lo stesso principio). Con 64 canali circa 0,77 G moltiplicazioni al secondo nel tronco.
 
+**Memoria.** Un lotto da 8 scene di 8 s non stava nella scheda: di ciò che serve al gradiente, sei parti su dieci sono prodotti delle altre quattro e ora si ricalcolano (`LEAN`). Misurato: da 5,3 a
+3,7 GB con 64 canali.
+
 **Volume dei canali.** Fra un blocco e l'altro i 4 gettoni dello spettro intero alzano e abbassano ogni canale di tutte le bande, e ogni banda ha un guadagno e uno scostamento propri. In reti simili vale
 da +0,04 a +0,10 PESQ per l'1,5 % di calcolo **[letteratura]** (GTCRN, UL-UNAS). All'inizio non cambia nulla.
 
@@ -231,19 +234,27 @@ una senza le facoltative e con le soglie in ritardo di un passo.)
 
 ### L'esame (`exam.py`, `measures.py`, `ideal.py`)
 
-108 scene di 17 s, fisse, con 78 persone, rumori e stanze che nessun addestramento sente: parlato, voce piano e fortissima, canto, sussurri e grida, scene senza nessuno e senza rumore. Ogni sistema passa
-le stesse scene; contano misure dirette (rumore rimasto, voce tagliata, inizi e fini di frase, ritardo d'apertura), non i voti previsti da altre reti, che sbagliano una coppia su quattro.
+124 scene di 17 s, fisse, con persone, rumori e stanze che nessun addestramento sente: parlato, voce piano e fortissima, frasi piano dopo frasi forti (fino a 18 dB di distanza, come nella
+registrazione), sussurri veri, canto, grida, scene senza nessuno e senza rumore. Un terzo delle voci sta in una stanza vera. Ogni sistema passa le stesse scene; contano misure dirette (rumore rimasto,
+voce tagliata, frasi perse, inizi e fini di frase, ritardo d'apertura), non i voti previsti da altre reti, che sbagliano una coppia su quattro. Per le prove rapide bastano 44 scene (`QUICK`) scelte con le
+stesse proporzioni; se una differenza fra due sistemi è vera lo dice `sure`, che ricampiona le persone e non le scene.
 
-Che cosa può fare la struttura con guadagni perfetti, e da dove si parte (36 scene):
+**Anche il metro va provato** (`test_measures.py`). La prima versione scalava ogni scena con il suo guadagno mediano: un gate chiuso su quasi tutta la voce tornava su e prendeva voti perfetti. Ora ogni
+sistema ha un guadagno solo, e una scena se ne può scostare di 6 dB. Ciò che sta sotto i 100 Hz o 60 dB sotto il rumore iniziale non conta: un taglio delle basse non è riduzione del rumore, e fra −60 e
+−80 dB nessuno sente differenza.
 
-| | Rumore nelle pause | Rumore sotto la voce | Inizi di frase | Errore sulla voce | ESTOI |
-|---|---|---|---|---|---|
-| ingresso | 0 dB | 0 dB | 0,1 dB | 16,9 dB | 84,7 |
-| gate attuale, preset per rumore di fondo | −7,9 | −0,3 | −1,5 | 18,1 | 83,8 |
-| rete prima dell'addestramento, STUDIO | −3,8 | −3,3 | −0,5 | 19,2 | 85,9 |
-| **tetto LIVE, 0 ms** | −55,0 | −17,6 | −0,5 | 13,2 | 91,0 |
-| **tetto LIVE, 2,7 ms** | −55,0 | −18,7 | −0,4 | 25,6 | 92,7 |
-| **tetto STUDIO** | −84,1 | −20,6 | −0,4 | 29,1 | 95,5 |
+Che cosa può fare la struttura con guadagni perfetti, e da dove si parte (44 scene, 40 con rumore):
+
+| | Rumore nelle pause | Rumore sotto la voce | Voce tagliata | Inizi di frase | Voce sopra l'errore | ESTOI |
+|---|---|---|---|---|---|---|
+| ingresso | 0 dB | 0 dB | 0 % | 0,0 dB | 16,0 dB | 83,8 |
+| gate attuale, preset per rumore di fondo | −8,0 | −0,7 | 2,6 | −2,7 | 17,1 | 82,8 |
+| rete prima dell'addestramento, LIVE 2,7 ms | −4,2 | −3,4 | 1,4 | −0,9 | 17,9 | 84,2 |
+| rete prima dell'addestramento, STUDIO | −4,2 | −4,0 | 1,3 | −0,4 | 18,0 | 85,0 |
+| **tetto LIVE, 0 ms** | −55,8 | −19,5 | 0,5 | −0,5 | 10,6 | 90,1 |
+| **tetto LIVE, 1,3 ms** | −55,8 | −20,4 | 0,3 | −0,5 | 23,5 | 91,4 |
+| **tetto LIVE, 2,7 ms** | −55,8 | −20,6 | 0,2 | −0,4 | 25,6 | 92,0 |
+| **tetto STUDIO** | −55,7 | −20,5 | 0,0 | −0,3 | 29,1 | 95,1 |
 
 Un gate per ogni riga anche in LIVE alzerebbe il tetto di poco (provato con guadagni perfetti): non vale il costo.
 
@@ -257,8 +268,8 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I 
 |---|---|---|
 | Controllo | 1 min | `python -m zgml.speed`: tempo vero di un passo e memoria, per tre larghezze |
 | A memoria | 2 min | la rete deve imparare quattro scene fisse fino a poco dal meglio possibile; se non ci riesce c'è un errore, e nessun addestramento lo rimedia |
-| Prove, prima parte (`pilot.py`) | circa 30 min | 13 corse brevi: tassi di apprendimento, poi cinque parti nuove (piano bilanciato: ogni effetto è quattro corse contro quattro) |
-| Prove, seconda parte | circa 35 min | tre larghezze a parità di tempo, corte e tre volte più lunghe: una rete piccola vince sempre una corsa corta, conta come cambia il distacco con la durata |
+| Prove, prima parte (`pilot.py`) | circa 30 min | 13 corse brevi: tassi di apprendimento, poi cinque parti nuove (piano bilanciato: ogni effetto è quattro corse contro quattro; due colonne del piano non sono di nessuna parte e mostrano quanto pesa il caso) |
+| Prove, seconda parte | circa 35 min | larghezze e profondità a parità di tempo (64 e 128 canali; 128 con meno blocchi), corte e tre volte più lunghe: una rete piccola vince sempre una corsa corta, conta come cambia il distacco con la durata |
 | Esame della rete di prova | 2 min | la migliore delle corse lunghe contro il nostro DSP: quanto aiuta davvero una rete |
 | Prova generale | 1 min | `python ML/tests/test_trainer.py` |
 | Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |

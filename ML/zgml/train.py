@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from . import blocks
 from .exam import MOCK
 from .front import FS, LONG, STEP, Front
 from .judge import MEASURES, TERMS, Judge, measures
@@ -40,6 +41,9 @@ from .shape import Shape
 RUNS = Path(__file__).resolve().parents[1] / "runs"
 GAVE_WAY = 75                                                                                   # exit code of a trial run that left the card to somebody else
 PARTS = tuple(TERMS)
+FAIR = {n: w for n, w in TERMS.items() if n != "early"}                                         # a check weighs the same parts in the same way for every network
+LEARNT = 42                                                                                    # percent of the way that the gates must have gone after a quarter of the run;
+                                                                                               # constant thresholds and slopes per band, without a network, reach 38
 ROWS = [f"live {1000 * d * 128 / FS:.1f} ms" for d in LIVE] + ["studio"]
 
 
@@ -113,6 +117,7 @@ class Trainer:
         torch.backends.cudnn.benchmark = False
         torch.set_num_threads(2)
         torch.manual_seed(a.seed)
+        blocks.LEAN = a.lean
         self.dir = RUNS / a.name
         self.dir.mkdir(parents=True, exist_ok=True)
         config = dict(channels=a.channels, blocks=a.blocks, studio=a.studio, volume=not a.no_volume, near=not a.no_near, late=a.late, early=not a.no_early)
@@ -125,12 +130,12 @@ class Trainer:
             k, v = t.split("=")
             assert k in TERMS, f"{k}: not one of {PARTS}"
             self.judge.terms[k] = float(v)
-        self.step, self.spent, self.best, self.start = 0, 0.0, 1e9, None
+        self.step, self.spent, self.best, self.start, self.breaks = 0, 0.0, 1e9, None, 0
         last = self.dir / "last.pt"
         if last.exists() and not a.fresh:
             s = torch.load(last, map_location="cuda", weights_only=True)
             self.net.load_state_dict(s["net"]), self.mean.load_state_dict(s["mean"]), self.opt.load_state_dict(s["opt"])
-            self.step, self.spent, self.best, self.start = s["step"], s["spent"], s["best"], s["start"]
+            self.step, self.spent, self.best, self.start, self.breaks = s["step"], s["spent"], s["best"], s["start"], s.get("breaks", 0) + 1
             print(f"going on at step {self.step}, {self.spent / 60:.1f} min used", flush=True)
         self.rng = np.random.default_rng(a.seed + self.step)
         self.mock = [np.load(MOCK / f"{k}.npy", mmap_mode="r") for k in ("mix", "voice")]
@@ -142,6 +147,11 @@ class Trainer:
     @staticmethod
     def length(seconds):
         return LONG + int(seconds * FS / STEP) * STEP
+
+    def portion(self, long):
+        """Scenes per step and their length; the long ones hold as much sound as the short ones, so that the memory is known from the first step."""
+        a, few = self.a, max(2, self.a.batch // 4)
+        return (few, a.batch * a.seconds / few) if long else (a.batch, a.seconds)
 
     def progress(self):
         return self.step / self.a.steps if self.a.steps else self.spent / (60 * self.a.minutes)
@@ -160,7 +170,8 @@ class Trainer:
 
     @torch.no_grad()
     def check(self, net, rows=None, wide=4):
-        """(loss, parts, smallest possible parts, outputs x scenes x MEASURES) on the scenes of the mock exam."""
+        """(loss, parts, smallest possible parts, outputs x scenes x MEASURES) on the scenes of the mock exam. The loss of a check is the sum of the
+        parts in FAIR with their standard weights: comparable between networks, whatever they were trained with."""
         rng, self.judge.through = np.random.default_rng(5), 2                              # always the same choices
         rows = range(len(self.kinds)) if rows is None else rows
         out, m = [], []
@@ -168,8 +179,8 @@ class Trainer:
             x, s = (torch.from_numpy(np.stack([a[j] for j in rows[i: i + wide]])).cuda() for a in self.mock)
             n = self.length(x.shape[1] / FS - 0.05)
             x, s = x[:, :n], s[:, :n]
-            t, p, least, _ = self.judge(net, x, s, torch.zeros_like(s), rng, True)
-            out.append((t, p, least))
+            _, p, least, _ = self.judge(net, x, s, torch.zeros_like(s), rng, True)
+            out.append((sum(FAIR[n] * v for n, v in zip(PARTS, p) if n in FAIR), p, least))
             m.append(measures(self.judge.front, net, x, s))
         self.judge.through = max(1, self.a.batch // 2)
         t, p, least = (torch.stack(v).mean(0) for v in zip(*out))
@@ -178,7 +189,7 @@ class Trainer:
     def save(self, name, net=None):
         t = self.dir / (name + ".tmp")
         shown = (net or self.show(self.mean.sums[0])).state_dict()
-        torch.save({"net": self.net.state_dict(), "shown": shown, "mean": self.mean.state_dict(), "opt": self.opt.state_dict(), "config": self.net.config, "step": self.step, "spent": self.spent, "best": self.best, "start": self.start}, t)
+        torch.save({"net": self.net.state_dict(), "shown": shown, "mean": self.mean.state_dict(), "opt": self.opt.state_dict(), "config": self.net.config, "step": self.step, "spent": self.spent, "best": self.best, "start": self.start, "breaks": self.breaks}, t)
         t.replace(self.dir / name)
 
     def report(self, log, text):
@@ -225,7 +236,7 @@ class Trainer:
                 self.report(log, f"step {self.step}: gave way to " + "; ".join(company.came))
                 raise SystemExit(GAVE_WAY)
             long = self.progress() > 1 - 1 / 6
-            batch, seconds = (max(2, a.batch // 4), 4 * a.seconds) if long else (a.batch, a.seconds)
+            batch, seconds = self.portion(long)
             self.judge.through = max(1, batch // 2)
             self.scenes.refresh()
             loss, _ = self.judge(self.net, *self.scenes.make(batch, self.length(seconds), 1), self.rng)
@@ -267,7 +278,7 @@ class Trainer:
             if broken or not math.isfinite(t):
                 self.report(log, "numbers break: stopped")
                 break
-            if self.progress() > 0.25 and t > 0.95 * self.start["loss"] and not a.stubborn:
+            if self.progress() > 0.25 and self.way(p, least)["gates"] < LEARNT and not a.stubborn:
                 self.report(log, "it does not learn: stopped")
                 break
             if time.time() - saved > 150:
@@ -309,7 +320,7 @@ class Trainer:
         self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, check {t:.4f} (before training {self.start['loss']:.4f}), average over {100 * best[1]:.1f} %")
         self.report(log, "      " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p)) + "; way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
         self.table(log, m, True)
-        (self.dir / "result.json").write_text(json.dumps({"check": t, "parts": dict(zip(PARTS, p)), "way": self.way(p, least), "steps": self.step, "minutes": self.spent / 60, "reach": best[1], "weights": count(self.net), "measures": {r: dict(zip(MEASURES, m[n].nanmean(0).tolist())) for n, r in enumerate(ROWS)}}, indent=1))
+        (self.dir / "result.json").write_text(json.dumps({"check": t, "parts": dict(zip(PARTS, p)), "way": self.way(p, least), "steps": self.step, "minutes": self.spent / 60, "breaks": self.breaks, "reach": best[1], "weights": count(self.net), "measures": {r: dict(zip(MEASURES, m[n].nanmean(0).tolist())) for n, r in enumerate(ROWS)}}, indent=1))
 
 
 def main():
@@ -321,8 +332,9 @@ def main():
     p.add_argument("--blocks", type=int, default=3)
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--seconds", type=float, default=8.0)
-    p.add_argument("--rate", type=float, default=2e-3, help="AdamW: everything but the matrices of the blocks")
-    p.add_argument("--turn", type=float, default=2e-2, help="Muon: the matrices of the blocks")
+    p.add_argument("--rate", type=float, default=1e-3, help="AdamW: everything but the matrices of the blocks (these defaults are for an hour)")
+    p.add_argument("--turn", type=float, default=1e-2, help="Muon: the matrices of the blocks")
+    p.add_argument("--lean", type=int, default=blocks.LEAN, help="0, 1, 2: how much is computed twice instead of kept in memory (blocks.py)")
     p.add_argument("--studio", type=int, default=2, help="blocks for STUDIO alone")
     p.add_argument("--late", type=int, default=0, help="steps between the last sound the thresholds of LIVE know and their use")
     for n in ("volume", "near", "early", "muon"):

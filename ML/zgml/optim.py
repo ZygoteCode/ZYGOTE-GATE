@@ -39,7 +39,7 @@ class Optimizer:
         self.momenta = [torch.zeros(len(g), *k, device=g[0].device) for k, g in shapes.items()]
         chosen = {id(p) for _, p in inner}
         self.rest = [p for _, p in named if id(p) not in chosen]
-        slow = lambda n, p: p.dim() < 2 or n.split(".")[-1] in ("g", "kappa", "fall", "place", "live0", "studio0") or n.startswith(("sg.", "sk."))
+        slow = lambda n, p: p.dim() < 2 or n.split(".")[-1] in ("g", "kappa", "fall", "place", "live0", "studio0") or n.startswith(("sg.", "sk.", "scale."))
         self.decays = [0.0 if slow(n, p) else decay for n, p in named if id(p) not in chosen]
         self.m, self.v = [torch.zeros_like(p) for p in self.rest], [torch.zeros_like(p) for p in self.rest]
         d = named[0][1].device

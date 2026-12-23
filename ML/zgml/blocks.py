@@ -6,7 +6,10 @@ stream x (steps x batch x tokens x channels):
     x += relu(unit(x) M1 + m) M2         tokens (the same matrices for every band)
 
 `Fused` is the same function with its gradient written by hand: the residual stream is updated in place, nothing is stored twice, and
-every pass over memory does as much as it can. ML/tests/test_block.py compares it with the plain version."""
+every pass over memory does as much as it can. ML/tests/test_block.py compares it with the plain version.
+
+Memory: of the ten equal parts that a backward pass needs, six are products of the other four. LEAN says how many of the three products are
+made again instead of kept: 0 none, 1 those of bands and tokens, 2 all. On a card of 6 GB a batch of 8 x 8 s needs this."""
 from __future__ import annotations
 
 import math
@@ -15,6 +18,9 @@ import torch
 import torch.nn as nn
 
 from . import kernels as K
+
+
+LEAN = 2
 
 
 def plain(x, Wi, g0, kappa, Wo, A1, a, A2, M1, m, M2):
@@ -45,31 +51,39 @@ class Fused(torch.autograd.Function):
         y3, r3 = K.unit_forward(f)
         q = K.relu_forward_(y3.view(-1, C) @ m1, m)
         s.addmm_(q, m2)
-        ctx.save_for_backward(y1, r1, gv, h, y2, r2, u, y3, r3, q, g0, kappa)
+        ctx.save_for_backward(y1, r1, gv if LEAN < 2 else None, h, y2, r2, None if LEAN else u, y3, r3, None if LEAN else q, g0, kappa, a, m)
         return x
 
     @staticmethod
     def backward(ctx, dx):
-        y1, r1, gv, h, y2, r2, u, y3, r3, q, g0, kappa = ctx.saved_tensors
+        y1, r1, gv, h, y2, r2, u, y3, r3, q, g0, kappa, a, m = ctx.saved_tensors
         wi, wo, a1, a2, m1, m2 = ctx.weights
         T, B, F, C = dx.shape
         dx = dx.contiguous()
         f, s = dx.view(T * B, F, C), dx.view(-1, C)
         # tokens
+        if q is None:
+            q = K.relu_forward_(y3.view(-1, C) @ m1, m)
         gM2 = q.t() @ s
         d = s @ m2.t()
         gm = K.relu_backward_(d, q)
+        del q
         gM1 = y3.view(-1, C).t() @ d
         f = K.unit_backward(f, (d @ m1.t()).view_as(f), y3, r3)  # a new stream: the one that came in belongs to autograd
         s = f.view(-1, C)
         # bands
+        if u is None:
+            u = K.relu_forward_(y2.view(-1, F) @ a1, a)
         o = K.turned(f).view(-1, F)
         gA2 = u.t() @ o
         d = o @ a2.t()
         ga = K.relu_backward_(d, u)
+        del u
         gA1 = y2.view(-1, F).t() @ d
         K.unit_backward(f, (d @ a1.t()).view(T * B, C, F), y2, r2, True, out=f)
         # time
+        if gv is None:
+            gv = (y1.view(-1, C) @ wi).view(T, B * F, -1)
         gWo = h.view(s.shape[0], -1).t() @ s
         d = (s @ wo.t()).view_as(h)
         dgv, dg, dk = K.cells_backward(gv, g0, kappa, h, d)
@@ -92,6 +106,7 @@ class Block(nn.Module):
     def __init__(self, channels, tokens, across, inner, step):
         super().__init__()
         C = channels
+        assert C in (32, 64, 128), "the kernels on the graphics card add the lanes of a token in pairs: the number of channels must be a power of two"
         self.Wi = nn.Parameter(torch.empty(C, 2 * C))
         nn.init.orthogonal_(self.Wi[:, C:])
         with torch.no_grad():

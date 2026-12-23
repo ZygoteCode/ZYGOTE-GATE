@@ -3,7 +3,8 @@
 Everything is computed on 1024-sample frames, one every 256 samples, in the 32 bands of the network or in single lines. No predictor of
 listeners' votes decides here: the best of them misjudge a quarter of the pairs (docs/research/neural2_evaluation.md).
 
-  what stays of the noise, against the input, dB
+  what stays of the noise, against the input, dB; input and output pass a low cut at 100 Hz first (a low cut alone should not count as noise
+  reduction); what lies 60 dB below the noise of the input counts as that: nobody hears the difference between -60 and -80 dB
     pause     where nobody speaks
     under     while somebody speaks, in bands where it is 10 dB above the voice
     wobble    how much the level of the remaining noise moves in the pauses, against how much it moved in the input
@@ -12,6 +13,7 @@ listeners' votes decides here: the best of them misjudge a quarter of the pairs 
   what happens to the voice
     cut       share of it (weighted by loudness, bands where it is 10 dB above the noise) that comes out 3 dB or more too low, %
     cut8k     the same above 8 kHz
+    gone      share of the phrases that come out 10 dB or more too low, %: soft words after loud ones
     begin     level of the first 40 ms of every phrase after a pause, against the clean voice, dB
     late      milliseconds from the start of a phrase until it stays within 3 dB of the clean voice (5 ms steps, 200 at most)
     end       level of the last part of every phrase, 15 to 45 dB below its loudest moment, against the clean voice, dB
@@ -21,7 +23,9 @@ listeners' votes decides here: the best of them misjudge a quarter of the pairs 
     sisdr, estoi     for comparison with the literature; estoi is deaf in the pauses and above 4 kHz
     pesq             only inside this laboratory, never to choose anything
 
-Products differ in level: the output is first scaled so that the median band with a clear voice keeps its level (`gain`, dB)."""
+Products differ in level: the output is first scaled so that the median band with a clear voice keeps its level (`gain`, dB). A product has one
+such gain, not one per scene: a gate that stays shut on most of a voice would otherwise be turned up again and look perfect. exam.score takes
+the median of its gains and lets a scene differ from it by 6 dB at most."""
 from __future__ import annotations
 
 import numpy as np
@@ -29,11 +33,12 @@ import numpy as np
 from .front import centres, shares
 
 FS, N, HOP = 48000, 1024, 256
-NAMES = ("pause", "under", "wobble", "music", "open", "cut", "cut8k", "begin", "late", "end", "lost", "extra", "sisdr", "pesq", "estoi", "gain")
+NAMES = ("pause", "under", "wobble", "music", "open", "cut", "cut8k", "gone", "begin", "late", "end", "lost", "extra", "sisdr", "pesq", "estoi", "gain")
 _bank = shares(N).numpy().astype(np.float32)
 _bank[0] = 0
 _win = np.hanning(N + 1)[:-1].astype(np.float32)
 _centre = np.array(centres())
+FLOOR = -60.0
 
 
 def db(p):
@@ -45,6 +50,14 @@ def lines(x):
     from scipy.fft import rfft
     X = rfft(np.lib.stride_tricks.sliding_window_view(np.asarray(x, np.float32), N)[::HOP] * _win, axis=1)
     return X.real ** 2 + X.imag ** 2
+
+
+def low_cut(x, corner=100.0):
+    """Nothing below 50 Hz, all from 150 Hz on. A gentle slope, so that phrases do not ring into the pauses."""
+    from scipy.fft import irfft, next_fast_len, rfft
+    n = next_fast_len(len(x) + 4096, real=True)
+    f = np.linspace(0, FS / 2, n // 2 + 1, dtype=np.float32)
+    return irfft(rfft(np.asarray(x, np.float32), n) * (0.5 - 0.5 * np.cos(np.pi * np.clip(f / corner - 0.5, 0, 1))), n)[: len(x)].astype(np.float32)
 
 
 def runs(m):
@@ -74,8 +87,9 @@ def regions(S, skip=0.0):
     return e, top, active & start, pause & start
 
 
-def measure(x, s, y, skip=0.0, slow=True):
-    """x: mixture, s: clean voice in it, y: output, all aligned, 48 kHz. Returns a dictionary; a measure that the scene cannot answer is nan."""
+def measure(x, s, y, skip=0.0, slow=True, gain=None):
+    """x: mixture, s: clean voice in it, y: output, all aligned, 48 kHz; gain: that of the product, dB (none: that of this scene). Returns a dictionary; a
+    measure that the scene cannot answer is nan."""
     n = min(len(x), len(s), len(y))
     x, s, y = (np.asarray(a[:n], np.float32) for a in (x, s, y))
     r = dict.fromkeys(NAMES, float("nan"))
@@ -87,7 +101,7 @@ def measure(x, s, y, skip=0.0, slow=True):
         loud = bs.sum(1, keepdims=True)
         clear = (bs > 10 * bv) & (bs > 1e-3 * loud) & (bs > 1e-3 * np.percentile(bs, 97, axis=0)) & active[:, None]
         if clear.sum() > 50:
-            r["gain"] = float(np.median(db(by[clear]) - db(bs[clear])))
+            r["gain"] = float(np.median(db(by[clear]) - db(bs[clear]))) if gain is None else float(gain)
             k = 10 ** (-r["gain"] / 10)
             Y, by, y = Y * k, by * k, y * np.float32(k ** 0.5)
             d, w = db(by[clear]) - db(bs[clear]), bs[clear] ** 0.3
@@ -98,20 +112,37 @@ def measure(x, s, y, skip=0.0, slow=True):
     else:
         pause = np.arange(len(X)) * HOP / FS >= skip
     if pause.sum() > 20 and bx[pause].sum() > 1e-9 * bx.sum():
-        r["pause"] = float(db(by[pause].sum()) - db(bx[pause].sum()))
-        level = np.convolve(by.sum(1), np.ones(4) / 4, "same")[pause]
-        before = np.convolve(bx.sum(1), np.ones(4) / 4, "same")[pause]
+        XH, YH = lines(low_cut(x)), lines(low_cut(y))
+        hy, hx = YH @ _bank, XH @ _bank
+        r["pause"] = max(FLOOR, float(db(hy[pause].sum()) - db(hx[pause].sum())))
+        level = np.convolve(hy.sum(1), np.ones(4) / 4, "same")[pause]
+        before = np.convolve(hx.sum(1), np.ones(4) / 4, "same")[pause]
         least = db(before.mean()) - 60
         r["wobble"] = float(np.std(np.maximum(db(level), least)) - np.std(np.maximum(db(before), least)))
         r["open"] = float(100 * np.mean((level > 0.1 * before) & (before > 1e-3 * before.mean())))
         k = lambda p: float(np.mean(p ** 2) / (np.mean(p) ** 2 + 1e-30))
-        q = lambda P: (lambda p: p / (np.convolve(p.mean(1), np.ones(24) / 24, "same")[:, None] * p.mean(0, keepdims=True) / p.mean() + 1e-20))(P[pause][:, 4:171].astype(np.float64) + 1e-20)
-        r["music"] = float(np.log(k(q(Y)) / k(q(X))))                                 # after taking out slow changes and the spectrum: only the grain counts
+        under = 10 ** (FLOOR / 10) * XH[pause][:, 4:171].astype(np.float64).mean(0) + 1e-20
+        q = lambda P: (lambda p: p / (np.convolve(p.mean(1), np.ones(24) / 24, "same")[:, None] * p.mean(0, keepdims=True) / p.mean() + 1e-20))(P[pause][:, 4:171].astype(np.float64) + under)
+        r["music"] = float(np.log(k(q(YH)) / k(q(XH))))                                 # after taking out slow changes and the spectrum: only the grain counts
     if not voiced:
         return r
-    noisy = (bv > 10 * bs) & (bv > 1e-4 * loud) & active[:, None]
+    noisy = (bv > 10 * bs) & (bv > 1e-4 * loud) & active[:, None] & (_centre > 150)[None]                    # (a rumble reaches the bands next to it)
     if noisy.sum() > 50:
-        r["under"] = float(db(by[noisy].sum()) - db(bx[noisy].sum()))
+        r["under"] = max(FLOOR, float(db(by[noisy].sum()) - db(bx[noisy].sum())))
+    phrases, spoken = [], e > top - 45                                             # breaks of less than 100 ms belong to the phrase
+    for a, b in runs(spoken):
+        if phrases and a - phrases[-1][1] < 19:
+            phrases[-1][1] = b
+        else:
+            phrases.append([a, b])
+    missed = []
+    for a, b in phrases:
+        if b - a >= 19 and a * HOP / FS >= skip:
+            m = bs[a:b] > 4 * bv[a:b]
+            if (bs[a:b] * m).sum() > 0.2 * bs[a:b].sum():
+                missed.append(db((by[a:b] * m).sum()) < db((bs[a:b] * m).sum()) - 10)
+    if missed:
+        r["gone"] = float(100 * np.mean(missed))
     audible = bs > 2 * bv                                                          # beginnings and ends count where the noise does not hide them
     first, last = [], []
     for a, b in runs(e > top - 35):

@@ -77,6 +77,6 @@ if __name__ == "__main__":
         speed(64, 4, 8, 8)
         speed(32, 4, 8, 8)
         sys.exit(0)
-    good = [compare(torch.float32, 2e-5, 32), compare(torch.float32, 2e-5, 64), compare(torch.float16, 6e-3, 64)]
+    good = [compare(torch.float32, 2e-5, 32), compare(torch.float32, 2e-5, 64), compare(torch.float16, 6e-3, 64), compare(torch.float16, 6e-3, 128)]
     print("the fused block agrees" if all(good) else "THE FUSED BLOCK DISAGREES")
     sys.exit(0 if all(good) else 1)

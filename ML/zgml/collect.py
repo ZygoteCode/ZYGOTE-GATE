@@ -49,6 +49,8 @@ MUSIC = {"Acoustic_guitar", "Bass_guitar", "Bowed_string_instrument", "Crash_cym
          "Wind_chime", "Wind_instrument_and_woodwind_instrument"}
 LEFT_OUT = {"Scratching_(performance_technique)"}                                         # records with voices on them
 WRONG = {"72842", "72843", "219450", *map(str, range(180395, 180415))}                      # laughter among the noises, coughs that growl like a voice
+# Two people who whisper are kept for the exam and two for the checks: their clips had all fallen to the training side. (None of their sounds is a noise.)
+WHISPERERS = {"carmsie": "final", "pjhodson": "final", "RaspberryTickle": "valid", "germanio": "valid"}
 MOST = {"music": 160, "sound": 330, "Fart": 80, "Burping_and_eructation": 100}               # clips per class, so that 2252 woodwinds do not outweigh the rest
 WORDS = re.compile(r"\b(voices?|vocals?|vox|speech|speak(?:s|er|ers|ing)?|spoken|talk(?:s|ed|ing|er|ers)?|conversations?|sing(?:s|ing|er|ers)?|sung|lyrics?|choirs?|chant(?:s|ing)?|acapella|"
                    r"a cappella|rap|rapper|beat ?box(?:er|ing)?|narrat(?:or|ion|ing)|announce(?:r|rs|ment|ments)?|males?|females?|man|men|woman|women|girls?|boys?|child|children|childrens|kids?|toddler|"
@@ -72,6 +74,13 @@ def number_of(path):
 
 def split_of(author):
     return "final" if share(author, 10) == 0 else "valid" if share(author, 13) == 5 else "train"
+
+
+def too_near(numbers, reach=3):
+    """People upload series, and their recordings get neighbouring numbers. Which numbers of a training side lie so close to a kept one? (Where both
+    authors are known, 96 % of the direct neighbours are by the same one.) numbers: {number: split}."""
+    kept = {int(n) for n, s in numbers.items() if n.isdigit() and s != "train"}
+    return {n for n, s in numbers.items() if s == "train" and n.isdigit() and any(int(n) + d in kept for d in range(-reach, reach + 1))}
 
 
 def items():
@@ -389,6 +398,8 @@ def avid():
 def choose():
     """(rows, role of every clip): sound, music, crowd, felt, or the reason why it stays out."""
     rows = json.loads((CACHE / "sounds.json").read_text(encoding="utf-8"))
+    for r in rows.values():
+        r["split"] = WHISPERERS.get(r["author"], r["split"])
     out, count = {}, {}
     for k in sorted(rows, key=lambda k: share(k, 1 << 30)):                             # in an order that depends on nothing but the number of the clip
         r = rows[k]

@@ -1,20 +1,22 @@
 """Short trial runs that decide the settings of the long one.      (run inside ML/)
 
-    python -m zgml.pilot --wait 600 speed learn rates parts        one after the other, as soon as nobody else computes on the card
+    python -m zgml.pilot --wait 900 speed learn rates parts        one after the other, as soon as nobody else computes on the card
     python -m zgml.pilot size                                      after CHOSEN holds what the first series have decided
     python -m zgml.pilot --show                    the tables again
-    python -m zgml.pilot --exam "pilot 64 channels long" ...       how much does a network help? These, in the engine of the plug-in, on a third of
+    python -m zgml.pilot --exam "pilot 64 long" ...                how much does a network help? These, in the engine of the plug-in, on a third of
                                                    the exam, beside our gate without a network and the best that perfect gains could do
 
 Rules (docs/research/neural2_training_in_an_hour.md): the schedule follows the steps, never the clock, so that every run finishes its decay; every
-run is judged once, at its end, on averaged weights and on the same 76 scenes of the mock exam; the networks of the trials are thrown away.
+run is judged once, at its end, on averaged weights and on the same 76 scenes of the mock exam, with the same weights for the same parts; the
+networks of the trials are thrown away.
 
-  speed    the time of a step for three widths (speed.py)
-  learn    can the network learn four scenes by heart? If not, something is wrong that no training will mend
+  speed    the time and the memory of a step (speed.py); the other series use the fastest setting that fits
+  learn    can the network learn four scenes by heart? If not, something is wrong that no training will mend, and the queue ends here
   rates    how fast to learn: Muon's turn rate at 1000 steps (AdamW's stays a tenth of it), and AdamW alone
-  parts    is a new part worth its place? Half of all combinations of five switches, 8 runs: every effect is the mean of four runs against four
-  size     widths at equal TIME, short and three times as long: a small network always wins a short run, so what counts is how the distance
-           changes with the length. The networks of the long runs are kept for the exam
+  parts    is a new part worth its place? Half of all combinations of five switches, 8 runs: every effect is the mean of four runs against four.
+           Two columns of this plan belong to no switch: their "effects" are nothing but chance and pairs of switches, and show how much to believe
+  size     widths and depths at equal TIME, short and three times as long: a small network always wins a short run, so what counts is how the
+           distance changes with the length. The networks of the long runs are kept for the exam
 
 Manners: the card belongs to all projects on this computer. A run begins only when nobody else has computed on it for a while, gives way within
 seconds when somebody comes, and goes on later from the same step.
@@ -35,13 +37,14 @@ from . import train as T
 from .speed import known
 
 BASE = dict(minutes=0.0, steps=1000, channels=64, blocks=3, studio=2, batch=8, seconds=8.0, rate=4.5e-3, turn=4.5e-2, late=0, no_volume=False, no_near=False, no_early=False, no_muon=False, term=[],
-            every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True, polite=True)
-SWITCHES = ("volume", "near", "early", "late", "loud")                                           # loud: the sound terms count three times
+            every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True, polite=True, lean=2)
+SWITCHES = ("volume", "near", "early", "late", "loud")                                           # loud: the sound terms count six times
 
 
 def switched(on, steps=600, turn=0.06):
     v = {k: k in on for k in SWITCHES}
-    return dict(steps=steps, turn=turn, rate=turn / 10, no_volume=not v["volume"], no_near=not v["near"], no_early=not v["early"], late=int(v["late"]), term=["live=6", "sound=9"] if v["loud"] else [])
+    loud = [f"{n}={6 * T.TERMS[n]:g}" for n in ("live", "sound")] if v["loud"] else []
+    return dict(steps=steps, turn=turn, rate=turn / 10, no_volume=not v["volume"], no_near=not v["near"], no_early=not v["early"], late=int(v["late"]), term=loud)
 
 
 def halves():
@@ -53,48 +56,76 @@ def halves():
     return [[k for k, x in zip(SWITCHES, r) if x] for r in rows]
 
 
+SIZES = {"64": dict(), "128": dict(channels=128), "128, 2+1 blocks": dict(channels=128, blocks=2, studio=1)}
 SERIES = {
     "speed": {},
     "learn": {"four scenes": {}},
     "rates": {**{f"turn {t:g}": dict(turn=t, rate=t / 10) for t in (0.02, 0.045, 0.09)}, "AdamW alone, 0.004": dict(no_muon=True, rate=4e-3), "AdamW alone, 0.012": dict(no_muon=True, rate=1.2e-2)},
     "parts": {(" + ".join(on) or "none"): switched(on) for on in halves()},
-    "size": {f"{c} channels, {n}": dict(channels=c, minutes_like=m, keep=n == "long") for n, m in (("short", 3.0), ("long", 9.0)) for c in (64, 96, 128)},
+    "size": {f"{s}, {n}": dict(**v, minutes_like=m, keep=n == "long") for n, m in (("short", 3.0), ("long", 9.0)) for s, v in SIZES.items()},
 }
+# channels, blocks, blocks of STUDIO, scenes per step, lean. What fits 4.8 GB, from 52 MB per second of sound (64 channels, lean 2) to 86 (128)
+SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "64,3,2,6,0", "128,3,2,6,2", "128,3,2,4,1", "128,2,1,6,1", "128,2,1,6,2")
 CHOSEN = {}                                                                                      # what rates and parts have decided, for the series after them
 RESULTS = T.RUNS / "pilots.json"
+
+
+def fastest(channels, blocks, studio):
+    """(batch, lean, seconds of a step) of the measured setting that gets through most sound; none if nothing has been measured."""
+    best = None
+    for key, t in known().items():
+        net, scenes, lean = key.split(", ")
+        n, s = scenes.removesuffix(" s").split(" x ")
+        if net == f"{channels} x {blocks}+{studio}" and float(s) == BASE["seconds"] and (best is None or int(n) / t > best[0] / best[2]):
+            best = int(n), int(lean.split()[1]), t
+    return best
 
 
 def results():
     return json.loads(RESULTS.read_text(encoding="utf-8")) if RESULTS.exists() else {}
 
 
+def keep(key, value):
+    RESULTS.write_text(json.dumps({**results(), key: value}, indent=1), encoding="utf-8")
+
+
 def show():
     every = results()
     head = f"{'':34s}{'check':>8s}{'gates':>7s}{'lines':>7s}{'steps':>7s}{'min':>6s}{'weights':>9s} | LIVE 2.7 ms: pause under cut begin | STUDIO: pause under cut begin"
     for name, runs in SERIES.items():
-        if name in ("speed", "learn"):
-            continue
         done = {k: every[f"{name}/{k}"] for k in runs if f"{name}/{k}" in every}
-        if not done:
+        if not done or name == "learn":
             continue
         print(f"\n{name}\n{head}")
         for k, r in sorted(done.items(), key=lambda t: t[1]["check"]):
             m = lambda row: " ".join(f"{r['measures'][row][c]:6.1f}" for c in ("pause", "under", "cut", "begin"))
-            print(f"{k[:33]:34s}{r['check']:8.4f}{r['way']['gates']:6.0f}%{r['way']['lines']:6.0f}%{r['steps']:7d}{r['minutes']:6.1f}{r['weights']:9d} | {m('live 2.7 ms')} | {m('studio')}")
+            print(f"{k[:33]:34s}{r['check']:8.4f}{r['way']['gates']:6.0f}%{r['way']['lines']:6.0f}%{r['steps']:7d}{r['minutes']:6.1f}{r['weights']:9d} | {m('live 2.7 ms')} | {m('studio')}"
+                  + (f"  (interrupted {r['breaks']} x)" if r.get("breaks") else ""))
         if name == "parts" and len(done) == len(runs):
+            has = lambda k, s: s in k.split(" + ")
+            columns = {s: (lambda k, s=s: has(k, s)) for s in SWITCHES}
+            columns["chance 1"] = lambda k: has(k, "near") != has(k, "early")
+            columns["chance 2"] = lambda k: (has(k, "volume") != has(k, "near")) != has(k, "early")
             print("effect of every part (with it, against without it; four runs each):")
-            for s in SWITCHES:
-                a = [r for k, r in done.items() if s in k.split(" + ")]
-                b = [r for k, r in done.items() if s not in k.split(" + ")]
+            for s, on in columns.items():
+                a, b = ([r for k, r in done.items() if on(k) == v] for v in (True, False))
                 d = lambda f: sum(map(f, a)) / len(a) - sum(map(f, b)) / len(b)
-                print(f"  {s:8s} check {d(lambda r: r['check']):+.4f}; way to the best odds: gates {d(lambda r: r['way']['gates']):+.1f}, lines {d(lambda r: r['way']['lines']):+.1f} points; "
-                      f"LIVE pause {d(lambda r: r['measures']['live 2.7 ms']['pause']):+.2f} dB, cut {d(lambda r: r['measures']['live 2.7 ms']['cut']):+.2f}, begin {d(lambda r: r['measures']['live 2.7 ms']['begin']):+.2f} dB")
-            print("  (the checks of runs with and without `loud` weigh the terms differently: for that switch look at the measures)")
+                live = lambda c: d(lambda r: r["measures"]["live 2.7 ms"][c])
+                studio = lambda c: d(lambda r: r["measures"]["studio"][c])
+                print(f"  {s:9s} check {d(lambda r: r['check']):+.4f}; way: gates {d(lambda r: r['way']['gates']):+.1f}, lines {d(lambda r: r['way']['lines']):+.1f} points; "
+                      f"LIVE pause {live('pause'):+.2f} dB, under {live('under'):+.2f}, cut {live('cut'):+.2f}, begin {live('begin'):+.2f}; STUDIO pause {studio('pause'):+.2f}, under {studio('under'):+.2f}, cut {studio('cut'):+.2f}")
+    if any(k.startswith("rates/") for k in every):
+        k, r = min(((k, r) for k, r in every.items() if k.startswith("rates/")), key=lambda t: t[1]["check"])
+        best = {**BASE, **r["arguments"]}
+        for steps in (10000, 20000):
+            f = min(1.0, (best["steps"] / steps) ** 0.5)
+            print(f"\n{steps} steps with the winner of the rates ({k[6:]}): --rate {best['rate'] * f:.2g} --turn {best['turn'] * f:.2g}{' --no-muon' if best['no_muon'] else ''}", end="")
+        print()
 
 
-def learn(channels=64, steps=400):
+def learn(steps=400):
     """The same four scenes at every step."""
-    t = T.Trainer(argparse.Namespace(**{**BASE, "channels": channels, "steps": steps, "batch": 4, "name": "pilot"}))
+    t = T.Trainer(argparse.Namespace(**{**BASE, "steps": steps, "batch": 4, "name": "pilot"}))
     x = t.scenes.make(4, t.length(8.0), 1)
     company, first = T.Company(), None
     while True:
@@ -105,7 +136,7 @@ def learn(channels=64, steps=400):
             first = first or p
             way = {n: 100 * (first[i] - p[i]) / (first[i] - least[i]) for i, n in enumerate(T.PARTS) if least[i] > 0}
             print(f"step {t.step:4d}  loss {float(loss):.4f}  " + " ".join(f"{n} {v:.4f}" for n, v in zip(T.PARTS, p)) + "  way to the best odds: " + ", ".join(f"{n} {v:.0f} %" for n, v in way.items())
-                  + f"  (skipped {int(t.opt.skipped)}+{int(t.opt.crooked)})", flush=True)
+                  + f"  (skipped {int(t.opt.skipped)}+{int(t.opt.crooked)}, {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GB)", flush=True)
         if t.step == steps:
             break
         if company.came:
@@ -115,7 +146,9 @@ def learn(channels=64, steps=400):
         (loss * t.opt.scale).backward()
         t.opt.step(t.rate())
         t.step += 1
-    print("learnt by heart" if way["gates"] > 60 else "TOO LITTLE: look for a fault before anything else")
+    if way["gates"] < 75:                                                                        # (constants alone: 38)
+        raise SystemExit("TOO LITTLE for four scenes by heart: look for a fault before anything else")
+    print("learnt by heart")
     return {"way": way, "loss": float(loss), "steps": steps}
 
 
@@ -123,24 +156,22 @@ def one(key, resume=False):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(0.8)
     if name == "learn":
-        every = {**results(), key: learn()}
-        RESULTS.write_text(json.dumps(every, indent=1), encoding="utf-8")
-        return
+        return keep(key, learn())
     change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
-    like, keep = change.pop("minutes_like", 0), change.pop("keep", False)
+    like, kept = change.pop("minutes_like", 0), change.pop("keep", False)
+    a = {**BASE, **change}
+    best = fastest(a["channels"], a["blocks"], a["studio"])
+    if best is None:
+        raise SystemExit("no setting of this size fits the card, or its speed has not been measured")
+    change["batch"], change["lean"], t = best
     if like:                                                                                     # so many steps as fit into this time on a free card
-        a = {**BASE, **change}
-        t = known()[f"{a['channels']} x {a['blocks']}+{a['studio']}, {a['batch']} x 8 s"]
         change["steps"] = 20 * round(like * 60 / t / 20)
-        change["turn"] = a["turn"] * min(1.0, (1000 / change["steps"]) ** 0.5)
-        change["rate"] = a["rate"] * min(1.0, (1000 / change["steps"]) ** 0.5)
-    t = T.Trainer(argparse.Namespace(**{**BASE, **change, "fresh": not resume, "name": "pilot" + (" " + k.replace(",", "") if keep else "")}))
+        f = min(1.0, (BASE["steps"] / change["steps"]) ** 0.5)
+        change["turn"], change["rate"] = a["turn"] * f, a["rate"] * f
+    t = T.Trainer(argparse.Namespace(**{**BASE, **change, "fresh": not resume, "name": "pilot" + (" " + k.replace(",", "") if kept else "")}))
     (t.dir / "result.json").unlink(missing_ok=True)
     t.run()
-    r = json.loads((t.dir / "result.json").read_text(encoding="utf-8"))
-    every = results()
-    every[key] = {**r, "arguments": change}
-    RESULTS.write_text(json.dumps(every, indent=1), encoding="utf-8")
+    keep(key, {**json.loads((t.dir / "result.json").read_text(encoding="utf-8")), "arguments": change})
 
 
 def exam(names):
@@ -148,14 +179,14 @@ def exam(names):
     rows, root = [], X.ROOT
     for name in names:
         subprocess.run([sys.executable, "-B", "-m", "zgml.export", name], check=True)
-        subprocess.run([str(root / ".venv" / "Scripts" / "python.exe"), "-B", str(root / "Analysis" / "Python" / "run_neural_exam.py"), "--model", str(root / "ML" / "exports" / f"{name}.zgn"), "--every", "3", "--only", "live1", "studio0"], check=True)
-        rows += [f"net_{name}_live1", f"net_{name}_studio0"]
-    E.score(rows, every=3)
-    known = [n for n in ("input", "dsp_background-noise-control", *rows, "ideal_live_3_ms", "ideal_studio") if (E.EXAM / "scores" / f"{n}.json").exists()]
-    some = lambda more: lambda i: i["n"] % 3 == 0 and more(i)
-    E.table(known, pick=some(lambda i: i["ratio"] is not None), label="36 scenes with noise")
-    E.table(known, pick=some(lambda i: i["ratio"] is not None and i["voice"] in E.KINDS["singing"]), label="singing")
-    E.table(known, pick=some(lambda i: i["ratio"] is None), label="no noise at all")
+        subprocess.run([str(root / ".venv" / "Scripts" / "python.exe"), "-B", str(root / "Analysis" / "Python" / "run_neural_exam.py"), "--model", str(root / "ML" / "exports" / f"{name}.zgn"), "--quick", "--only", "live2", "studio0"], check=True)
+        rows += [f"net_{name}_live2", f"net_{name}_studio0"]
+    E.score(rows, quick=True)
+    known_ = [n for n in ("input", "dsp_background-noise-control", *rows, "ideal_live_3_ms", "ideal_studio") if (E.EXAM / "scores" / f"{n}.json").exists()]
+    some = lambda more: lambda i: i["n"] in E.QUICK and more(i)
+    E.table(known_, pick=some(lambda i: i["ratio"] is not None), label="40 scenes with noise")
+    E.table(known_, pick=some(lambda i: i["ratio"] is not None and i["voice"] in E.KINDS["singing"]), label="singing")
+    E.table(known_, pick=some(lambda i: i["ratio"] is None), label="no noise at all")
 
 
 def main():
@@ -191,7 +222,8 @@ def main():
 
     for name in a.series or SERIES:
         if name == "speed":
-            until_done("zgml.speed", "64", "96", "128", "--missing")
+            if until_done("zgml.speed", *SPEEDS, "--missing"):
+                raise SystemExit("the measurement failed: the queue ends here")
             continue
         for k in SERIES[name]:
             key = f"{name}/{k}"
@@ -202,7 +234,9 @@ def main():
                 return show()
             code = until_done("zgml.pilot", "--one", key, again=() if name == "learn" else ("--resume",))
             if code:
-                print(f"{key} failed ({code}); going on with the next one", flush=True)
+                print(f"{key} failed ({code})", flush=True)
+                if name == "learn":
+                    raise SystemExit("the queue ends here")
     show()
 
 

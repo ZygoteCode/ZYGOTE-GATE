@@ -228,3 +228,17 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
   frequenze di campionamento. **Clip separate da silenzio digitale**: provate con la rete non addestrata, il rumore resta chiuso dal primo millisecondo dopo il vuoto.
 - **Picco di calcolo dal vivo**: con le soglie del passo precedente il lavoro del tronco si distribuisce sui campioni fra un passo e l'altro (12 fette per blocco); soglie identiche bit per bit. Così una
   rete più larga resta usabile con buffer da 32-64 campioni.
+
+### Seconda revisione, due lettori indipendenti (23 dicembre, sera)
+
+Tutto trovato e corretto **prima** della prima prova sulla scheda; la coda sarebbe fallita per intero.
+
+- **Memoria**: un passo a 64 canali chiedeva 5,3 GB su 4,8 disponibili. Tre prodotti su cui si appoggia il gradiente si ricalcolano invece di conservarli: 3,7 GB, stessi gradienti.
+- **96 canali**: i kernel sommano a coppie e vogliono una potenza di due; con 96 un gettone veniva normalizzato con pezzi di un'altra scena, senza alcun errore visibile. Ora è vietato.
+- **Confronti fra prove**: chi aveva le teste intermedie pagava un termine in più; ora ogni controllo somma le stesse parti con gli stessi pesi. L'auto-arresto non sarebbe mai scattato (bastavano due
+  costanti per superarlo): ora chiede il 42 % della strada dei gate a un quarto del tempo.
+- **Il metro**: guadagno per scena che nascondeva la voce ammutolita; esame rapido senza stanze; punti per un taglio delle basse; fruscio di AVID contato come voce; nessun sussurro vero né frasi piano dopo
+  frasi forti. Corretti; 16 scene nuove; le prime 108 miscele sono identiche bit per bit.
+- **Dati**: registrazioni DNS di addestramento vicine per numero (quindi quasi sempre della stessa persona) a quelle dell'esame, escluse; metà delle stanze estratte è misurata; più brani con parole; un terzo
+  delle scene comincia con il solo rumore; rapporti voce/rumore più difficili. Tempo senza voce: 42 % (esame 40 %, prima 27 %).
+- **Respiri**: quelli naturali delle registrazioni erano etichettati "non respiro". Ora non vengono giudicati.

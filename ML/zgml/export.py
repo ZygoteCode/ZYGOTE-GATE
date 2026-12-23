@@ -17,10 +17,9 @@ import numpy as np
 import torch
 
 from . import front as F, model as M
-from .shape import SIZE, Shape
+from .shape import OPTIONS, SIZE, Shape
 
 ROOT = Path(__file__).resolve().parents[2]
-OPTIONS = ((0, 0, 0), (64, 0, 1), (128, 1, 1), (256, 2, 2), (512, 3, 3))           # LIVE in the plug-in: delay in samples, and the two heads whose mean it uses
 
 
 def fnv(data: bytes) -> int:
@@ -51,7 +50,7 @@ def pack(net, path, about):
 def answers(net, x):
     """What the plug-in must reproduce for the sound x (samples, 64 bit): odds of the live gates, presence, the sound of LIVE for every
     look-ahead, and of STUDIO for both."""
-    front, shape = F.Front("cpu", torch.float64), Shape("cpu", torch.float64, [d for d, _, _ in OPTIONS])
+    front, shape = F.Front("cpu", torch.float64), Shape("cpu", torch.float64)
     x = x[None]
     heard = front.listen(x)
     y, z, refs = net.trunk(heard)

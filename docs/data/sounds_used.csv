@@ -1334,8 +1334,6 @@ freesound_id,collection,author,licence,role,split,class,title
 72723,FSD50K,moffet,CC0 1.0,sound,train,Bark,
 72838,ARCA23K,lonemonk,CC BY 3.0,sound,train,Clapping,Approx 800 Clapping 2.wav
 72841,ARCA23K,lonemonk,CC BY 3.0,sound,train,Clapping,Approx 800 Clapping.wav
-72842,ARCA23K,lonemonk,CC BY 3.0,sound,train,Clapping,Approx 800 Laugh 1.wav
-72843,ARCA23K,lonemonk,CC BY 3.0,sound,train,Clapping,Approx 800 Laughter Only 1.wav
 72845,ARCA23K,lonemonk,CC BY 3.0,sound,train,Clapping,Approx 800 Polite Clapping.wav
 72857,ARCA23K,Benboncan,CC BY 3.0,sound,train,Livestock_and_farm_animals_and_working_animals,Sheep Running R-L.wav
 72984,FSD50K,zgump,CC0 1.0,music,train,Bass_drum,
@@ -3975,11 +3973,6 @@ freesound_id,collection,author,licence,role,split,class,title
 180256,ARCA23K,bspiller5,CC BY 3.0,sound,train,Bark,Dog Barking - Shih Tzu Pug
 180257,ARCA23K,bspiller5,CC BY 3.0,sound,train,Bark,Dog Barking - Cavalier King Charles Spaniel
 180345,ARCA23K,jorickhoofd,CC BY 3.0,felt,final,Screaming,"Scream ""Auw. Ouch!"""
-180395,ARCA23K,JarAxe,CC BY 3.0,sound,train,Cough,ZOMBIE1.wav
-180396,ARCA23K,JarAxe,CC BY 3.0,sound,train,Cough,ZOMBIE16.wav
-180404,ARCA23K,JarAxe,CC BY 3.0,sound,train,Cough,ZOMBIE4.wav
-180408,ARCA23K,JarAxe,CC BY 3.0,sound,train,Cough,ZOMBIE8.wav
-180414,ARCA23K,JarAxe,CC BY 3.0,sound,train,Cough,ZOMBIE19.wav
 180453,FSD50K,RTFS,CC0 1.0,sound,train,Liquid,
 180483,ARCA23K,vincentoliver,CC BY 3.0,sound,final,Crack,BoneClicks&GoreSquelches_10.aif
 180667,ARCA23K,dkustic,CC BY 3.0,sound,valid,Squeak,squeaks-loop004
@@ -4578,7 +4571,7 @@ freesound_id,collection,author,licence,role,split,class,title
 203086,FSD50K,Mafon2,CC0 1.0,sound,valid,Thump_and_thud,
 203107,FSD50K,thefirecrowd,CC0 1.0,sound,final,Packing_tape_and_duct_tape,
 203111,FSD50K,thefirecrowd,CC0 1.0,sound,final,Scissors,
-203230,FSD50K,RaspberryTickle,CC0 1.0,felt,train,Giggle,
+203230,FSD50K,RaspberryTickle,CC0 1.0,felt,valid,Giggle,
 203284,ARCA23K,metrostock99,CC0 1.0,sound,train,Train,
 203311,ARCA23K,Lord_vor_Edocsil,CC BY 3.0,sound,train,Finger_snapping,TouchScreen_02.WAV
 203369,FSD50K,C_Rogers,CC0 1.0,sound,train,Shatter,
@@ -4968,7 +4961,6 @@ freesound_id,collection,author,licence,role,split,class,title
 219055,FSD50K,JarredGibb,CC0 1.0,sound,train,Church_bell,
 219241,FSD50K,ZyryTSounds,CC0 1.0,crowd,train,Applause,
 219310,ARCA23K,mike_kim2724,CC BY 3.0,music,valid,Bass_guitar,Guitar
-219450,ARCA23K,tom_woysky,CC BY 3.0,sound,train,Clapping,Crowd laugh.wav
 219466,FSD50K,bigpickle51,CC0 1.0,sound,train,Aircraft,
 219473,FSD50K,JarredGibb,CC0 1.0,sound,train,Trickle_and_dribble,
 219474,FSD50K,JarredGibb,CC0 1.0,sound,train,Trickle_and_dribble,
@@ -5040,7 +5032,7 @@ freesound_id,collection,author,licence,role,split,class,title
 223321,FSD50K,annatabernero,CC0 1.0,sound,train,Bathtub_(filling_or_washing),
 223348,ARCA23K,7778,CC0 1.0,sound,train,Coin_(dropping),
 223349,ARCA23K,7778,CC0 1.0,sound,train,Coin_(dropping),
-223412,FSD50K,pjhodson,CC0 1.0,felt,train,Whispering,
+223412,FSD50K,pjhodson,CC0 1.0,felt,final,Whispering,
 223521,FSD50K,JarAxe,CC0 1.0,felt,train,Male_speech_and_man_speaking,
 223556,ARCA23K,captainvince,CC BY 3.0,music,train,Electric_guitar,Weld Metal Shock Electric.wav
 223568,ARCA23K,captainvince,CC BY 3.0,sound,train,Squeak,Vintage Cadillac Rolls Up Squeak Break Idle.wav
@@ -5154,7 +5146,7 @@ freesound_id,collection,author,licence,role,split,class,title
 234008,ARCA23K,crashoverride61088,CC0 1.0,sound,final,Slam,
 234016,FSD50K,rivernile7,CC0 1.0,sound,train,Writing,
 234030,FSD50K,vumseplutten1709,CC0 1.0,sound,train,Bark,
-234044,FSD50K,RaspberryTickle,CC0 1.0,felt,train,Speech_synthesizer,
+234044,FSD50K,RaspberryTickle,CC0 1.0,felt,valid,Speech_synthesizer,
 234056,ARCA23K,Owl,CC BY 3.0,sound,train,Stream,Dunkehalla falls 1.wav
 234064,ARCA23K,ColdAir,CC BY 3.0,sound,train,Thump_and_thud,Thumping
 234174,ARCA23K,Terhen,CC BY 3.0,sound,valid,Squeak,Balloon_Creak_Long_Rub_4.wav
@@ -6002,7 +5994,7 @@ freesound_id,collection,author,licence,role,split,class,title
 263920,FSD50K,JarredGibb,CC0 1.0,sound,train,Walk_and_footsteps,
 264026,ARCA23K,MGFaudio,CC0 1.0,sound,valid,Run,
 264031,FSD50K,Veiler,CC0 1.0,sound,train,Boom,
-264051,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+264051,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 264201,FSD50K,Jack_Master,CC0 1.0,music,train,Bass_guitar,
 264274,FSD50K,ceich93,CC0 1.0,sound,final,Tap,
 264309,FSD50K,olliehahn12,CC0 1.0,sound,train,Bus,
@@ -6212,10 +6204,10 @@ freesound_id,collection,author,licence,role,split,class,title
 271477,ARCA23K,hannahj40,CC0 1.0,sound,train,Zipper_(clothing),
 271478,ARCA23K,hannahj40,CC0 1.0,sound,train,Zipper_(clothing),
 271483,ARCA23K,hannahj40,CC0 1.0,sound,train,Chewing_and_mastication,
-271630,FSD50K,carmsie,CC0 1.0,felt,train,Female_speech_and_woman_speaking,
-271631,FSD50K,carmsie,CC0 1.0,felt,train,Female_speech_and_woman_speaking,
-271633,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
-271634,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+271630,FSD50K,carmsie,CC0 1.0,felt,final,Female_speech_and_woman_speaking,
+271631,FSD50K,carmsie,CC0 1.0,felt,final,Female_speech_and_woman_speaking,
+271633,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
+271634,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 271639,FSD50K,Rgoldkind,CC0 1.0,music,train,Electric_guitar,
 271661,FSD50K,HonorHunter,CC0 1.0,sound,train,Keys_jangling,
 271872,ARCA23K,sturmankin,CC0 1.0,sound,train,Walk_and_footsteps,
@@ -6261,7 +6253,7 @@ freesound_id,collection,author,licence,role,split,class,title
 272553,FSD50K,sturmankin,CC0 1.0,sound,train,Run,
 272556,FSD50K,sturmankin,CC0 1.0,sound,train,Run,
 272574,ARCA23K,sturmankin,CC0 1.0,sound,train,Walk_and_footsteps,
-273060,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+273060,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 273086,ARCA23K,sturmankin,CC0 1.0,sound,train,Walk_and_footsteps,
 273103,FSD50K,sturmankin,CC0 1.0,sound,train,Run,
 273104,FSD50K,sturmankin,CC0 1.0,sound,train,Run,
@@ -7150,8 +7142,8 @@ freesound_id,collection,author,licence,role,split,class,title
 332605,ARCA23K,djfroyd,CC BY 3.0,sound,train,Keys_jangling,Percussion loop.wav
 332658,FSD50K,vjoe1985,CC0 1.0,sound,valid,Drip,
 332790,ARCA23K,sensifer1,CC BY 3.0,music,train,Gong,bell_4.wav
-332845,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
-332846,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+332845,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
+332846,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 332849,ARCA23K,jeltzvogon,CC0 1.0,sound,train,Chewing_and_mastication,
 332889,ARCA23K,loudernoises,CC0 1.0,sound,train,Gunshot_and_gunfire,
 332895,ARCA23K,loudernoises,CC0 1.0,sound,train,Gunshot_and_gunfire,
@@ -7440,7 +7432,7 @@ freesound_id,collection,author,licence,role,split,class,title
 339492,FSD50K,LoopUdu,CC0 1.0,music,train,Wind_chime,
 339508,ARCA23K,culbertson,CC0 1.0,sound,train,Printer,
 339518,FSD50K,SFXMike100,CC0 1.0,sound,valid,Telephone,
-339625,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+339625,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 339637,FSD50K,prodepha,CC0 1.0,sound,train,Chink_and_clink,
 339638,FSD50K,prodepha,CC0 1.0,sound,train,Chink_and_clink,
 339647,FSD50K,prodepha,CC0 1.0,sound,train,Chink_and_clink,
@@ -7584,7 +7576,7 @@ freesound_id,collection,author,licence,role,split,class,title
 342966,ARCA23K,Sascha Grosser,CC BY 3.0,sound,train,Clapping,electric rythmclap 1.wav
 343062,ARCA23K,Maico201,CC0 1.0,sound,train,Train,
 343091,FSD50K,Thomas Bruderer,CC0 1.0,sound,train,Hiss,
-343094,FSD50K,carmsie,CC0 1.0,felt,train,Whispering,
+343094,FSD50K,carmsie,CC0 1.0,felt,final,Whispering,
 343164,ARCA23K,benjaminpotter,CC0 1.0,sound,train,Coin_(dropping),
 343168,FSD50K,theatertech455,CC0 1.0,sound,train,Raindrop,
 343388,FSD50K,LOVEBURD,CC0 1.0,sound,train,Slam,
@@ -8428,7 +8420,8 @@ freesound_id,collection,author,licence,role,split,class,title
 369841,FSD50K,SpliceSound,CC0 1.0,sound,train,Telephone,
 369842,FSD50K,SpliceSound,CC0 1.0,sound,train,Telephone,
 369855,FSD50K,SpliceSound,CC0 1.0,sound,train,Tap,
-369913,FSD50K,germanio,CC0 1.0,felt,train,Male_speech_and_man_speaking,
+369912,FSD50K,germanio,CC0 1.0,music,valid,Trumpet,
+369913,FSD50K,germanio,CC0 1.0,felt,valid,Male_speech_and_man_speaking,
 369915,FSD50K,Mrthenoronha,CC0 1.0,sound,train,Packing_tape_and_duct_tape,
 369924,FSD50K,mephisto_egmont,CC0 1.0,sound,train,Slam,
 369927,FSD50K,mephisto_egmont,CC0 1.0,sound,train,Stream,

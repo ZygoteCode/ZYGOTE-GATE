@@ -231,12 +231,15 @@ class Gate(nn.Module):
         """bands: the power that turns the share of the voice into a gain; i: number of a look-ahead, -1: STUDIO."""
         return 0.5 * torch.exp(torch.clamp(self.power[:, i], -1.5, 1.2))
 
-    def turned(self, i, x):
-        """Between two blocks: the whole-spectrum tokens set the volume of every channel, and every band has a gain and an offset of its own."""
-        if not self.config["volume"]:
-            return x
-        w = 2 * torch.sigmoid(lin(self.volume[i], x[:, :, BANDS:].flatten(2)))
-        return torch.cat([x[:, :, :BANDS] * (w[:, :, None] * self.scale[i].to(x.dtype)) + self.shift[i].to(x.dtype), x[:, :, BANDS:]], 2)
+    def turned(self, i, x, wide, more=0.0):
+        """Between two blocks: `more` is added to the bands, the whole-spectrum tokens (wide, at unit power) set the volume of every channel, and
+        every band has a gain and an offset of its own. Always a new tensor: the next block works in place."""
+        bands, whole = x.split((BANDS, WIDE), 2)
+        bands = bands + more
+        if self.config["volume"]:
+            w = 2 * torch.sigmoid(lin(self.volume[i], wide.flatten(2)))
+            bands = bands * (w[:, :, None] * self.scale[i].to(x.dtype)) + self.shift[i].to(x.dtype)
+        return torch.cat([bands, whole], 2)
 
     def trunk(self, heard, early=None):
         """Everything that is common to all outputs: tokens (steps x batch x TOKENS x C), those of STUDIO (every second step), and the levels of
@@ -258,19 +261,21 @@ class Gate(nn.Module):
         refs = [h[:, :, :BANDS]]
         for i in range(self.depth):
             x = self.blocks[i](x)
+            y = unit(x)                                                                                    # whoever reads the stream sees it at unit power
             if i < self.depth - 1:
+                own, wide = y.split((BANDS, WIDE), 2)
                 if early is not None and self.config["early"]:
-                    o = lin(self.early[i], unit(x[:, :, :BANDS])).float()
+                    o = lin(self.early[i], own).float()
                     r = torch.cat(refs, -1)
                     early.append(o[..., -2] + NEPER * 1.15 * torch.exp(torch.clamp(o[..., -1], -3, 3)) * (level - (torch.softmax(o[..., :-2], -1) * r).sum(-1)))
-                t = K.tracks(lin(self.steer[i], x[:, :, :BANDS]).to(level.dtype) + self.sg[i], level, self.sk[i])
+                t = K.tracks(lin(self.steer[i], own).to(level.dtype) + self.sg[i], level, self.sk[i])
                 refs.append(t)
-                e = lin(self.back[i], soft(level[..., None] - t).to(n))
-                x = self.turned(i, torch.cat([x[:, :, :BANDS] + e, x[:, :, BANDS:]], 2))
-        z = x[::2]
+                x = self.turned(i, x, wide, lin(self.back[i], soft(level[..., None] - t).to(n)))
+        z, u = x[::2], y[::2]
         for i in range(self.depth, self.depth + self.studio_blocks):
-            z = self.blocks[i](self.turned(i - 1, z) if self.config["volume"] else z.clone())
-        return unit(x), unit(z), torch.cat(refs, -1)
+            z = self.blocks[i](self.turned(i - 1, z, u[:, :, BANDS:]))
+            u = unit(z)
+        return y, u, torch.cat(refs, -1)
 
     def head(self, layer, bias, y, refs, options):
         """reference level, and the remaining outputs split by option."""

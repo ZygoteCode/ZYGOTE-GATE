@@ -11,16 +11,17 @@ non è un parere legale. Una parte del lavoro è di ZYGOTE REPAIR (stesso propri
 | `speech` | frasi da studio, molti parlanti | 6,8 | 7 684 | 30 % delle voci | VCTK 0.92 (sottoinsieme), TSP | CC BY 4.0; tipo BSD |
 | `avid` | 42 parlanti, ognuno piano, normale, forte, fortissimo | 9,1 | 9 035 | 27 % delle voci | AVID | CC BY 4.0 |
 | `books` | 510 lettori in 17 lingue, italiano compreso | 33,6 | 653 | 36 % delle voci | LibriVox | pubblico dominio |
-| `felt` | sussurri, grida, urla, risate, pianti | 0,4 | 220 | 7 % delle voci | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
-| `singing` | canto | 5,7 | 2 520 | tutto il canto | VocalSet 1.1 | CC BY 4.0 |
-| `dns` | porte, tasti, ventole, sedie, masticazione, fotocopiatrici | 15,0 | 5 418 | 32 % dei rumori | DNS Challenge 5, parte Freesound | CC0 1.0 |
+| `felt` | sussurri, grida, urla, risate, pianti | 0,3 | 206 | 7 % delle voci | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
+| `singing` | canto: per nove decimi scale, arpeggi e note tenute | 5,7 | 2 520 | 65 % del canto | VocalSet 1.1 | CC BY 4.0 |
+| `songs` | gli stessi cantanti, solo brani con le parole | 0,6 | 84 | 35 % del canto | VocalSet 1.1 | CC BY 4.0 |
+| `dns` | porte, tasti, ventole, sedie, masticazione, fotocopiatrici | 14,1 | 5 111 | 32 % dei rumori | DNS Challenge 5, parte Freesound | CC0 1.0 |
 | `sounds` | 133 classi di suoni veri: passi, stoviglie, traffico, acqua, vento, animali, attrezzi, colpi di tosse | 22,5 | 8 454 | 48 % dei rumori | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
 | `notes` | strumenti: ciò che il microfono di un cantante sente della band | 5,0 | 2 448 | 15 % dei rumori | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
 | `crowds` | folle, brusio, applausi | 0,8 | 236 | 5 % dei rumori | FSD50K | CC0 1.0 |
-| stanze | 370 risposte misurate in otto raccolte, 2 273 calcolate | – | 2 643 | 70 % delle stanze, il resto è generato | elenco in fondo alla sezione 2 | CC BY 4.0; AIR: MIT |
+| stanze | 370 risposte misurate in otto raccolte, 2 273 calcolate | – | 2 643 | 70 % delle stanze (metà di queste misurate), il resto è generato | elenco in fondo alla sezione 2 | CC BY 4.0; AIR: MIT |
 | respiri | respiri isolati | – | 665 | | contributori di Freesound | CC0 1.0 |
 
-In tutto 55,6 ore di voci e 43,2 ore di rumori registrati, prima delle varianti (velocità, stanze, equalizzazioni, livelli) e dei generatori sintetici. Prima di questo riordino erano
+In tutto 55,5 ore di voci e 42,4 ore di rumori registrati, prima delle varianti (velocità, stanze, equalizzazioni, livelli) e dei generatori sintetici. Prima di questo riordino erano
 12,5 e 14,7. `speech`, `books`, `singing`, stanze e respiri li ha raccolti ZYGOTE REPAIR; di FSD50K e DNS si leggono i suoi file originali. Nella sua cartella si legge soltanto.
 
 I libri sono la raccolta più grande, ma sono MP3 registrati in casa: banda tagliata a 20 kHz (uno su venti a 15) e meno energia in alto. La loro quota è fissata a mano perché le voci da
@@ -122,9 +123,14 @@ lunghe, e vale per tutte le sue frasi: sopra i 7 kHz le pause scendono a −50�
 
 - Un decimo degli **autori** di ARCA23K e FSD50K e delle registrazioni DNS: 1 725 file, 4,7 ore. Prima la divisione era per nome di file, e 544 registrazioni DNS avevano pezzi da entrambe
   le parti: corretto.
-- 4 parlanti di AVID (2 donne, 2 uomini), 25 brani di lettori di LibriVox mai usati, PTDB-TUG (voci), vocadito (canto), le stanze della ACE Challenge.
-- Per i controlli durante l'addestramento: altri autori, altri 4 parlanti di AVID, altri lettori, altri cantanti e altre stanze (insiemi `valid`), mai presenti nelle scene. Con questi `exam.py rehearse` scrive un esame di
-  prova di 76 scene, divise per tipo di voce; l'esame vero (108 scene) usa solo ciò che è elencato sopra.
+- **Vicini fra le registrazioni DNS.** I file dicono solo il numero di Freesound, ma chi carica una serie riceve numeri vicini: dove gli autori sono noti, il 96 % dei vicini diretti è della stessa
+  persona. Le 604 registrazioni di addestramento a meno di quattro numeri da una tenuta da parte sono escluse.
+- 4 parlanti di AVID (2 donne, 2 uomini), 25 brani di lettori di LibriVox mai usati, PTDB-TUG (voci), vocadito (canto), due persone che sussurrano, le stanze della ACE Challenge.
+- Per i controlli durante l'addestramento: altri autori, altri 4 parlanti di AVID, altri lettori, altri cantanti, altre due persone che sussurrano e altre stanze (insiemi `valid`), mai presenti
+  nelle scene. Con questi `exam.py rehearse` scrive un esame di prova di 76 scene, divise per tipo di voce; l'esame vero (124 scene) usa solo ciò che è elencato sopra.
+
+Nei 4 parlanti di AVID dell'esame il fruscio del microfono contava come voce, e toglierlo costava punti: i riferimenti sono stati ripuliti riproducendo la costruzione dell'esame con gli stessi numeri
+casuali (le miscele non cambiano). In due scene dell'esame (60 e 85) nel rumore parla qualcuno: non contano per le misure sul rumore.
 
 ## 6. Come si ricostruisce
 

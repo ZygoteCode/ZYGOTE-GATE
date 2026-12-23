@@ -4,7 +4,7 @@
     python run_neural_exam.py --model ML/exports/gate.zgn            a network in the engine of the plug-in, LIVE without delay and with 2.7 ms, and STUDIO
 
 Every preset for noisy voices is rendered with the limiter off; the threshold is what the preset does by itself (relative to the noise floor it finds).
-Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`. --every 3: only every third scene (score with --quick)."""
+Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`. --quick: only the scenes of exam.QUICK (score with --quick)."""
 from __future__ import annotations
 
 import argparse
@@ -21,16 +21,17 @@ from zg import render  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAM, FS = ROOT / "ML" / "cache" / "exam", 48000
+QUICK = [i for i in range(108) if i % 9 in (0, 4, 8)] + [108, 111, 112, 115, 116, 119, 120, 123]          # as in ML/zgml/exam.py
 DEFAULT = ("background-noise-control", "laptop-microphone-rescue", "voice-focus-podcast")
 ALONE = {"gate.on": 0, "exp.on": 0, "lim.on": 0, "outputSafe": 0, "neural.range": 60}
-NEURAL = {"live0": {"neural.mode": "Live", "neural.lookahead": 0}, "live1": {"neural.mode": "Live", "neural.lookahead": 2}, "studio0": {"neural.mode": "Studio", "neural.quality": 0}}
+NEURAL = {"live0": {"neural.mode": "Live", "neural.lookahead": 0}, "live2": {"neural.mode": "Live", "neural.lookahead": 2}, "studio0": {"neural.mode": "Studio", "neural.quality": 0}}
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("presets", nargs="*", default=DEFAULT)
     p.add_argument("--model", type=Path)
-    p.add_argument("--every", type=int, default=1)
+    p.add_argument("--quick", action="store_true")
     p.add_argument("--only", nargs="*", default=list(NEURAL), help="modes of the network: " + ", ".join(NEURAL))
     a = p.parse_args()
     if a.model:
@@ -45,7 +46,7 @@ def main():
         def one(i):
             out[i] = render.render("zsca", np.array(x[i])[None], FS, settings, columns=["gate_gain"], neural_model=a.model).output[0][: x.shape[1]]
         with ThreadPoolExecutor(3) as pool:
-            list(pool.map(one, range(0, len(x), a.every)))
+            list(pool.map(one, QUICK if a.quick else range(len(x))))
         print(name, "done", flush=True)
 
 

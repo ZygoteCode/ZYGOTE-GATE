@@ -135,7 +135,7 @@ def rms(x):
 # How often a piece comes from which pool of ML/cache (prepare.py). The books are the largest collection (34 h, 510 readers, 17 languages), but they
 # are MP3 files from microphones at home, cut at 20 kHz or lower: voices from a studio stay in the majority.
 VOICES = {"speech": 0.30, "avid": 0.27, "books": 0.36, "felt": 0.07}
-SINGING = {"singing": 1.0}
+SINGING = {"singing": 0.65, "songs": 0.35}                                                      # nine tenths of the first are exercises without words
 NOISES = {"dns": 0.32, "sounds": 0.48, "crowds": 0.05, "notes": 0.15}
 
 
@@ -154,6 +154,8 @@ class Scenes:
         self.breaths = torch.from_numpy(np.array(rows)).to(self.device)
         spaces = cache / f"spaces.{split}.npy"                                          # eight collections of measured rooms and many computed ones
         self.rooms = np.load(spaces if spaces.exists() else cache / f"rooms.{split}.npy", mmap_mode="r")
+        names = json.loads(spaces.with_suffix(".json").read_text(encoding="utf-8"))["names"] if spaces.exists() else []
+        self.measured = [i for i, n in enumerate(names) if not n.startswith("computed")] or list(range(len(self.rooms)))
         self.bank = torch.cat([self.responses(8) for _ in range(4 if small else 32)])        # rooms in store; some are renewed at every step
         self.turn, self.store = 0, None
 
@@ -215,6 +217,10 @@ class Scenes:
                 long = self.u(8.0, min(20.0, 0.7 * n / FS), len(i), 1)
                 a = self.u(0.0, 1.0, len(i), 1) * (n / FS - long - 2.0).clamp(min=0) + 1.0
                 x = x.index_copy(0, i, x[i] * (1 - torch.clamp((t - a) / 0.03, 0, 1) * torch.clamp((a + long - t) / 0.03, 0, 1)))
+        i = self.some(0.33, b)
+        if len(i):  # nobody has spoken yet: how a recording begins
+            a = self.u(1.0, min(4.0, 0.5 * n / FS), len(i), 1)
+            x = x.index_copy(0, i, x[i] * torch.clamp((t - a) / 0.005, 0, 1))
         i = self.some(0.4, b)
         if len(i):  # phrases of different loudness
             k = max(2, round(n / FS / 1.5))
@@ -328,7 +334,9 @@ class Scenes:
         norm = lambda v: v / v.pow(2).sum(1, keepdim=True).sqrt().clamp(min=1e-6)
         h = torch.roll(norm(norm(tail) + 0.6 * norm(k)) * self.db(-12, 6, b, 1), 48, 1)
         h[:, 48] += 1.0
-        m = torch.from_numpy(self.rooms[np.sort(self.r.integers(0, len(self.rooms), b))].astype(np.float16))
+        # one stored room in seven is a measured one, but every second one that is drawn
+        pick = [self.measured[self.r.integers(len(self.measured))] if self.r.random() < 0.5 else self.r.integers(len(self.rooms)) for _ in range(b)]
+        m = torch.from_numpy(self.rooms[np.sort(np.array(pick))].astype(np.float16))
         m = (m.pin_memory() if self.device.type == "cuda" else m).to(self.device, non_blocking=True).float()
         m[:, 48 + 120:] *= self.db(-12, 6, b, 1)
         return torch.where(self.u(0, 1, b, 1) < stored, m, h)
@@ -438,7 +446,8 @@ class Scenes:
         s, breath, loud, v = k["voice"][i], k["breath"][i], k["loud"][i], k["noise"][j]
         alone = (self.u(0, 1, b, 1) >= 0.04).float()                                           # sometimes there is nobody at all
         s, breath = s * alone, breath * alone
-        snr = torch.where(self.u(0, 1, b, 1) < 0.08, self.u(50, 80, b, 1), self.u(-3, 45, b, 1))   # one in twelve is nearly clean
+        u = self.u(0, 1, b, 1)                                                                 # one in twelve is nearly clean, half of the others are difficult
+        snr = torch.where(u < 0.08, self.u(50, 80, b, 1), torch.where(u < 0.54, self.u(-3, 25, b, 1), self.u(10, 45, b, 1)))
         some = (self.u(0, 1, b, 1) >= 0.04).float()                                              # and sometimes no noise at all: do no harm
         v = v * loud * 10 ** (-snr / 20) * torch.where(alone > 0, some, torch.ones_like(some))
         i = self.some(0.2, b)
