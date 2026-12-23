@@ -24,3 +24,8 @@ __pycache__/
 .vs/
 .vscode/
 *.user
+
+# Machine learning: data, prepared pools and runs stay on the machine
+/ML/cache/
+/ML/data/
+/ML/runs/
