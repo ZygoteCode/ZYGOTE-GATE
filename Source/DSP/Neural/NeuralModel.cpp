@@ -58,6 +58,8 @@ bool TensorFile::read (const void* source, std::size_t size, const char* magic, 
     head.assign (reinterpret_cast<const char*> (bytes + 8), (std::size_t) length);
     values.resize ((size - 16 - (std::size_t) length) / 4);
     std::memcpy (values.data(), bytes + 8 + length, values.size() * 4);
+    if (! std::all_of (values.begin(), values.end(), [] (float v) { return std::isfinite (v); }))
+        return fail ("the model contains numbers that are none");
     std::size_t at = 0;
     for (auto p = head.find ("\"tensors\":"); (p = head.find ("{\"name\":\"", p)) != std::string::npos; ++p)
     {
@@ -69,7 +71,10 @@ bool TensorFile::read (const void* source, std::size_t size, const char* magic, 
             t.shape.push_back ((int) std::strtol (head.c_str() + q, &end, 10));
             q = (std::size_t) (end - head.c_str());
         }
-        if (at + t.count() > values.size())
+        for (int s : t.shape)
+            if (s < 0 || s > 1 << 20)
+                return fail ("the header of the model is damaged");
+        if (t.shape.size() > 4 || t.count() > values.size() || at + t.count() > values.size())
             return fail ("the model is shorter than its header says");
         t.data = values.data() + at;
         at += t.count();
@@ -96,9 +101,9 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
     m->inner = numberAfter (head, "inner", 0);
     m->depth = numberAfter (head, "blocks", 0);
     m->late = numberAfter (head, "late", 0);
-    const int C = m->channels, depth = m->depth, deep = numberAfter (head, "studio", 0), count = depth + deep;
+    const int C = m->channels, depth = std::min (m->depth, 1000), deep = std::min (numberAfter (head, "studio", 0), 1000), count = depth + deep;
     const bool volume = numberAfter (head, "volume", 0) != 0, near = numberAfter (head, "near", 0) != 0;
-    if (C < 32 || C > kMaxChannels || C % 32 != 0 || depth < 1 || deep < 0 || count > kMaxBlocks || m->inner < 8 || m->inner % 8 != 0 || m->inner > 512 || m->across < 1 || m->across > 256
+    if (C < 32 || C > kMaxChannels || C % 32 != 0 || depth < 1 || depth > kMaxBlocks || deep < 0 || deep > kMaxBlocks || count > kMaxBlocks || m->inner < 8 || m->inner % 8 != 0 || m->inner > 512 || m->across < 1 || m->across > 256
         || m->late < 0 || m->late > 1 || numberAfter (head, "bands", 0) != kBands || numberAfter (head, "tracks", 0) != kTracks || numberAfter (head, "steered", 0) != kSteered)
         return fail ("this version cannot run a network of this size");
     m->references = kTracks + kSteered * (depth - 1);
@@ -128,7 +133,7 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
         if (const auto* w = tensor (name, { in, out }))
             d.fill (in, out, [&] (int i, int o) { return w[i * out + o]; });
         if (! bias.empty())
-            if (const auto* b = tensor (bias, { out }))
+            if (const auto* b = tensor (bias, { out }); b != nullptr && ! d.bias.empty())
                 std::copy (b, b + out, d.bias.begin());
     };
     const auto layer = [&] (Dense& d, const std::string& name, int in, int out, bool withBias)
@@ -136,7 +141,7 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
         if (const auto* w = tensor (name + ".weight", { out, in }))
             d.fill (in, out, [&] (int i, int o) { return w[o * in + i]; });
         if (withBias)
-            if (const auto* b = tensor (name + ".bias", { out }))
+            if (const auto* b = tensor (name + ".bias", { out }); b != nullptr && ! d.bias.empty())
                 std::copy (b, b + out, d.bias.begin());
     };
 

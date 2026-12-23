@@ -40,7 +40,7 @@ namespace zygote::dsp
       fixed     optionally the largest possible latency is always reported (the difference is a
                 pure delay at the output), so the host never has to re-align the session.
     It changes only with the lookahead, oversampling and latency parameters and with the mode and the
-    latency of the neural gate (the output is muted with 5 ms fades around such a change). The latency of the
+    latency of the neural gate (the output is muted around such a change: a 5 ms fade, the new latency, a 5 ms fade). The latency of the
     neural gate is added to all of them, also to the fixed one, which therefore stays what it was without it.
     Ceiling-safe output: the positive part of the output gain is applied before the limiter (the
     rest after it, compensated for the pipeline delay), so output gain can never push the output
@@ -61,6 +61,9 @@ public:
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset() noexcept;
+    /** The transport stopped: the delay lines are emptied, so that nothing of the old position sounds after the next start. Levels, noise floors
+        and the memory of the neural gate stay. */
+    void flush() noexcept;
 
     /** Sets new parameter targets (RT-safe). */
     void setParameters (const ZscaParameters& parameters) noexcept;
@@ -75,6 +78,8 @@ public:
 
     /** Latency the host should report for the current parameters (samples). */
     [[nodiscard]] int getLatencySamples() const noexcept { return targetLatency; }
+    /** The same for parameters that have not been set yet (0 before prepare()). It changes nothing: any thread may ask while audio runs. */
+    [[nodiscard]] int latencyFor (const ZscaParameters& p) const noexcept { return prepared ? planFor (allowed (p)).output : 0; }
     /** Largest latency any parameter combination can have at the prepared sample rate. */
     [[nodiscard]] int getMaxLatencySamples() const noexcept { return maxLatency + (neural.hasModel() ? neural.maxLatency() : 0); }
 
@@ -136,6 +141,8 @@ private:
         double limiterLookaheadS = 0.0;
     };
 
+    /** Parameters within their limits; neural settings that do not matter in the present mode at their first value. */
+    [[nodiscard]] ZscaParameters allowed (const ZscaParameters& p) const noexcept;
     void controlTick() noexcept;
     void applyConfiguration (bool latencyChange) noexcept;
     void updateFilters (bool force) noexcept;
@@ -175,6 +182,7 @@ private:
     bool fullBandTp = false;
     double fade = 1.0, fadeStep = 0.0;
     bool reconfigurePending = false;
+    int refill = 0; // samples until the delay lines that a change of latency emptied are full again
     DelayLine preGain;   // ceiling-safe output: pre-limiter gain history (compensation)
 
     // Loudness: output meter, and the processed / dry pair of the loudness-matched bypass.

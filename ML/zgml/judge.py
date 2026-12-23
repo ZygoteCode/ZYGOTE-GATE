@@ -23,7 +23,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from .front import BANDS, FS, HOP, LONG, STEP, centre, centres
+from .front import BANDS, FS, HOP, LONG, STEP, centre, centres, send
 from .model import AHEAD, FINE_LINES, LIVE, fine_plan
 from .scenes import loudness
 from .shape import DELAYS, OPTIONS, SIZE
@@ -33,10 +33,12 @@ C = 0.3
 TERMS = {"gates": 1.0, "live": 2.0, "studio": 0.5, "lines": 0.5, "sound": 3.0, "presence": 0.1, "early": 0.3}      # weights of the parts
 
 
-def odds_loss(odds, share, weight):
-    """(loss, the smallest value it could have)"""
+def odds_loss(odds, share, weight, bound=True):
+    """(loss, the smallest value it could have); without bound the second one is zero."""
     e = VOICE_COUNTS * share * F.softplus(-odds) + (1 - share) * F.softplus(odds)
     n = weight.sum().clamp(min=1e-6)
+    if not bound:
+        return (e * weight).sum() / n, 0.0
     with torch.no_grad():
         q = (VOICE_COUNTS * share / (VOICE_COUNTS * share + 1 - share)).clamp(1e-7, 1 - 1e-7)
         least = (-(VOICE_COUNTS * share * q.log() + (1 - share) * (1 - q).log()) * weight).sum() / n
@@ -65,6 +67,7 @@ class Judge:
         self.front, self.shape, self.through = front, shape, through
         self.terms = dict(TERMS)
         self.centre = torch.tensor(centre(), device=front.long.device)                                   # hops between a sound and the frame that tells about it
+        self.ahead = torch.tensor(LIVE, device=front.long.device)
         self.windows = {n: torch.hann_window(n, device=front.long.device) / math.sqrt(0.375 * n) for n in (2048, 512)}
 
     def settle(self, frames, step):
@@ -87,19 +90,19 @@ class Judge:
             Eb = front.fast(front.spectra(breath)).sum(-1).transpose(0, 1)
             whole = (Es + Ev).mean((0, 2), keepdim=True)
             scale = 1.0 / torch.where(loudness(s) > 1e-5, loudness(s), loudness(x))
-            low = torch.tensor(np_choice(rng, B), device=device, dtype=x.dtype)                               # gain of a closed gate, per scene
+            low = send(torch.tensor(np_choice(rng, B), dtype=x.dtype), device)                                # gain of a closed gate, per scene
         early = [] if net.config["early"] and self.terms["early"] > 0 else None
         y, z, refs = net.trunk(heard, early)
         # ---- LIVE: all look-aheads at once
         odds = net.live_odds(y, refs, heard["quick"])                                                       # entry i: hop i + 1 has been heard
         i = torch.arange(2, 2 * T - 3, device=device)
         with torch.no_grad():
-            at = i[:, None, None] + 2 - torch.tensor(LIVE, device=device)[None, None] + self.centre[None, :, None]
+            at = i[:, None, None] + 2 - self.ahead[None, None] + self.centre[None, :, None]
             band = torch.arange(BANDS, device=device)[None, :, None].expand_as(at)
             es, ev = (E.permute(0, 2, 1)[at, band].permute(0, 3, 1, 2) for E in (Es, Ev))                  # hops x batch x bands x look-aheads
             share = es / (es + ev + 1e-20)
             weight = self.weight(es + ev, whole[..., None]) * self.settle(len(i), HOP / FS)[:, None, None, None]
-        live, live0 = odds_loss(odds[i], share, weight)
+        live, live0 = odds_loss(odds[2: 2 * T - 3], share, weight, details)
         # ---- the gates that could be read after the first blocks, against the sound 5.3 ms ago
         first, first0 = live.new_zeros(()), live.new_zeros(())
         if early:
@@ -110,31 +113,36 @@ class Judge:
                 e1, v1 = (E.permute(0, 2, 1)[at1, b1].transpose(1, 2) for E in (Es, Ev))
                 w1 = self.weight(e1 + v1, whole) * self.settle(len(t), STEP / FS)[:, None, None]
             for o in early:
-                a, b = odds_loss(o[t], e1 / (e1 + v1 + 1e-20), w1)
+                a, b = odds_loss(o[1: T - 2], e1 / (e1 + v1 + 1e-20), w1, details)
                 first, first0 = first + a / len(early), first0 + b / len(early)
         # ---- the sound of some of the scenes behind the real filter, each with another look-ahead
         k = min(self.through, B)
         rest = slice(k, B) if B > k else slice(0, B)
         which = [int(v) for v in rng.integers(0, len(OPTIONS), k)]
         M = 2 * T - 3
-        heads = [OPTIONS[w][1:] for w in which]                                                             # (1.3 ms: the mean of two)
-        l = torch.stack([F.logsigmoid(0.5 * (odds[2: 2 + M, j, :, a] + odds[2: 2 + M, j, :, b])) * 0.5 * (net.exponent(a) + net.exponent(b)) for j, (a, b) in enumerate(heads)])
+        mean = torch.zeros(k, len(LIVE))                                                                    # which gates each scene hears: one, or the mean of two (1.3 ms)
+        for j, w in enumerate(which):
+            for h in OPTIONS[w][1:]:
+                mean[j, h] += 0.5
+        mean = send(mean, device)
+        l = F.logsigmoid((odds[2: 2 + M, :k] * mean[None, :, None]).sum(-1)).transpose(0, 1) * (mean @ net.exponents()[:, : len(LIVE)].T)[:, None]
         r = low[:k, None, None]
         h = self.shape.impulse(torch.log(r + (1 - r) * torch.exp(l)), which)
         out = self.shape.apply(x[:k, 4 * HOP: 4 * HOP + SIZE - HOP + M * HOP], h)
         with torch.no_grad():
-            begin = [LONG + 4 * HOP - DELAYS[w] for w in which]
-            n = out.shape[1]
-            want = torch.stack([s[j, a: a + n] + low[j] * (x[j, a: a + n] - s[j, a: a + n]) for j, a in enumerate(begin)])
-            phase = torch.tensor([0.3 if DELAYS[w] else 0.0 for w in which], device=device)
+            begin = send(torch.tensor([[LONG + 4 * HOP - DELAYS[w]] for w in which]), device)
+            place = begin + torch.arange(out.shape[1], device=device)
+            want = s[:k].gather(1, place)
+            want = want + low[:k, None] * (x[:k].gather(1, place) - want)
+            phase = send(torch.tensor([0.3 if DELAYS[w] else 0.0 for w in which]), device)
         heard_live = 0.0
         for n, w in self.windows.items():
             Y, S = (torch.stft(v * scale[:k], n, n // 4, window=w, center=False, return_complex=True) for v in (out, want))
             heard_live = heard_live + 0.5 * sound_loss(Y, S, phase, self.settle(Y.shape[2], n // 4 / FS))
         # ---- STUDIO
         option = int(rng.integers(0, len(AHEAD)))
-        J, step = fine_plan(T, option)
-        step = step.to(device)
+        J, step = fine_plan(T, option)                                                                       # every second step: a slice costs less than a list of indices
+        first_ = int(step[0])
         with torch.no_grad():
             X, S = (net.fine.transform(v[rest, 128:])[:, : J + 2] for v in (x, s))
             Si = S[:, 1:-1]
@@ -143,13 +151,13 @@ class Judge:
             settle = self.settle(J, 512 / FS)[:, None, None]
             eb, vb = ps @ net.fine.gather, pv @ net.fine.gather
             line = lambda a: a[..., 1: FINE_LINES].transpose(0, 1) * net.fine.power
-        tokens = z[step // 2][:, rest]
-        bands = net.studio_odds(tokens, refs[step][:, rest], X[:, 1:-1], option)
+        tokens = z[first_ // 2: first_ // 2 + J, rest]
+        bands = net.studio_odds(tokens, refs[first_: first_ + 2 * J: 2, rest], X[:, 1:-1], option)
         lines, sound = net.fine(X, tokens[:, :, :BANDS], bands, net.exponent(-1), low[rest])
         es, ev = eb.transpose(0, 1), vb.transpose(0, 1)
-        studio, studio0 = odds_loss(bands, es / (es + ev + 1e-20), self.weight(es + ev, (es + ev).mean((0, 2), keepdim=True)) * settle)
+        studio, studio0 = odds_loss(bands, es / (es + ev + 1e-20), self.weight(es + ev, (es + ev).mean((0, 2), keepdim=True)) * settle, details)
         es, ev = line(ps), line(pv)
-        fine, fine0 = odds_loss(lines[..., 1: FINE_LINES], es / (es + ev + 1e-20), self.weight(es + ev, (es + ev).mean((0, 2), keepdim=True)) * settle)
+        fine, fine0 = odds_loss(lines[..., 1: FINE_LINES], es / (es + ev + 1e-20), self.weight(es + ev, (es + ev).mean((0, 2), keepdim=True)) * settle, details)
         r = scale[rest][:, :, None] / math.sqrt(768)
         heard_studio = sound_loss((sound * r).transpose(1, 2), ((Si + low[rest][:, None, None] * Vi) * r).transpose(1, 2), torch.full((sound.shape[0],), 0.3, device=device), self.settle(J, 512 / FS))
         # ---- presence
@@ -171,7 +179,7 @@ class Judge:
             return total, parts
         with torch.no_grad():                                                                               # what the gates do to voice and noise, in decibels
             zero = live.new_zeros(())
-            least = torch.stack([live0, zero, studio0, fine0, zero, zero, first0])
+            least = torch.stack([live0, zero, studio0, fine0, zero, zero, first0 + zero])
             j = [(torch.exp(F.logsigmoid(odds[i][..., n]) * net.exponent(n)), Es.permute(0, 2, 1)[at[..., n], band[..., n]].permute(0, 2, 1), Ev.permute(0, 2, 1)[at[..., n], band[..., n]].permute(0, 2, 1)) for n in range(len(LIVE))]
             j.append((torch.exp(F.logsigmoid(bands) * net.exponent(-1)), eb.transpose(0, 1), vb.transpose(0, 1)))
             rows = []

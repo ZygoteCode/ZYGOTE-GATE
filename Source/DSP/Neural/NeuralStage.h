@@ -31,6 +31,9 @@ public:
     void set (const NeuralSettings& s) noexcept;
     /** Empties the delay lines (not the memory of the network). */
     void restart() noexcept;
+    /** The transport stopped, or the gate was off for a while: no sound of the old position may come out any more. What the network knows about
+        voice and noise stays. */
+    void flush() noexcept;
 
     /** One sample of every channel, in place. */
     void process (double* v, int channels) noexcept;

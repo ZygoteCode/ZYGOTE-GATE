@@ -3,7 +3,9 @@
 #include "DSP/Neural/Fft.h"
 #include "DSP/Neural/NeuralModel.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace zygote::dsp
 {
@@ -16,6 +18,65 @@ struct BandShares
 
     void prepare (int size, double fs);
     static std::array<double, neural::kBands> centres();
+};
+
+/** Noise floors that survive an edit. A clip that fades out takes every floor with it: floors fall within moments and need ten seconds to rise,
+    and the noise of the next clip would pass for a voice. So the highest value of the two seconds of sound before a digital silence is kept, and
+    for two seconds of sound after it no floor lies below that, or below the level of the moment if that is lower. */
+class FloorMemory
+{
+public:
+    void prepare (std::size_t count, double stepsPerSecond)
+    {
+        every = std::max (1, (int) std::lround (0.25 * stepsPerSecond));
+        length = (int) std::lround (2.0 * stepsPerSecond);
+        for (auto& r : ring)
+            r.assign (count, kNothing);
+        kept.assign (count, kNothing);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& r : ring)
+            std::fill (r.begin(), r.end(), kNothing);
+        at = wait = left = 0;
+    }
+
+    /** After every step with the present values. */
+    void note (const float* h) noexcept
+    {
+        left = std::max (0, left - 1);
+        if (--wait > 0)
+            return;
+        wait = every;
+        at = (at + 1) % ring.size();
+        std::copy (h, h + ring[at].size(), ring[at].begin());
+    }
+
+    /** Sound returns after a digital silence. */
+    void wake() noexcept
+    {
+        for (std::size_t i = 0; i < kept.size(); ++i)
+        {
+            float m = kNothing;
+            for (const auto& r : ring)
+                m = std::max (m, r[i]);
+            kept[i] = m;
+        }
+        left = length;
+    }
+
+    /** What a floor may not lie below now; far below everything while nothing is to be given back. */
+    [[nodiscard]] float least (std::size_t i, float level) const noexcept { return left > 0 ? std::min (kept[i], level) : kNothing; }
+    [[nodiscard]] bool active() const noexcept { return left > 0; }
+
+private:
+    static constexpr float kNothing = -1000.0f;
+    std::array<std::vector<float>, 8> ring; // a value every quarter of a second
+    std::vector<float> kept;
+    std::size_t at = 0;
+    int every = 1, length = 1, wait = 0, left = 0;
 };
 
 /** The network at work (docs/NEURAL_DESIGN.md): front end, trunk and the gates of LIVE. Call hop() every 128 samples (at 48 kHz) with the
@@ -85,6 +146,8 @@ private:
     std::array<float, neural::kBands + 8> level {};
     std::vector<float> side, sideHidden, wide;
     std::vector<float> tracks, steered;                                             // (bands + 1) x tracks; blocks x bands x steered
+    FloorMemory trackFloors, steeredFloors;
+    int heard = 0;                                                                  // `filled` of the last hop
     float total = 0.0f;
     std::vector<float> x, y, gv, cell, hidden, inner, loudness;
     std::vector<float> trunkTokens, deepest;

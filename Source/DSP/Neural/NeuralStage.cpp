@@ -15,7 +15,7 @@ void NeuralStage::prepare (double fs, int maxChannels)
     mono.assign ((std::size_t) (2 * window), 0.0f);
     sound.assign ((std::size_t) maxChannels, mono);
     pointers.assign ((std::size_t) maxChannels, nullptr);
-    easeStep = hopSize / (0.35 * fs);
+    easeStep = hopSize / (0.2 * fs);
     smooth = (float) std::exp (-hopSize / (0.012 * fs));
     reset();
 }
@@ -46,6 +46,18 @@ void NeuralStage::restart() noexcept
     given = 0;
 }
 
+void NeuralStage::flush() noexcept
+{
+    std::fill (mono.begin(), mono.end(), 0.0f);
+    voices.fill (0.0f);
+    breaths.fill (0.0f);
+    logGain.fill (0.0f);
+    voiceNow = voiceAhead = breathNow = 0.0f;
+    filled = 0;
+    loudest = 0.0f;
+    restart();
+}
+
 int NeuralStage::latencyFor (const NeuralSettings& s) const noexcept
 {
     if (model == nullptr)
@@ -74,8 +86,8 @@ void NeuralStage::set (const NeuralSettings& s) noexcept
     {
         net.reset();
         ease = 0.0;
-        hops = inHop = filled = 0;
-        loudest = 0.0f;
+        hops = inHop = 0;
+        flush();
     }
 }
 
@@ -88,6 +100,8 @@ void NeuralStage::hop (int channels) noexcept
     together = apart = 0.0;
     if (++hops <= skip)
         return;
+    if (hops >= 1 << 24)
+        hops -= 1 << 23; // (a multiple of everything that is counted with it)
     const bool trunk = (hops & 1) != 0;                                     // the trunk ends its windows 128 samples after a multiple of 256
     const float* end = mono.data() + at + window;                       // one past the newest sample
     if (filled > 0)
@@ -97,8 +111,9 @@ void NeuralStage::hop (int channels) noexcept
     }
     const auto& p = net.voice();
     const auto recent = (std::size_t) (hops % kPast), last = (std::size_t) ((hops + kPast - 1) % kPast);
-    voices[recent] = logistic1 (p[0]) + smooth * (voices[last] - logistic1 (p[0]));
-    breaths[recent] = logistic1 (p[1]) + smooth * (breaths[last] - logistic1 (p[1]));
+    const float speaks = filled > 0 ? logistic1 (p[0]) : 0.0f, breathes = filled > 0 ? logistic1 (p[1]) : 0.0f; // nobody does in digital silence
+    voices[recent] = speaks + smooth * (voices[last] - speaks);
+    breaths[recent] = breathes + smooth * (breaths[last] - breathes);
     const int behind = latencyFor (settings) / hopSize;
     voiceNow = voices[(std::size_t) ((hops + kPast - behind) % kPast)];
     breathNow = breaths[(std::size_t) ((hops + kPast - behind) % kPast)];
@@ -108,7 +123,10 @@ void NeuralStage::hop (int channels) noexcept
     // what a closed gate lets through now: the range, less of it while somebody speaks if only the pauses are to be cleaned
     const double open = clamp01 (1.0 - clamp01 (settings.underVoice)) * voiceAhead;
     wish.least = (float) dbToAmplitude (-std::max (0.0, settings.rangeDb) * (1.0 - open) * ease);
-    wish.extra = (float) dbToAmplitude (-std::max (0.0, settings.rangeDb) * (1.0 - clamp01 (settings.breath)) * breathNow * ease);
+    // STUDIO answers a whole frame at once: the breath counts that sounds in its middle, 6 hops after its first sample
+    const float breathHere = settings.mode == NeuralMode::Studio ? breaths[(std::size_t) ((hops + kPast - behind + 6) % kPast)] : breathNow;
+    wish.extra = (float) dbToAmplitude (-std::max (0.0, settings.rangeDb) * (1.0 - clamp01 (settings.breath)) * breathHere * ease);
+    const float shut = wish.shut(), open_ = wish.extra - shut;
 
     if (settings.mode == NeuralMode::Live)
     {
@@ -117,12 +135,11 @@ void NeuralStage::hop (int channels) noexcept
             const auto& choice = kLive[settings.lookahead];
             const float *o = net.odds (choice.early), *q = net.odds (choice.late);
             const float* power = model->exponent.data();
-            const float a = wish.least, extra = std::log (std::max (1.0e-6f, wish.extra));
             for (std::size_t b = 0; b < kBands; ++b)
             {
                 const float* row = power + b * (kLiveHeads + 1);
                 const float odds = 0.5f * (o[b] + q[b]) + wish.shift, exponent = 0.5f * (row[choice.early] + row[choice.late]);
-                logGain[b] = std::log (std::max (1.0e-6f, a + (1.0f - a) * exp1 (exponent * logLogistic1 (odds)))) + extra;
+                logGain[b] = std::log (std::max (1.0e-6f, shut + open_ * exp1 (exponent * logLogistic1 (odds))));
             }
         }
         filter.set (logGain.data());
@@ -131,10 +148,10 @@ void NeuralStage::hop (int channels) noexcept
     {
         for (int c = 0; c < channels; ++c)
             pointers[(std::size_t) c] = sound[(std::size_t) c].data() + at;
-        studio.tick (mono.data() + at, pointers.data(), channels, net, settings.quality, wish);
+        studio.tick (mono.data() + at, pointers.data(), channels, net, settings.quality, wish, filled >= window);
         given = 0;
         for (std::size_t b = 0; b < kBands; ++b) // for the display
-            logGain[b] = std::log (std::max (1.0e-6f, wish.extra * (wish.least + (1.0f - wish.least) * exp1 (studio.bandGains()[b]))));
+            logGain[b] = std::log (std::max (1.0e-6f, shut + open_ * exp1 (studio.bandGains()[b])));
     }
 }
 
@@ -145,6 +162,7 @@ void NeuralStage::process (double* v, int channels) noexcept
     double sum = 0.0, squares = 0.0;
     for (int c = 0; c < channels; ++c)
     {
+        v[c] = std::clamp (v[c], -1.0e6, 1.0e6); // beyond +120 dBFS a sum of products could stop being a number
         sum += v[c];
         squares += v[c] * v[c];
     }

@@ -156,7 +156,7 @@ def learn(steps=400):
 
 def one(key, resume=False):
     name, k = key.split("/", 1)
-    torch.cuda.set_per_process_memory_fraction(0.8)
+    torch.cuda.set_per_process_memory_fraction(T.MEMORY)
     if name == "learn":
         return keep(key, learn())
     change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
@@ -214,7 +214,7 @@ def main():
         nonlocal calm
         more = ()
         while True:
-            T.wait_for_card(a.wait, calm)                                                  # this program itself never touches the card
+            T.wait_for_card(a.wait, calm)                                                  # ends the queue if ML/runs/stop is there; never touches the card itself
             print(f"\n===== {' '.join(command[2:] or command)}{' (goes on)' if more else ''}  {time.strftime('%H:%M')}", flush=True)
             code = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", *command, *more]).returncode
             calm = 3 if code == 0 else 40
@@ -231,16 +231,13 @@ def main():
             calm = 3
             continue
         if name == "speed":
-            if until_done("zgml.speed", *SPEEDS, "--missing"):
+            if until_done("zgml.speed", *SPEEDS, "--missing", "--wait", str(a.wait)):
                 raise SystemExit("the measurement failed: the queue ends here")
             continue
         for k in SERIES[name]:
             key = f"{name}/{k}"
             if key in results() and not a.again:
                 continue
-            if (T.RUNS / "stop").exists():
-                print("stopped by ML/runs/stop")
-                return show()
             code = until_done("zgml.pilot", "--one", key, again=() if name == "learn" else ("--resume",))
             if code:
                 print(f"{key} failed ({code})", flush=True)

@@ -137,29 +137,21 @@ class Fine(nn.Module):
         mean = (c[..., 2 * AROUND + 1:] - c[..., :-2 * AROUND - 1]) / (2 * AROUND + 1)
         m = now[..., :n]
         side = torch.cat([now[..., :1], now[..., : n - 1]], -1)
-        d = torch.stack([*(m - h[..., i] for i in range(self.TRACKS)), L[:-2, :, :n] - m, L[2:, :, :n] - m, side - m, now[..., 1: n + 1] - m, m - mean], -1)
-        about = band @ s
-        f = torch.cat([soft(d), (about / 4)[..., None], (lin(self.context, tokens).to(L.dtype).transpose(2, 3) @ s).transpose(2, 3)], -1).to(narrow(L))
-        o = lin(self.f3, torch.relu(lin(self.f2, torch.relu(lin(self.f1, f))))).to(L.dtype)
-        odds = band @ self.spread
-        odds = torch.cat([about + 4 * o[..., 0], odds[..., n:]], -1)
-        odds = odds.transpose(0, 1)
+        d = torch.stack([L[:-2, :, :n] - m, L[2:, :, :n] - m, side - m, now[..., 1: n + 1] - m, m - mean], -1)          # (nothing here has a gradient)
+        about, above = (band @ self.spread).split((n, self.spread.shape[1] - n), -1)
+        f = torch.cat([soft(m[..., None] - h), soft(d), (about / 4)[..., None], (lin(self.context, tokens).to(L.dtype).transpose(2, 3) @ s).transpose(2, 3)], -1).to(narrow(L))
+        more_, w = lin(self.f3, torch.relu(lin(self.f2, torch.relu(lin(self.f1, f))))).to(L.dtype).split((1, 18), -1)
+        odds = torch.cat([about + 4 * more_[..., 0], above], -1).transpose(0, 1)
         q = torch.sigmoid(odds[..., :n])
         G = torch.exp(torch.nn.functional.logsigmoid(odds) * (power @ self.spread))
         more = 4 * q * (1 - q)
         if floor is not None:                                                       # floor x + (1 - floor) (what the network makes of x)
             f = floor[:, None, None]
             G, more = f + (1 - f) * G, (1 - f) * more
-        w = torch.tanh(o[..., 1:].transpose(0, 1))
-        pad = torch.nn.functional.pad(X[..., : n + 1], (1, 0))
-        t = 0
-        for i in range(3):
-            for j in range(3):
-                k = 2 * (3 * i + j)
-                t = t + torch.complex(w[..., k], w[..., k + 1]) * pad[:, i: i + G.shape[1], j: j + n]
-        y = X[:, 1:-1] * G
-        y = torch.cat([y[..., :n] + more * t, y[..., n:]], -1)
-        return odds.transpose(0, 1), y
+        w = torch.view_as_complex(torch.tanh(w.transpose(0, 1)).unflatten(-1, (9, 2)).contiguous())
+        around = torch.nn.functional.pad(X[..., : n + 1], (1, 0)).unfold(1, 3, 1).unfold(2, 3, 1).flatten(3)                        # number 3 x frame + line of the neighbours
+        t = more * (w * around).sum(-1)
+        return odds.transpose(0, 1), X[:, 1:-1] * G + torch.nn.functional.pad(t, (0, X.shape[-1] - n))
 
 
 class Gate(nn.Module):
@@ -227,9 +219,13 @@ class Gate(nn.Module):
         late = torch.tensor([[max(0, d - 1 - c) for d in LIVE] for c in centre()])                  # bands x look-aheads
         self.register_buffer("late", late, persistent=False)
 
+    def exponents(self):
+        """bands x (look-aheads + 1): the powers that turn the share of the voice into a gain; the last column belongs to STUDIO."""
+        return 0.5 * torch.exp(torch.clamp(self.power, -1.5, 1.2))
+
     def exponent(self, i):
-        """bands: the power that turns the share of the voice into a gain; i: number of a look-ahead, -1: STUDIO."""
-        return 0.5 * torch.exp(torch.clamp(self.power[:, i], -1.5, 1.2))
+        """Those of one output; i: number of a look-ahead, -1: STUDIO."""
+        return self.exponents()[:, i]
 
     def turned(self, i, x, wide, more=0.0):
         """Between two blocks: `more` is added to the bands, the whole-spectrum tokens (wide, at unit power) set the volume of every channel, and
@@ -265,9 +261,9 @@ class Gate(nn.Module):
             if i < self.depth - 1:
                 own, wide = y.split((BANDS, WIDE), 2)
                 if early is not None and self.config["early"]:
-                    o = lin(self.early[i], own).float()
                     r = torch.cat(refs, -1)
-                    early.append(o[..., -2] + NEPER * 1.15 * torch.exp(torch.clamp(o[..., -1], -3, 3)) * (level - (torch.softmax(o[..., :-2], -1) * r).sum(-1)))
+                    o, shift, slope = lin(self.early[i], own).float().split((r.shape[-1], 1, 1), -1)
+                    early.append(shift[..., 0] + NEPER * 1.15 * torch.exp(torch.clamp(slope[..., 0], -3, 3)) * (level - (torch.softmax(o, -1) * r).sum(-1)))
                 t = K.tracks(lin(self.steer[i], own).to(level.dtype) + self.sg[i], level, self.sk[i])
                 refs.append(t)
                 x = self.turned(i, x, wide, lin(self.back[i], soft(level[..., None] - t).to(n)))
@@ -281,8 +277,8 @@ class Gate(nn.Module):
         """reference level, and the remaining outputs split by option."""
         o = layer(y[:, :, :BANDS].to(layer.weight.dtype)) + bias
         r = self.references
-        level = (torch.softmax(o[..., :r], -1) * refs).sum(-1)
-        return level, o[..., r:].unflatten(-1, (-1, options))
+        shares_, o = o.split((r, o.shape[-1] - r), -1)
+        return (torch.softmax(shares_, -1) * refs).sum(-1), o.unflatten(-1, (-1, options))
 
     def live_odds(self, y, refs, fast):
         """Log-odds of the gates at every hop: hops x batch x bands x look-aheads. Entry m belongs to hop m + 1 of `fast`; with d hops of
@@ -292,16 +288,17 @@ class Gate(nn.Module):
         if self.config["late"]:                                                    # the thresholds are those of an earlier step, the sound is the newest
             k = self.config["late"]
             level, o = torch.cat([level[:1].expand(k, -1, -1), level[:-k]]), torch.cat([o[:1].expand(k, -1, -1, -1, -1), o[:-k]])
-        level, o = level.repeat_interleave(2, 0), o.repeat_interleave(2, 0)
+        level = level.repeat_interleave(2, 0)
+        shift, slope, release = (v.repeat_interleave(2, 0) for v in o.unbind(-2))
         m = level.shape[0]
-        slope = NEPER * 1.15 * torch.exp(torch.clamp(o[..., 1, :], -3, 3))
+        slope = NEPER * 1.15 * torch.exp(torch.clamp(slope, -3, 3))
         past = torch.nn.functional.pad(fast.permute(1, 2, 0), (4, 0), mode="replicate").permute(2, 0, 1)
         at = torch.arange(1, m + 1, device=fast.device)[:, None, None] + 4 - self.late[None]                      # hops x bands x look-aheads
         band = torch.arange(BANDS, device=fast.device)[None, :, None]
         sound = past.permute(0, 2, 1)[at, band.expand_as(at)].permute(0, 3, 1, 2)                                     # hops x batch x bands x n
-        odds = o[..., 0, :] + slope * (sound - level[..., None])
+        odds = shift + slope * (sound - level[..., None])
         B = odds.shape[1]
-        return K.tracks(o[..., 2, :].reshape(m, B, -1, 1), odds.reshape(m, B, -1), self.fall, K.FALL).view(m, B, BANDS, n)
+        return K.tracks(release.reshape(m, B, -1, 1), odds.reshape(m, B, -1), self.fall, K.FALL).view(m, B, BANDS, n)
 
     def studio_odds(self, y, refs, X, option):
         """Log-odds of the bands for the frames X (batch x frames x lines) of the fine transform; y and refs at the steps that answer them."""

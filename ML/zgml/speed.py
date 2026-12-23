@@ -19,7 +19,7 @@ from .model import Gate, count
 from .optim import Optimizer
 from .scenes import Scenes
 from .shape import Shape
-from .train import GAVE_WAY, RUNS, Company, temperature, wait_for_card
+from .train import GAVE_WAY, MEMORY, RUNS, Company, others_on_card, temperature, wait_for_card
 
 
 def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, warm=4, lean=2):
@@ -48,17 +48,20 @@ def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, 
         e = clock()
         size = opt.step(0.0)
         parts.append((c - a, d - c, e - d, clock() - e))
-    a = clock()
-    for i in range(steps):                                   # as in training, without pauses
-        scenes.refresh()
-        loss, _ = judge(net, *scenes.make(batch, n, 1), rng)
-        net.zero_grad(set_to_none=True)
-        (loss * opt.scale).backward()
-        opt.step(0.0)
-    whole = (clock() - a) / steps
+    whole = []
+    for _ in range(3 if steps > 4 else 1):                   # as in training, without pauses; another program can only make a block slower: the fastest one counts
+        a = clock()
+        for i in range(max(3, steps // 2)):
+            scenes.refresh()
+            loss, _ = judge(net, *scenes.make(batch, n, 1), rng)
+            net.zero_grad(set_to_none=True)
+            (loss * opt.scale).backward()
+            opt.step(0.0)
+        whole.append((clock() - a) / max(3, steps // 2))
+    slowest, whole = max(whole), min(whole)
     p = 1000 * np.median(np.array(parts[warm:]), axis=0)
     print(f"{batch} x {seconds:g} s, {channels} channels, {blocks}+{studio} blocks, {count(net)} weights, lean {lean}: scenes {p[0]:.0f} + forward and loss {p[1]:.0f} + backward {p[2]:.0f} + optimizer {p[3]:.0f} ms; "
-          f"without pauses {1000 * whole:.0f} ms a step = {batch * seconds / whole:.0f} x real time; {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GB; loss {float(loss):.3f}, gradient {float(size):.2f}, "
+          f"without pauses {1000 * whole:.0f} (to {1000 * slowest:.0f}) ms a step = {batch * seconds / whole:.0f} x real time; {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GB used, {torch.cuda.max_memory_reserved() / 2 ** 30:.2f} taken; loss {float(loss):.3f}, gradient {float(size):.2f}, "
           f"skipped {int(opt.skipped)}, {temperature()} C", flush=True)
     return whole
 
@@ -82,13 +85,13 @@ def main():
     p.add_argument("--seconds", type=float, default=8.0)
     p.add_argument("--missing", action="store_true", help="only what has not been measured yet")
     a = p.parse_args()
-    wait_for_card(a.wait)
-    torch.cuda.set_per_process_memory_fraction(0.8)
     todo = [tuple(int(v) for v in s.split(",")) for s in a.settings]
     if a.missing:
         todo = [t for t in todo if name(*t[:4], a.seconds, t[4]) not in known()]
     if not todo:
         return
+    wait_for_card(a.wait)
+    torch.cuda.set_per_process_memory_fraction(MEMORY)
     scenes, company = Scenes("train", "cuda", 3), Company()
     print(f"the recordings on the card take {torch.cuda.memory_allocated() / 2 ** 30:.2f} GB", flush=True)
     for channels, blocks, studio, batch, lean in todo:
@@ -100,6 +103,7 @@ def main():
         except torch.cuda.OutOfMemoryError:
             print(f"{key}: NOT ENOUGH MEMORY on the card", flush=True)
             continue
+        company.came = company.came or others_on_card()
         if company.came:                                                                   # this time is worth nothing
             print("gave way to", "; ".join(company.came), flush=True)
             raise SystemExit(GAVE_WAY)

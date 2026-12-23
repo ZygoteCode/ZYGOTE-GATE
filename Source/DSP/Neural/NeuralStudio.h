@@ -9,7 +9,10 @@ struct GateWish
 {
     float least = 0.0f;  // gain of a closed gate (linear)
     float shift = 0.0f;  // added to the log-odds: more open (> 0) or stricter (< 0)
-    float extra = 1.0f;  // gain on everything (breaths that are not wanted)
+    float extra = 1.0f;  // gain of an open gate (breaths that are not wanted)
+
+    /** Gain of a gate that is shut: an attenuated breath does not add to the range. */
+    [[nodiscard]] float shut() const noexcept { return std::min (least, extra); }
 };
 
 /** STUDIO: a gate for every line of a transform of 32 ms, up to 8 kHz, and for the bands above; with a short complex filter where a gate is
@@ -24,11 +27,14 @@ public:
     [[nodiscard]] int latency (int option) const noexcept { return (neural::kFineWindow + neural::kStudioAhead[option]) * R; }
 
     /** Every 512 R samples, right after the trunk and the blocks of STUDIO took a step. mono and channels: the newest 1536 R samples, newest last. The sound that is
-        finished by this call lies in output (channel), 512 R samples. */
-    void tick (const float* mono, const float* const* channels, int count, const NeuralNet& net, int option, const GateWish& wish) noexcept;
+        finished by this call lies in output (channel), 512 R samples. whole: the window holds no digital silence; the trackers of the lines
+        sleep through frames that do, and get their floors back afterwards (FloorMemory). */
+    void tick (const float* mono, const float* const* channels, int count, const NeuralNet& net, int option, const GateWish& wish, bool whole = true) noexcept;
     [[nodiscard]] const float* output (int channel) const noexcept { return done[(std::size_t) channel].data(); }
     /** Log-odds of the lines of the last answered frame (tests, display). */
     [[nodiscard]] const float* lineOdds() const noexcept { return odds.data(); }
+    /** Levels of the trackers of the lines (lines x 4; tests). */
+    [[nodiscard]] const float* lineLevels() const noexcept { return tracks.data(); }
     /** Gains of the bands of that frame, natural logarithms, for gates that close completely (display). */
     [[nodiscard]] const std::array<float, neural::kBands>& bandGains() const noexcept { return bands; }
 
@@ -54,6 +60,9 @@ private:
     std::vector<std::vector<Spectrum>> spectra;    // channels x kept
     std::vector<std::vector<float>> level;         // kept x (lines + around)
     std::vector<float> tracks, taps;               // lines x tracks; 18 x lines
+    FloorMemory floors;
+    std::array<bool, kKept> wholes {};             // which frames in store are free of digital silence
+    bool slept = false;
     std::vector<std::vector<float>> tail, done;    // channels
     std::vector<float> yr, yi;
 };

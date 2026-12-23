@@ -42,8 +42,8 @@ class Knows(M.Gate):
         super().__init__(channels=32, blocks=1, across=48, early=False)
         self.hops, self.frames, self.p = hops, frames, power
 
-    def exponent(self, i):
-        return torch.full((F.BANDS,), self.p)
+    def exponents(self):
+        return torch.full((F.BANDS, len(M.LIVE) + 1), self.p)
 
     def live_odds(self, y, refs, fast):
         E = [front.fast(front.spectra(a)).transpose(0, 1) for a in (s, v)]

@@ -39,7 +39,7 @@ class Optimizer:
         self.momenta = [torch.zeros(len(g), *k, device=g[0].device) for k, g in shapes.items()]
         chosen = {id(p) for _, p in inner}
         self.rest = [p for _, p in named if id(p) not in chosen]
-        slow = lambda n, p: p.dim() < 2 or n.split(".")[-1] in ("g", "kappa", "fall", "place", "live0", "studio0") or n.startswith(("sg.", "sk.", "scale."))
+        slow = lambda n, p: p.dim() < 2 or n.split(".")[-1] in ("g", "kappa", "fall", "place", "live0", "studio0", "power") or n.startswith(("sg.", "sk.", "scale."))
         self.decays = [0.0 if slow(n, p) else decay for n, p in named if id(p) not in chosen]
         self.m, self.v = [torch.zeros_like(p) for p in self.rest], [torch.zeros_like(p) for p in self.rest]
         d = named[0][1].device
@@ -61,10 +61,8 @@ class Optimizer:
         self.steps += 1
         limit = torch.nanquantile(self.sizes, self.clip) if self.clip else size
         factor = torch.where(good, torch.clamp(limit / (size + 1e-12), max=1.0), torch.zeros_like(size))
-        torch._foreach_mul_(grads, factor)
-        for g in grads:                                             # infinite times zero is not a number
-            torch.nan_to_num_(g, nan=0.0, posinf=0.0, neginf=0.0)
-        g = {id(p): q for p, q in zip(self.all, grads)}
+        flat = torch.nan_to_num_(torch.cat([g.reshape(-1) for g in grads]) * factor, nan=0.0, posinf=0.0, neginf=0.0)      # (infinite times zero is not a number)
+        g = {id(p): q.view_as(p) for p, q in zip(self.all, flat.split([p.numel() for p in self.all]))}
         # matrices
         for group, buffer in zip(self.groups, self.momenta):
             G = torch.stack([g[id(p)] if p.shape[0] <= p.shape[1] else g[id(p)].T for p in group])

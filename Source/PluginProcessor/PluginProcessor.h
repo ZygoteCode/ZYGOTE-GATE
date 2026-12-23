@@ -59,6 +59,7 @@ public:
     //==============================================================================
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override;
+    void reset() override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
 
@@ -137,7 +138,7 @@ private:
     bool morphActive = false, morphGesture = false;
     void applySlot (const juce::ValueTree& slot);
     AutoController autoController { *this };
-    std::atomic<int> latencyFromDsp { 0 };
+    std::atomic<int> latencyFromDsp { -1 }; // -1: not prepared yet
     juce::ValueTree otherSlot;
     bool comparingB = false;
     int timerTicks = 0;

@@ -17,6 +17,7 @@ import numpy as np
 import torch
 
 from . import synth
+from .front import send
 from .prepare import CACHE, FS, REPAIR
 
 SLICE = 1 << 20              # 21.8 s
@@ -140,8 +141,9 @@ NOISES = {"dns": 0.32, "sounds": 0.48, "crowds": 0.05, "notes": 0.15}
 
 
 class Scenes:
-    def __init__(self, split, device, seed=0, small=False):
-        self.device = torch.device(device)
+    def __init__(self, split, device, seed=0, small=False, ahead=2):
+        """ahead: so many steps are made at once. It costs the card nothing and halves the calls, which count when the processor is busy."""
+        self.device, self.ahead = torch.device(device), ahead
         self.g = torch.Generator(self.device).manual_seed(seed)
         self.r = np.random.default_rng(seed + 1)
         k = 8 if small else 24 if split == "valid" else 48
@@ -181,7 +183,7 @@ class Scenes:
 
     def some(self, p, b):
         """Indices of the scenes that something happens to (drawn by the processor)."""
-        return torch.tensor([i for i in range(b) if self.r.random() < p], dtype=torch.long, device=self.device)
+        return send(torch.tensor([i for i in range(b) if self.r.random() < p], dtype=torch.long), self.device)
 
     def db(self, lo, hi, *shape):
         return 10 ** (self.u(lo, hi, *shape) / 20)
@@ -433,13 +435,13 @@ class Scenes:
         """mix, voice, breath: batch x samples; the mix is the voice plus the noise. With times > 1 the voices and the noises serve that many
         calls, each time in other pairs and at another ratio."""
         if self.store is None or self.store["left"] == 0 or self.store["voice"].shape[1] != n or self.store["voice"].shape[0] < b:
-            whole = b * (1 if times == 1 else 2)
+            whole = b * self.ahead
             s, breath = self.voice(whole, n)
             self.store = {"voice": s, "breath": breath, "loud": loudness(without_rumble(s)), "noise": self.noises(whole, n), "left": times * whole // b, "at": 0}
         k = self.store
         whole = k["voice"].shape[0]
         if k["at"] % whole == 0:                                                               # everybody had a turn: other pairs
-            k["pairs"] = torch.stack([torch.from_numpy(self.r.permutation(whole)) for _ in range(2)]).to(self.device)
+            k["pairs"] = send(torch.stack([torch.from_numpy(self.r.permutation(whole)) for _ in range(2)]), self.device)
         i, j = k["pairs"][:, k["at"] % whole: k["at"] % whole + b]
         k["at"] += b
         k["left"] -= 1
@@ -466,5 +468,11 @@ class Scenes:
         if len(i):  # the recorder or somebody at the desk changes the level
             k = max(2, round(x.shape[1] / FS / 1.5))
             c = c.index_copy(0, i, c[i] * 10 ** (torch.nn.functional.interpolate(self.n(len(i), 1, k) * 4, x.shape[1], mode="linear", align_corners=True)[:, 0] / 20))
+        i = self.some(0.1, b)
+        if len(i):  # two clips edited together: all fades out, for a moment there is nothing, all fades in; what the network knows of the noise must last
+            t, long = torch.arange(x.shape[1], device=self.device) / FS, x.shape[1] / FS
+            at, out = self.u(0.15, 0.85, len(i), 1) * long, 0.005 * 200 ** self.u(0, 1, len(i), 1)                    # fades of 5 ms to 1 s and of 3 to 300 ms
+            hole, back = self.u(0.01, 0.15, len(i), 1), 0.003 * 100 ** self.u(0, 1, len(i), 1)
+            c = c.index_copy(0, i, c[i] * (torch.clamp((at - t) / out, 0, 1) + torch.clamp((t - at - hole) / back, 0, 1)))
         k = c * (0.1 / rms(x * c))
         return x * k, s * k, breath * k

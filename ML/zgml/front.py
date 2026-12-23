@@ -78,6 +78,13 @@ def lag_groups():
     return e
 
 
+def send(x, device):
+    """A small array of the processor to the card. An ordinary copy waits until the card has done everything that was asked of it before, and thirty
+    of them in a step kept the card idle half of the time; this one does not wait."""
+    x = torch.as_tensor(x)
+    return x.pin_memory().to(device, non_blocking=True) if torch.device(device).type == "cuda" else x.to(device)
+
+
 def db(power):
     return 10.0 * torch.log10(power + FLOOR)
 

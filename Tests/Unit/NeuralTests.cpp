@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <random>
 
 using namespace zygote::dsp;
@@ -176,6 +177,41 @@ TEST_CASE ("Neural: damaged models are refused", "[neural]")
     CHECK (error == "the model is damaged");
     CHECK (NeuralModel::read (b.data(), 10, error) == nullptr);
     CHECK (NeuralModel::read (nullptr, 0, error) == nullptr);
+
+    // files whose checksum is right and whose content is not
+    const auto spoilt = [&error] (const std::string& from, const std::string& to, bool number = false)
+    {
+        auto f = fileBytes ("neural_test.zgn");
+        if (number)
+        {
+            const float none = std::numeric_limits<float>::quiet_NaN();
+            std::memcpy (f.data() + f.size() - 400, &none, 4);
+        }
+        else
+        {
+            const auto at = std::search (f.begin(), f.end(), from.begin(), from.end());
+            REQUIRE (at != f.end());
+            std::copy (to.begin(), to.end(), at);
+        }
+        std::uint64_t h = 14695981039346656037ull;
+        for (std::size_t i = 0; i + 8 < f.size(); ++i)
+            h = (h ^ (unsigned char) f[i]) * 1099511628211ull;
+        std::memcpy (f.data() + f.size() - 8, &h, 8);
+        return NeuralModel::read (f.data(), f.size(), error) == nullptr;
+    };
+    for (const char* name : { "side1.weight", "side2.weight", "blocks.0.M1", "presence.weight", "fine.f1.weight", "volume.0.weight", "near", "power" })
+    {
+        const std::string n = std::string ("\"name\":\"") + name + "\"";
+        auto other = n;
+        other[8] = 'Q'; // the first letter of the name
+        INFO (name);
+        CHECK (spoilt (n, other));
+        CHECK (error.find (name) != std::string::npos);
+    }
+    CHECK (spoilt ("\"blocks\":3", "\"blocks\":9"));
+    CHECK (spoilt ("\"channels\":32", "\"channels\":33"));
+    CHECK (spoilt ("", "", true));
+    CHECK (error == "the model contains numbers that are none");
 }
 
 TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural]")
@@ -377,6 +413,77 @@ TEST_CASE ("Neural: the pitch is found at the same place at every rate", "[neura
     CAPTURE (peak);
     for (int p : peak)
         CHECK (p == peak[1]);
+}
+
+TEST_CASE ("Neural: noise floors survive clips with fades and digital silence between them", "[neural]")
+{
+    const auto model = testModel();
+    const double fs = 48000.0;
+    const auto x = noise ((std::size_t) (8.0 * fs), 0.003, 3);
+    for (double fade : { 0.0, 0.3, 1.0 })
+        for (auto mode : { NeuralMode::Live, NeuralMode::Studio })
+        {
+            std::array<NeuralStage, 2> stages;
+            for (auto& s : stages)
+            {
+                s.setModel (model);
+                s.prepare (fs, 1);
+                s.set (settingsFor (mode, 0));
+            }
+            for (std::size_t i = 0; i < x.size(); ++i)
+            {
+                const double t = (double) i / fs; // a clip ends at 5 s, the next one begins at 5.5 s
+                const double g = t < 5.0 ? (fade > 0.0 ? std::clamp ((5.0 - t) / fade, 0.0, 1.0) : 1.0) : t < 5.5 ? 0.0 : fade > 0.0 ? std::clamp ((t - 5.5) / fade, 0.0, 1.0) : 1.0;
+                double a = x[i], b = t >= 5.0 && t < 5.5 ? 0.0 : g * x[i];
+                stages[0].process (&a, 1);
+                stages[1].process (&b, 1);
+            }
+            double trunk = 0.0, lines = 0.0;
+            for (int b = 2; b < 30; ++b)
+                for (int k = 5; k < 8; ++k)
+                    trunk += (stages[1].network().levels()[b * model->references + k] - stages[0].network().levels()[b * model->references + k]) / (28.0 * 3.0);
+            for (int k = 8; k < neural::kFineLines; ++k)
+                for (int j = 0; j < 2; ++j)
+                    lines += (stages[1].studioStage().lineLevels()[k * 4 + j] - stages[0].studioStage().lineLevels()[k * 4 + j]) / (2.0 * (neural::kFineLines - 8));
+            INFO ("fade " << fade << " s, mode " << (int) mode << ": floors of the bands " << trunk << " dB, of the lines " << lines << " dB off");
+            CHECK (std::abs (trunk) < 3.0);
+            CHECK ((mode == NeuralMode::Live || std::abs (lines) < 3.0));
+        }
+}
+
+TEST_CASE ("Neural: nobody speaks in digital silence, and a broken sample does not stay", "[neural]")
+{
+    const auto model = testModel();
+    for (auto mode : { NeuralMode::Live, NeuralMode::Studio })
+    {
+        NeuralStage stage;
+        stage.setModel (model);
+        stage.prepare (48000.0, 2);
+        stage.set (settingsFor (mode, 0));
+        const auto x = noise (48000, 0.05, 6);
+        double last = 1.0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            double v[2] { i == 24000 ? 3.0e38 : x[i], x[i] };
+            stage.process (v, 2);
+            last = v[0];
+            if (i > 36000)
+                REQUIRE (std::isfinite (v[0]));
+        }
+        CHECK (std::abs (last) < 10.0);
+        for (int i = 0; i < 24000; ++i)
+        {
+            double v[2] {};
+            stage.process (v, 2);
+        }
+        CHECK (stage.voice() < 0.01f);
+        CHECK (stage.voiceSoon() < 0.01f);
+        CHECK (stage.breath() < 0.01f);
+    }
+    GateWish w;
+    w.least = 0.1f;
+    w.extra = 0.1f;
+    CHECK (w.shut() == 0.1f); // a breath behind a closed gate is as soft as the range says, not twice as soft
 }
 
 TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the reported latency", "[neural]")
@@ -615,4 +722,85 @@ TEST_CASE ("Neural: modes may change while audio runs", "[neural][zsca]")
     CHECK (allocations == 0);
     CHECK (finite);
     CHECK (loudest < 1.0);
+}
+
+TEST_CASE ("Neural: changes of mode and latency are silent, not clicks", "[neural][zsca]")
+{
+    ZscaProcessor z;
+    z.setNeuralModel (testModel());
+    ZscaParameters p;
+    p.gate.enabled = p.expander.enabled = p.limiter.enabled = false;
+    p.neural.rangeDb = 0.0;
+    z.setParameters (p);
+    z.prepare (48000.0, 64, 2);
+    const double w = 2.0 * kPi * 100.0 / 48000.0;
+    double before = 0.0, worst = 0.0;
+    std::size_t n = 0;
+    const std::array<std::pair<NeuralMode, int>, 9> plan { { { NeuralMode::Off, 0 }, { NeuralMode::Live, 0 }, { NeuralMode::Live, 4 }, { NeuralMode::Studio, 1 }, { NeuralMode::Live, 1 },
+                                                             { NeuralMode::Off, 0 }, { NeuralMode::Studio, 0 }, { NeuralMode::Studio, 1 }, { NeuralMode::Off, 0 } } };
+    for (const auto& [mode, option] : plan)
+    {
+        p.neural.mode = mode;
+        p.neural.lookahead = p.neural.quality = option;
+        z.setParameters (p);
+        for (int k = 0; k < 300; ++k)
+        {
+            float l[64], r[64];
+            for (int i = 0; i < 64; ++i, ++n)
+                l[i] = r[i] = (float) (0.25 * std::sin (w * (double) n));
+            float* ch[2] { l, r };
+            z.process (ch, 2, nullptr, 0, 64);
+            for (float v : l)
+            {
+                worst = std::max (worst, std::abs ((double) v - before));
+                before = (double) v;
+            }
+        }
+    }
+    INFO ("largest step " << worst << ", that of the tone itself " << 0.25 * w);
+    CHECK (worst < 2.0 * 0.25 * w);
+}
+
+TEST_CASE ("Neural: nothing of an old position is heard after a stop or after the gate was off", "[neural][zsca]")
+{
+    for (int channels : { 1, 2 })
+        for (bool stop : { true, false })
+        {
+            ZscaProcessor z;
+            z.setNeuralModel (testModel());
+            ZscaParameters p;
+            p.gate.enabled = p.expander.enabled = p.limiter.enabled = false;
+            p.neural.mode = NeuralMode::Studio;
+            p.neural.rangeDb = 0.0;
+            z.setParameters (p);
+            z.prepare (48000.0, 64, channels);
+            const auto run = [&] (int blocks, double level)
+            {
+                double loudest = 0.0;
+                for (int k = 0; k < blocks; ++k)
+                {
+                    float l[64], r[64];
+                    for (int i = 0; i < 64; ++i)
+                        l[i] = r[i] = (float) (level * std::sin (0.05 * (k * 64 + i)));
+                    float* ch[2] { l, r };
+                    z.process (ch, channels, nullptr, 0, 64);
+                    for (float v : l)
+                        loudest = std::max (loudest, (double) std::abs (v));
+                }
+                return loudest;
+            };
+            CHECK (run (400, 0.3) > 0.2);
+            if (stop)
+                z.flush();
+            else
+            {
+                p.neural.mode = NeuralMode::Off;
+                z.setParameters (p);
+                run (300, 0.0);
+                p.neural.mode = NeuralMode::Studio;
+                z.setParameters (p);
+            }
+            INFO (channels << " channels, " << (stop ? "stop and start" : "off and on"));
+            CHECK (run (300, 0.0) < 1.0e-6);
+        }
 }

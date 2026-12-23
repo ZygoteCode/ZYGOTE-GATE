@@ -13,7 +13,7 @@ best on half of the check scenes is used. The checks are a mock exam (exam.rehea
 training never hears, reported by kind of voice.
 
 Rules of the house: the card is shared with the desktop and with other projects. The run refuses to start while another program computes on
-it (unless told to share), never takes more than three quarters of its memory (more would push the desktop into main memory), and stops by
+it (unless told to share), never takes more than four fifths of its memory (more would push the desktop into main memory), and stops by
 itself when it does not learn or when a number breaks. Nothing here starts a training without being called; the owner is asked first."""
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ from .scenes import Scenes
 from .shape import Shape
 
 RUNS = Path(__file__).resolve().parents[1] / "runs"
+MEMORY = 0.8                                                                                    # part of the card's memory that any of our programs may take: 4.8 GB
 GAVE_WAY = 75                                                                                   # exit code of a trial run that left the card to somebody else
 PARTS = tuple(TERMS)
 FAIR = {n: w for n, w in TERMS.items() if n != "early"}                                         # a check weighs the same parts in the same way for every network
@@ -72,13 +73,15 @@ def others_on_card():
     pids = {int(line.split(",")[0]) for line in ids.splitlines() if "python" in line.lower()} - {os.getpid()}
     for p in set(_commands) - pids:                                                             # numbers are used again
         del _commands[p]
-    return [f"{p} {command(p)[-150:]}" for p in sorted(pids) if "--device cpu" not in command(p)]
+    return [f"{p} {command(p)[-150:]}" for p in sorted(pids) if command(p) and "--device cpu" not in command(p)]    # (no command line: it has just ended)
 
 
 def wait_for_card(minutes, calm=40):
-    """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes."""
+    """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes, or when ML/runs/stop appears."""
     end, since, said = time.time() + 60 * minutes, None, ()
     while True:
+        if (RUNS / "stop").exists():
+            raise SystemExit("stopped by ML/runs/stop")
         busy, now = others_on_card(), time.time()
         if busy and now > end:
             raise SystemExit("another program computes on the card, nothing started:\n  " + "\n  ".join(busy))
@@ -132,8 +135,11 @@ class Trainer:
             self.judge.terms[k] = float(v)
         self.step, self.spent, self.best, self.start, self.breaks = 0, 0.0, 1e9, None, 0
         last = self.dir / "last.pt"
+        if a.fresh:                                                                             # nothing of an earlier run in this folder may be taken for this one
+            for n in ("last.pt", "best.pt", "result.json"):
+                (self.dir / n).unlink(missing_ok=True)
         if last.exists() and not a.fresh:
-            s = torch.load(last, map_location="cuda", weights_only=True)
+            s = torch.load(last, map_location="cpu", weights_only=True)                           # (a hundred snapshots of the averages belong into main memory)
             self.net.load_state_dict(s["net"]), self.mean.load_state_dict(s["mean"]), self.opt.load_state_dict(s["opt"])
             self.step, self.spent, self.best, self.start, self.breaks = s["step"], s["spent"], s["best"], s["start"], s.get("breaks", 0) + 1
             print(f"going on at step {self.step}, {self.spent / 60:.1f} min used", flush=True)
@@ -227,7 +233,7 @@ class Trainer:
         torch.cuda.synchronize()
         tick = checked = saved = time.time()
         sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
-        company = Company() if getattr(a, "polite", False) else None
+        company, long = Company() if getattr(a, "polite", False) else None, False
         while self.progress() < 1:
             if company and company.came:                                                        # goes on from here when the card is free again
                 torch.cuda.synchronize()
@@ -235,7 +241,9 @@ class Trainer:
                 self.save("last.pt")
                 self.report(log, f"step {self.step}: gave way to " + "; ".join(company.came))
                 raise SystemExit(GAVE_WAY)
-            long = self.progress() > 1 - 1 / 6
+            if not long and self.progress() > 1 - 1 / 6:                                        # other shapes from here on: the old pieces of memory do not fit them
+                long = True
+                torch.cuda.empty_cache()
             batch, seconds = self.portion(long)
             self.judge.through = max(1, batch // 2)
             self.scenes.refresh()
@@ -269,7 +277,7 @@ class Trainer:
                 self.best = t
                 self.save("best.pt", self.shown)
             self.report(log, f"{self.spent / 60:5.1f} min step {self.step} ({100 * self.progress():.0f} %) train {float(sums) / n:.4f} check {t:.4f}{' *' if star else ''}  " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p))
-                        + f"  ({audio / max(1e-9, now - checked):.0f} x real time, skipped {int(self.opt.skipped)}+{int(self.opt.crooked)}, {temperature()} C, {torch.cuda.max_memory_allocated() / 2 ** 30:.1f} GB)")
+                        + f"  ({audio / max(1e-9, now - checked):.0f} x real time, skipped {int(self.opt.skipped)}+{int(self.opt.crooked)}, {temperature()} C, {torch.cuda.max_memory_reserved() / 2 ** 30:.1f} GB)")
             self.report(log, "      way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
             self.table(log, m)
             if stop:
@@ -312,11 +320,16 @@ class Trainer:
             a = self.check(self.show(w), half[0])[0]
             b = self.check(self.shown, half[1])[0]
             self.report(log, f"      average over the last {100 * reach:4.1f} % of the run: {a:.4f} (other scenes {b:.4f})")
-            if best is None or a < best[0]:
+            if best is None or not a >= best[0]:                                                # (also when the first one is not a number)
                 best = (a, reach, [x.clone() for x in w])
         t, p, least, m = self.check(self.show(best[2]))
-        self.best = t
-        self.save("best.pt", self.shown)
+        if t < self.best or not (self.dir / "best.pt").exists():
+            self.best = t
+            self.save("best.pt", self.shown)
+        else:                                                                                    # an earlier check was better than anything at the end: that network stays
+            self.report(log, f"      {t:.4f} is worse than the best check of the run ({self.best:.4f}): best.pt stays what it was")
+            self.shown.load_state_dict(torch.load(self.dir / "best.pt", map_location="cpu", weights_only=True)["shown"])
+            t, p, least, m = self.check(self.shown)
         self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, check {t:.4f} (before training {self.start['loss']:.4f}), average over {100 * best[1]:.1f} %")
         self.report(log, "      " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p)) + "; way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
         self.table(log, m, True)
@@ -347,7 +360,7 @@ def main():
     p.add_argument("--fresh", action="store_true")
     p.add_argument("--stubborn", action="store_true", help="go on even if it does not learn")
     p.add_argument("--wait", type=float, default=0.0, help="wait up to so many minutes until the card is free")
-    p.add_argument("--memory", type=float, default=0.75, help="part of the card's memory the run may take")
+    p.add_argument("--memory", type=float, default=MEMORY, help="part of the card's memory the run may take")
     p.add_argument("--beside", action="store_true", help="run although another program computes on the card")
     a = p.parse_args()
     assert (a.minutes > 0) != (a.steps > 0), "either --minutes or --steps"

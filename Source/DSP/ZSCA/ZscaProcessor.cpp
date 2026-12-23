@@ -112,6 +112,16 @@ void ZscaProcessor::resetLatencyState() noexcept
     preGain.fill (1.0);
 }
 
+void ZscaProcessor::flush() noexcept
+{
+    if (! prepared)
+        return;
+    limiter.reset();
+    neural.flush();
+    resetLatencyState();
+    safetyBase = limiter.status().safetyClamps;
+}
+
 void ZscaProcessor::reset() noexcept
 {
     for (auto& c : ch)
@@ -144,6 +154,7 @@ void ZscaProcessor::reset() noexcept
     bypassMix = target.bypass ? 1.0 : 0.0;
     listenMix = target.sidechainListen ? 1.0 : 0.0;
     fade = 1.0;
+    refill = 0;
     reconfigurePending = false;
     deltaMix = target.deltaListen != DeltaListen::Off ? 1.0 : 0.0;
     outMeter.reset();
@@ -213,19 +224,25 @@ void ZscaProcessor::keepLatencyFields (ZscaParameters& dst, const ZscaParameters
     dst.neural.quality = src.neural.quality;
 }
 
+ZscaParameters ZscaProcessor::allowed (const ZscaParameters& p) const noexcept
+{
+    auto q = p;
+    q.mode = (static_cast<int> (p.mode) < kNumModes) ? p.mode : ZscaMode::VocalCleanup;
+    q.latencyMode = (static_cast<int> (p.latencyMode) < static_cast<int> (LatencyMode::Count)) ? p.latencyMode : LatencyMode::Standard;
+    q.stereoLink = clamp01 (p.stereoLink);
+    q.lookaheadMs = std::clamp (p.lookaheadMs, 0.0, kMaxLookaheadS * 1000.0);
+    q.limiter.lookaheadMs = std::clamp (p.limiter.lookaheadMs, 0.0, LimiterEngine::kMaxLookaheadS * 1000.0);
+    if (static_cast<int> (p.neural.mode) >= static_cast<int> (NeuralMode::Count) || ! neural.hasModel())
+        q.neural.mode = NeuralMode::Off;
+    // settings that do not matter in the present mode must not cause a change of latency
+    q.neural.lookahead = q.neural.mode == NeuralMode::Live ? std::clamp (p.neural.lookahead, 0, neural::kLiveOptions - 1) : 0;
+    q.neural.quality = q.neural.mode == NeuralMode::Studio ? std::clamp (p.neural.quality, 0, neural::kStudioOptions - 1) : 0;
+    return q;
+}
+
 void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
 {
-    target = p;
-    target.mode = (static_cast<int> (p.mode) < kNumModes) ? p.mode : ZscaMode::VocalCleanup;
-    target.latencyMode = (static_cast<int> (p.latencyMode) < static_cast<int> (LatencyMode::Count)) ? p.latencyMode : LatencyMode::Standard;
-    target.stereoLink = clamp01 (p.stereoLink);
-    target.lookaheadMs = std::clamp (p.lookaheadMs, 0.0, kMaxLookaheadS * 1000.0);
-    target.limiter.lookaheadMs = std::clamp (p.limiter.lookaheadMs, 0.0, LimiterEngine::kMaxLookaheadS * 1000.0);
-    if (static_cast<int> (p.neural.mode) >= static_cast<int> (NeuralMode::Count) || ! neural.hasModel())
-        target.neural.mode = NeuralMode::Off;
-    // settings that do not matter in the present mode must not cause a change of latency
-    target.neural.lookahead = target.neural.mode == NeuralMode::Live ? std::clamp (p.neural.lookahead, 0, neural::kLiveOptions - 1) : 0;
-    target.neural.quality = target.neural.mode == NeuralMode::Studio ? std::clamp (p.neural.quality, 0, neural::kStudioOptions - 1) : 0;
+    target = allowed (p);
     gInTarget = dbToAmplitude (std::clamp (p.inputGainDb, -48.0, 48.0));
     gOutTarget = dbToAmplitude (std::clamp (p.outputGainDb, -48.0, 48.0));
 
@@ -451,8 +468,11 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 resetLatencyState();
                 safetyBase = limiter.status().safetyClamps;
                 reconfigurePending = false;
+                refill = outputLatency; // silent until the emptied delay lines have sound to give
             }
         }
+        else if (refill > 0)
+            --refill;
         else if (fade < 1.0)
         {
             fade = std::min (1.0, fade + fadeStep);

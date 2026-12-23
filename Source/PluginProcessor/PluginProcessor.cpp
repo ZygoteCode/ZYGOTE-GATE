@@ -87,6 +87,11 @@ void ZygoteGateProcessor::prepareToPlay (double sampleRate, int maximumExpectedS
 
 void ZygoteGateProcessor::releaseResources() {}
 
+void ZygoteGateProcessor::reset()
+{
+    zsca.flush(); // the host stops: what is still in the delay lines belongs to the old position
+}
+
 void ZygoteGateProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -167,9 +172,10 @@ void ZygoteGateProcessor::publishMeters() noexcept
 
 void ZygoteGateProcessor::timerCallback()
 {
-    // Latency follows the lookahead / oversampling parameters; reported from the message thread.
-    const int latency = latencyFromDsp.load (std::memory_order_relaxed);
-    if (latency != getLatencySamples())
+    // Latency follows the parameters; reported from the message thread. It comes from the parameters themselves and not from the last block, so
+    // that a mode chosen while the host stands still is known before the next start.
+    const int latency = latencyFromDsp.load (std::memory_order_relaxed) >= 0 ? zsca.latencyFor (reader.read()) : -1;
+    if (latency >= 0 && latency != getLatencySamples())
         setLatencySamples (latency);
     if (++timerTicks % 2 == 0)
         autoController.update();

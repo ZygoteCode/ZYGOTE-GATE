@@ -36,6 +36,7 @@ void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int
     spectra.assign ((std::size_t) maxChannels, std::vector<Spectrum> (kKept, empty));
     level.assign (kKept, std::vector<float> ((std::size_t) (kFineLines + kFineAround + 8), 0.0f));
     tracks.assign ((std::size_t) (kFineLines * kFineTracks), 0.0f);
+    floors.prepare (tracks.size(), fs / (kFineHop * R));
     taps.assign ((std::size_t) (18 * kFineLines), 0.0f);
     tail.assign ((std::size_t) maxChannels, std::vector<float> ((std::size_t) length, 0.0f));
     done.assign ((std::size_t) maxChannels, std::vector<float> ((std::size_t) (kFineHop * R), 0.0f));
@@ -45,8 +46,10 @@ void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int
 
 void NeuralStudio::reset() noexcept
 {
-    begun = false;
+    begun = slept = false;
     newest = frames = 0;
+    wholes.fill (false);
+    floors.reset();
     for (auto& t : tail)
         std::fill (t.begin(), t.end(), 0.0f);
     for (auto& t : done)
@@ -74,7 +77,7 @@ void NeuralStudio::levels (int at) noexcept
     }
 }
 
-void NeuralStudio::tick (const float* sound, const float* const* channels, int count, const NeuralNet& net, int option, const GateWish& wish) noexcept
+void NeuralStudio::tick (const float* sound, const float* const* channels, int count, const NeuralNet& net, int option, const GateWish& wish, bool whole) noexcept
 {
     const int hopSize = kFineHop * R, length = kFineWindow * R;
     for (int c = 0; c < count; ++c)
@@ -88,6 +91,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         return;
     newest = (newest + 1) % kKept;
     needed = kStudioAhead[option] / kFineHop;
+    wholes[(std::size_t) newest] = whole;
     analyse (sound, mono[(std::size_t) newest]);
     levels (newest);
     for (int c = 0; c < count && count > 1; ++c)
@@ -139,6 +143,10 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
     }
 
     // gates of the lines: the same small network for each
+    const bool awake = wholes[(std::size_t) now];
+    if (awake && slept && begun)
+        floors.wake();
+    slept = ! awake;
     const float *L = level[(std::size_t) now].data(), *P = level[(std::size_t) before].data(), *N = level[(std::size_t) after].data();
     double run = 0.0;
     const auto at = [L] (int k) { return L[std::max (k, 0)]; };
@@ -160,8 +168,17 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         float* t = tracks.data() + (std::size_t) (k * kFineTracks);
         const __m128 v = _mm_set1_ps (l), x = begun ? _mm_loadu_ps (t) : v, e = _mm_sub_ps (v, x);
         const __m128 z = logistic4 (_mm_add_ps (_mm_load_ps (g), _mm_mul_ps (_mm_load_ps (q), _mm_max_ps (_mm_set1_ps (-kReach), _mm_min_ps (_mm_set1_ps (kReach), e)))));
-        const __m128 y = _mm_add_ps (x, _mm_mul_ps (z, e));
+        __m128 y = _mm_add_ps (x, _mm_mul_ps (z, e));
+        if (begun && ! awake)
+            y = x; // asleep
         _mm_storeu_ps (t, y);
+        if (awake && floors.active())
+        {
+            for (int i = 0; i < kFineTracks; ++i)
+                if (q[i] < 0.0f)
+                    t[i] = std::max (t[i], floors.least ((std::size_t) (k * kFineTracks + i), l));
+            y = _mm_loadu_ps (t);
+        }
         _mm_store_ps (in, soft4 (_mm_sub_ps (v, y)));
         _mm_store_ps (in + 4, soft4 (_mm_set_ps (L[k + 1] - l, at (k - 1) - l, N[k] - l, P[k] - l)));
         in[8] = soft1 (l - mean);
@@ -185,7 +202,9 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
                 taps[(std::size_t) ((i + j) * n + k)] = y4[j];
         }
     }
-    begun = true;
+    begun = begun || awake; // (it begins anew until the first frame is whole)
+    if (awake)
+        floors.note (tracks.data());
 
     // the sound: gates, the short filter, back to samples
     const __m128 shift = _mm_set1_ps (wish.shift);
@@ -195,7 +214,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         _mm_storeu_ps (share.data() + k, logistic4 (o));
         _mm_storeu_ps (gain.data() + k, exp4 (_mm_mul_ps (_mm_loadu_ps (exponent.data() + k), logLogistic4 (o))));
     }
-    const float open = wish.extra * (1.0f - wish.least), shut = wish.extra * wish.least;
+    const float shut = wish.shut(), open = wish.extra - shut;
     const int slots[3] = { before, now, after };
     for (int c = 0; c < count; ++c)
     {

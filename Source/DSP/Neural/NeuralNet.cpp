@@ -64,6 +64,14 @@ namespace
         return _mm_cvtss_f32 (_mm_add_ss (a, _mm_shuffle_ps (a, a, 1)));
     }
 
+    /** Trackers that fall faster than they rise are floors: they get back what a fade took from them. */
+    inline void restore (float* h, float v, const float* kappa, int n, const FloorMemory& memory, std::size_t at) noexcept
+    {
+        for (int k = 0; k < n; ++k)
+            if (kappa[k] < 0.0f)
+                h[k] = std::max (h[k], memory.least (at + (std::size_t) k, v));
+    }
+
     /** One step of the ballistic cells of a level (decibels): h += sigmoid (rate + kappa limited (v - h)) (v - h). n: a multiple of 4. */
     inline void follow (float* h, float v, const float* rate, const float* kappa, int n, bool start) noexcept
     {
@@ -177,6 +185,8 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         wide.assign ((std::size_t) (kWide * C), 0.0f);
         tracks.assign ((std::size_t) ((kBands + 1) * kTracks), 0.0f);
         steered.assign ((std::size_t) (std::max (1, model->depth - 1) * kBands * kSteered), 0.0f);
+        trackFloors.prepare (tracks.size(), fs / (2.0 * hopSize));
+        steeredFloors.prepare (steered.size(), fs / (2.0 * hopSize));
         every = std::max (1, (2 * kHop - 16) / (kPhases * kParts * model->depth)) * R; // all slices within a step, with a little to spare
         refs.assign ((std::size_t) (kBands * model->references), 0.0f);
         for (auto& o : out)
@@ -189,7 +199,9 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
 void NeuralNet::reset() noexcept
 {
     begun = trunkBegun = settled = gatesBegun = deepBegun = pending = done = false;
-    newest = latest = inUse = 0;
+    newest = latest = inUse = heard = 0;
+    trackFloors.reset();
+    steeredFloors.reset();
     std::fill (gates.begin(), gates.end(), 0.0f);
     presence = {};
 }
@@ -199,6 +211,12 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep, bool
     if (model == nullptr)
         return;
     const int N = kLong * R, S = kShort * R, hopSize = kHop * R, top = 512; // the network was trained up to 24 kHz: 512 lines at any factor
+    if (filled < heard && settled) // there was a digital silence in between
+    {
+        trackFloors.wake();
+        steeredFloors.wake();
+    }
+    heard = filled;
     const auto part = [&] (const std::vector<float>& tail) { return 1.0f / std::max (1.0e-3f, tail[(std::size_t) std::clamp (filled / hopSize, 1, (int) tail.size() - 1)]); };
     const float gainLong = longPower * part (longTail), gainShort = shortPower * part (shortTail);
 
@@ -432,6 +450,8 @@ void NeuralNet::beginStep() noexcept
         const float v = b < kBands ? level[(std::size_t) b] : total;
         float* h = tracks.data() + (std::size_t) (b * kTracks);
         follow (h, v, m.trackRate.data() + (std::size_t) (b * kTracks), m.trackKappa.data() + (std::size_t) (b * kTracks), kTracks, start);
+        if (trackFloors.active())
+            restore (h, v, m.trackKappa.data() + (std::size_t) (b * kTracks), kTracks, trackFloors, (std::size_t) (b * kTracks));
         for (int k = 0; k < kTracks; k += 4)
             _mm_store_ps (in + k, soft4 (_mm_sub_ps (_mm_set1_ps (v), _mm_loadu_ps (h + k))));
         if (b == kBands)
@@ -491,6 +511,8 @@ bool NeuralNet::slice() noexcept
         for (int k = 0; k < kSteered; ++k)
             g[k] += m.steerRate[i][(std::size_t) (b * kSteered + k)];
         follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, fresh);
+        if (steeredFloors.active())
+            restore (t, v, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, steeredFloors, (std::size_t) (((int) i * kBands + b) * kSteered));
         _mm_store_ps (e, soft4 (_mm_sub_ps (_mm_set1_ps (v), _mm_loadu_ps (t))));
         std::copy (t, t + kSteered, refs.begin() + b * m.references + kTracks + (int) i * kSteered);
         m.back[i].add (e, x.data() + (std::size_t) (b * C));
@@ -529,6 +551,8 @@ void NeuralNet::finishStep() noexcept
             o[r + kLiveHeads + k] = 1.15f * kNeper * exp1 (std::clamp (o[r + kLiveHeads + k], -3.0f, 3.0f));
     }
     m.presence.apply (y.data() + (std::size_t) (kBands * C), presence.data());
+    trackFloors.note (tracks.data());
+    steeredFloors.note (steered.data());
     trunkBegun = true;
 }
 
