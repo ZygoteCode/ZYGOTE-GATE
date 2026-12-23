@@ -1,14 +1,24 @@
 """Collects what training reads: flat 48 kHz arrays of 16 bit, opened as memory maps.
 
-    python -m zgml.prepare [extra] [new]        run inside ML/; writes ML/cache/<pool>.npy and .json
+    python -m zgml.prepare [pool ...]        run inside ML/; writes ML/cache/<pool>.npy and .json; no names: all pools
 
-The voices, the singing, half of the noises, the breaths and the rooms were prepared by ZYGOTE REPAIR (same owner, same licence rules, same
-split) and are read from its folder without a copy. `extra` adds the noises that REPAIR left aside because it wanted classes of equal size:
-a gate needs exactly those (keys, doors, chairs, eating). `new` adds collections that were downloaded into ML/data after the owner's
-approval (docs/NEURAL_DATA.md); a collection that is not there is skipped.
+  what the gate has to keep, every recording freed from its own background first (purified):
+    speech   VCTK and TSP: sentences from a studio
+    books    LibriVox: readers in 17 languages
+    avid     50 speakers, each soft, normal, loud and very loud
+    felt     ARCA23K and FSD50K: whispers, shouts, screams, laughter, crying
+    singing  VocalSet
+  what it has to remove:
+    dns      noises of the DNS Challenge 5: doors, keys, fans, chairs, eating
+    sounds   ARCA23K and FSD50K: everything that is neither voice nor instrument
+    notes    the same collections: instruments, what a singer's microphone hears of the band
+    crowds   FSD50K: many people far away, applause
 
-Kept apart for the final figures, never prepared here: a tenth of the noises (by hash of the file name), PTDB-TUG, vocadito, the rooms of the
-ACE challenge."""
+collect.py decides which clip goes where (docs/NEURAL_DATA.md) and has to run first. Archives are read as they were downloaded; what ZYGOTE
+REPAIR collected (same owner, same licence rules) is read from its folder and never changed there.
+
+Pools called `.final` serve the final figures; training never opens them. Nobody who recorded a sound is on two sides of the split, as far as
+the collections name the authors. PTDB-TUG, vocadito and the rooms of the ACE challenge are kept for the final figures as a whole."""
 from __future__ import annotations
 
 import hashlib
@@ -29,101 +39,198 @@ def share(name, parts=100):
     return int(hashlib.md5(name.encode()).hexdigest(), 16) % parts
 
 
-def read(path):
-    import soundfile as sf
-    from scipy.signal import resample_poly
-    x, fs = sf.read(str(path), dtype="float32", always_2d=True)
-    x = x[:, 0]
-    if fs != FS:
-        g = np.gcd(fs, FS)
-        x = resample_poly(x, FS // g, fs // g).astype(np.float32)
-    return x
+SIZE, HOP = 1024, 256
+WINDOW = np.sqrt(np.hanning(SIZE + 1)[:-1]).astype(np.float32)
 
 
-def level(x, rms):
-    return np.clip(x * (0.05 / (rms + 1e-9)) * 32768, -32767, 32767).astype(np.int16)
+def purified(x):
+    """A voice without the background of its recording. Studios hiss, hum and rumble too, 20 to 70 dB below the voice; left in the voice, that
+    would teach the gate to stay open in the pauses. The background is
+      - everything below 45 to 75 Hz, where no voice has a tone;
+      - in every line of the spectrum, the median power of the pauses: moments of 43 ms or more that are 35 dB below the phrases or, in a noisy
+        recording, near its lowest level. A line opens at four times that power. The median, because weak consonants lie in the pauses too.
+    A recording without any pause: the level that a tenth of the frames do not reach, at least 30 dB below the loud ones, since nothing else
+    tells a held note from a hum."""
+    from scipy.fft import irfft, next_fast_len, rfft
+    from scipy.ndimage import minimum_filter1d, uniform_filter
+    n = next_fast_len(len(x) + 4096, real=True)
+    f = np.linspace(0, FS / 2, n // 2 + 1, dtype=np.float32)
+    y = irfft(rfft(x.astype(np.float32), n) * (0.5 - 0.5 * np.cos(np.pi * np.clip((f - 45) / 30, 0, 1))), n)[: len(x)].astype(np.float32)
+    p = np.pad(y, (SIZE - HOP, SIZE))
+    k = (len(p) - SIZE) // HOP + 1
+    X = rfft(np.lib.stride_tricks.sliding_window_view(p, SIZE)[::HOP][:k] * WINDOW, axis=1)
+    P = X.real ** 2 + X.imag ** 2
+    e = P[:, 3:200].sum(1)                                                                   # 140 Hz to 9.4 kHz
+    if e.max() <= 0:
+        return np.zeros_like(y)
+    P = uniform_filter(P, (5, 3), mode="nearest")
+    loud = e[e > e.max() * 1e-3].mean()
+    rest = minimum_filter1d((e <= np.clip(4 * np.quantile(e, 0.05), loud * 10 ** -3.5, loud * 10 ** -2.5)).astype(np.uint8), 9, mode="nearest")
+    rest = np.flatnonzero(rest)
+    if len(rest) >= 12:
+        floor = 1.15 * np.median(P[rest[:: max(1, len(rest) // 1500)]], 0)
+    else:
+        low, high = np.quantile(P[:: max(1, k // 1500)], [0.1, 0.95], axis=0)
+        floor = np.minimum(low, high * 1e-3)
+    X *= np.sqrt(np.maximum(0, 1 - 4 * floor / np.maximum(P, 1e-20)))
+    out = np.zeros(k * HOP + SIZE, np.float32)
+    for j in range(4):
+        part = (irfft(X[j::4], SIZE, axis=1).astype(np.float32) * WINDOW).ravel()
+        out[j * HOP: j * HOP + len(part)] += part
+    return out[SIZE - HOP: SIZE - HOP + len(x)] / 2
 
 
-def sound(path):
-    try:
-        x = read(path)
-    except Exception:
-        return None
-    r = float(np.sqrt(np.mean(x ** 2))) if len(x) else 0.0
-    return None if len(x) < FS or r < 1e-4 else level(x, r)
-
-
-def voice(path):
-    """One recording, silence at the ends cut to 0.15 s, loud parts at -26 dBFS."""
-    try:
-        x = read(path)
-    except Exception:
-        return None
+def inside(x):
+    """Where a recording begins and ends without the silence at its ends, of which 0.15 s stay."""
     n = 960
     c = np.cumsum(np.r_[np.zeros(n // 2 + 1), x.astype(np.float64) ** 2, np.zeros(n // 2)])
     e = (c[n:] - c[:-n])[: len(x)] / n
     on = np.flatnonzero(e > e.max() * 1e-4) if len(e) else []
-    if len(on) < FS // 2:
+    return (max(0, on[0] - 7200), min(len(x), on[-1] + 7200)) if len(on) >= FS // 4 else None
+
+
+def tone(job):
+    """A clip of a sound: its loud parts at -26 dBFS, but never beyond full scale (a knock is short and high); short ends faded. Short clips are
+    followed by a pause, so that single events stay single."""
+    from .collect import decode
+    from scipy.signal import resample_poly
+    where, name, seed = job[:3]
+    try:
+        x, fs = decode(where, name)
+    except Exception:
         return None
-    a, b = max(0, on[0] - 7200), on[-1] + 7200
-    e = e[a:b]
-    return level(x[a:b], float(np.sqrt(np.mean(e[e > e.max() * 1e-3]))))
+    x = x.mean(1)
+    if fs != FS:
+        g = np.gcd(fs, FS)
+        x = resample_poly(x, FS // g, fs // g).astype(np.float32)
+    x = x[: 40 * FS] - float(np.mean(x[: 40 * FS]))
+    if len(x) < FS // 8 or not np.isfinite(x).all():
+        return None
+    if job[3:] == ("voice",):
+        x = purified(x)
+    n = 480
+    e = np.sqrt((x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1))
+    if e.max() < 1e-5:
+        return None
+    loud = float(np.sqrt((e[e > e.max() * 10 ** -1.5] ** 2).mean()))
+    x = x * min(0.05 / loud, 0.97 / float(np.abs(x).max()))
+    r = np.linspace(0, 1, 240, dtype=np.float32)
+    x[:240] *= r
+    x[-240:] *= r[::-1]
+    rest = int(np.random.default_rng(seed).uniform(0.1, 1.2) * FS) if len(x) < 5 * FS else 0
+    return np.clip(np.pad(x, (0, rest)) * 32768, -32767, 32767).astype(np.int16)
 
 
-def noise_class(p):
-    return p.name.split("_Freesound")[0].rstrip("0123456789_")
+def spoken(job):
+    """Recordings of one speaker of AVID, one after the other: silence at the ends cut, one gain for the speaker, so that soft and very loud
+    phrases (18 dB apart) keep their distance: a gate that knows only level phrases closes on the soft ones."""
+    from .collect import decode
+    from scipy.signal import resample_poly
+    where, names, gain = job
+    out = []
+    for name in names:
+        x, fs = decode(where, name)
+        g = np.gcd(fs, FS)
+        x = resample_poly(x[:, 0], FS // g, fs // g).astype(np.float32)
+        ends = inside(x)
+        if ends is None:
+            continue
+        x = purified(x[ends[0]: ends[1]]) * gain
+        r = np.linspace(0, 1, 240, dtype=np.float32)
+        x[:240] *= r
+        x[-240:] *= r[::-1]
+        out.append(np.clip(x * 32768, -32767, 32767).astype(np.int16))
+    return np.concatenate(out) if out else None
 
 
-def extra():
-    """The files of the two DNS 5 parts that are not in REPAIR's noise pool and not held out."""
-    files = [p for part in ("dns5_freesound", "dns5_freesound_1") for p in (REPAIR / "data" / part).rglob("*.wav") if share(p.name, 10) != 0]
-    files.sort(key=lambda p: share(p.name, 1 << 30))
-    count, rest = {}, []
-    for p in files:
-        k = noise_class(p)
-        if k in ("breath_spit", "mislabeled_munching"):
-            continue                                          # breaths belong to the voice
-        count[k] = count.get(k, 0) + (k != "munching")
-        if k == "munching" or 900 < count[k] <= 900 + {"door": 1100}.get(k, 10 ** 6):
-            rest.append(p)
-    source = "DNS Challenge 5, Freesound part (CC0 1.0), files not used by ZYGOTE REPAIR"
-    yield "extra.train", sound, [p for p in rest if share(p.name, 13) != 5], source
-    yield "extra.valid", sound, [p for p in rest if share(p.name, 13) == 5][:80], source
+def again(job):
+    """A recording out of a pool of ZYGOTE REPAIR (levels and cuts are its own), freed from its background."""
+    path, a, b = job
+    x = purified(np.load(path, mmap_mode="r")[a: b].astype(np.float32) / 32768)
+    r = np.linspace(0, 1, min(240, len(x) // 2), dtype=np.float32)
+    x[: len(r)] *= r
+    x[len(x) - len(r):] *= r[::-1]
+    return np.clip(x * 32768, -32767, 32767).astype(np.int16)
 
 
-def new():
-    """Collections fetched after approval, unpacked below ML/data/<name>."""
-    d = DATA / "avid"
-    if d.exists():
-        f = sorted(d.rglob("*.wav"))
-        yield "avid.train", voice, f, "AVID (CC BY 4.0)"
-    d = DATA / "thorsten_emotional"
-    if d.exists():
-        yield "thorsten.train", voice, sorted(d.rglob("*.wav")) + sorted(d.rglob("*.flac")), "Thorsten-Voice emotional (CC0 1.0)"
-    d = DATA / "arca23k"
-    if d.exists():
-        wanted = json.loads((d / "selected.json").read_text(encoding="utf-8"))   # clips under CC0 or CC BY without voices
-        f = [p for p in sorted(d.rglob("*.wav")) if p.stem in wanted]
-        yield "arca.train", sound, [p for p in f if share(p.name, 10) != 0 and share(p.name, 13) != 5], "ARCA23K, clips under CC0 and CC BY 4.0"
-        yield "arca.valid", sound, [p for p in f if share(p.name, 10) != 0 and share(p.name, 13) == 5][:400], "ARCA23K, clips under CC0 and CC BY 4.0"
+def pools():
+    """(name, conversion, jobs, source) of every pool."""
+    from . import collect as C
+    mix = lambda name: share(name, 1 << 30)                                                  # an order that depends on nothing but the name
+    rows, role = C.choose()
+    author = {k: r["author"] for k, r in rows.items()}
+    files = [p for part in ("dns5_freesound", "dns5_freesound_1") for p in (REPAIR / "data" / part).rglob("*.wav")]
+    count, jobs = {}, {}
+    for p in sorted(files, key=lambda p: mix(p.name)):
+        c, number = p.name.split("_Freesound")[0].rstrip("0123456789_"), C.number_of(p)
+        split = C.split_of(author.get(number, number))
+        count[split, c] = count.get((split, c), 0) + 1
+        if c not in ("breath_spit", "mislabeled_munching") and count[split, c] <= {"train": 2000}.get(split, 60):      # breaths belong to the voice; 5640 doors are too many
+            jobs.setdefault(split, []).append((None, str(p), mix(p.name)))
+    for split in ("train", "valid", "final"):
+        yield f"dns.{split}", tone, jobs[split], "DNS Challenge 5, Freesound part (CC0 1.0)"
+    for name, kind, source in (("sounds", "sound", "ARCA23K (CC0 1.0, CC BY 3.0) and FSD50K (CC0 1.0)"), ("notes", "music", "ARCA23K (CC0 1.0, CC BY 3.0) and FSD50K (CC0 1.0), instruments"),
+                               ("crowds", "crowd", "FSD50K (CC0 1.0), crowds and applause"), ("felt", "felt", "ARCA23K (CC0 1.0, CC BY 3.0) and FSD50K (CC0 1.0): whispers, shouts, screams, laughter, crying")):
+        for split in ("train", "valid", "final"):
+            jobs = [(*C.place(rows[k]), int(k), *(("voice",) if kind == "felt" else ())) for k in sorted(rows, key=mix) if role[k] == kind and rows[k]["split"] == split]
+            yield f"{name}.{split}", tone, jobs, source + "; docs/data/sounds_used.csv"
+    if (CACHE / "avid.json").exists():
+        rows = json.loads((CACHE / "avid.json").read_text(encoding="utf-8"))
+        rows = {n: r for n, r in rows.items() if r["rate"] >= 44100 and r["peak"] < 0.999}   # a few files are clipped or have half the band
+        path = next(C.AVID.glob("Repositoty*.zip"))
+        for split in ("train", "valid", "final"):
+            jobs = []
+            for p in sorted({r["speaker"] for r in rows.values() if r["split"] == split}, key=lambda p: mix(f"avid{p}")):
+                mine = sorted((n for n, r in rows.items() if r["speaker"] == p), key=mix)            # soft and loud in any order
+                gain = min(0.05 / float(np.median([rows[n]["loud"] for n in mine if rows[n]["force"] == "normal"])), 0.97 / max(rows[n]["peak"] for n in mine))
+                jobs += [(path, [rows[n]["where"] for n in mine[i: i + 16]], gain) for i in range(0, len(mine), 16)]
+            yield f"avid.{split}", spoken, jobs, "AVID, Aalto Vocal Intensity Database (CC BY 4.0)"
+    for name in ("speech", "singing", "books"):
+        for split in ("train", "valid", "final"):
+            path = REPAIR / "cache" / f"{name}.{split}.npy"
+            if path.exists():
+                info = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+                yield f"{name}.{split}", again, [(str(path), a, b) for a, b in zip(info["starts"][:-1], info["starts"][1:])], info["source"]
+
+
+class Flat:
+    """Writes one long array of 16 bit piece by piece, so that a pool of any length needs no memory. It gets its name when it is complete."""
+
+    def __init__(self, path):
+        self.path, self.n = path, 0
+        self.f = open(path.with_suffix(".part"), "wb")
+        self.f.write(self._head())
+
+    def _head(self):
+        return b"\x93NUMPY\x01\x00" + (118).to_bytes(2, "little") + ("{'descr': '<i2', 'fortran_order': False, 'shape': (%d,), }" % self.n).ljust(117).encode() + b"\n"
+
+    def add(self, x):
+        self.f.write(x.astype("<i2").tobytes())
+        self.n += len(x)
+
+    def close(self):
+        self.f.seek(0)
+        self.f.write(self._head())
+        self.f.close()
+        self.path.with_suffix(".part").replace(self.path)
 
 
 def main():
+    """Arguments: names of pools (sounds or sounds.train); none: all."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    jobs = [j for name in (sys.argv[1:] or ["extra", "new"]) for j in {"extra": extra, "new": new}[name]()]
-    with ProcessPoolExecutor(4) as pool:
-        for name, convert, files, source in jobs:
-            parts = [a for a in pool.map(convert, files, chunksize=16) if a is not None]
-            if not parts:
-                print(f"{name}: nothing found", flush=True)
+    only = sys.argv[1:]
+    with ProcessPoolExecutor(3) as pool:
+        for name, convert, jobs, source in pools():
+            if (only and name not in only and name.split(".")[0] not in only) or not jobs:
                 continue
-            starts = np.cumsum([0] + [len(a) for a in parts])
-            x = np.lib.format.open_memmap(CACHE / f"{name}.npy", "w+", np.int16, (int(starts[-1]),))
-            for a, s in zip(parts, starts):
-                x[s: s + len(a)] = a
-            x.flush()
-            (CACHE / f"{name}.json").write_text(json.dumps({"source": source, "files": len(parts), "hours": round(starts[-1] / FS / 3600, 3)}), encoding="utf-8")
-            print(f"{name}: {len(parts)} files, {starts[-1] / FS / 3600:.2f} h, {source}", flush=True)
+            out, used, size = Flat(CACHE / f"{name}.npy"), 0, [len(j[1]) if convert is spoken else 1 for j in jobs]
+            for a, k in zip(pool.map(convert, jobs, chunksize=8), size):
+                if a is not None:
+                    out.add(a)
+                    used += k
+            out.close()
+            (CACHE / f"{name}.json").write_text(json.dumps({"source": source, "files": used, "hours": round(out.n / FS / 3600, 3)}), encoding="utf-8")
+            print(f"{name}: {used} of {sum(size)} files, {out.n / FS / 3600:.2f} h, {source}", flush=True)
 
 
 if __name__ == "__main__":

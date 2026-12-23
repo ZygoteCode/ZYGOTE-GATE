@@ -28,20 +28,19 @@ class Pool:
     def __init__(self, names, slices, device, seed=0, hold=6, renew=True):
         self.device, self.slices = device, slices
         self.files, self.info = [], []
-        for n in names:
-            folder = next((f for f in (CACHE, REPAIR / "cache") if (f / f"{n}.npy").exists()), None)
-            if folder is None:
-                continue
-            self.files.append(np.load(folder / f"{n}.npy", mmap_mode="r"))
-            info = json.loads((folder / f"{n}.json").read_text())
-            self.info.append({"pool": n, "hours": round(info["hours"], 2), "files": info["files"], "source": info["source"]})
-        assert self.files, f"none of {names} is prepared"
+        for n, weight in names.items():
+            path = CACHE / f"{n}.npy"
+            if not path.exists():
+                raise FileNotFoundError(f"{path.name} is missing: python -m zgml.prepare {n}")
+            self.files.append(np.load(path, mmap_mode="r"))
+            info = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+            self.info.append({"pool": n, "share": weight, "hours": round(info["hours"], 2), "files": info["files"], "source": info["source"]})
         self.rng = np.random.default_rng(seed)
-        size = np.array([len(f) for f in self.files], dtype=float)
-        self.share = size ** 0.7 / (size ** 0.7).sum()                       # small collections a little more often than their size
+        size = np.array([len(f) for f in self.files])
+        self.share = np.array([i["share"] for i in self.info]) / sum(i["share"] for i in self.info)
         self.data = torch.empty(slices, SLICE, dtype=torch.int16, device=device)
-        for i in range(slices):
-            self.data[i] = torch.from_numpy(self._piece()).to(device)
+        for i in range(slices):                                                 # at first every pool gets its share exactly
+            self.data[i] = torch.from_numpy(self._piece((i + 0.5) / slices)).to(device)
         self.turn, self.busy = 0, []
         self.free, self.ready = queue.Queue(), queue.Queue()
         self.live = renew and device.type == "cuda" and slices * SLICE < size.sum()   # (its thread keeps the pool alive to the end of the program)
@@ -50,8 +49,8 @@ class Pool:
                 self.free.put(torch.empty(SLICE, dtype=torch.int16, pin_memory=True))
             threading.Thread(target=self._work, daemon=True).start()
 
-    def _piece(self):
-        f = self.files[self.rng.choice(len(self.files), p=self.share)]
+    def _piece(self, u=None):
+        f = self.files[min(len(self.files) - 1, int(np.searchsorted(np.cumsum(self.share), self.rng.random() if u is None else u)))]
         if len(f) <= SLICE:
             return np.resize(np.asarray(f), SLICE)
         a = int(self.rng.integers(0, len(f) - SLICE))
@@ -115,8 +114,11 @@ def rms(x):
     return x.pow(2).mean(-1, keepdim=True).sqrt().clamp(min=1e-6)
 
 
-VOICES, SINGING = ("speech", "avid", "thorsten"), ("singing",)
-NOISES = ("noise", "extra", "arca")
+# How often a piece comes from which pool of ML/cache (prepare.py). The books are the largest collection (34 h, 510 readers, 17 languages), but they
+# are MP3 files from microphones at home, cut at 20 kHz or lower: voices from a studio stay in the majority.
+VOICES = {"speech": 0.30, "avid": 0.27, "books": 0.36, "felt": 0.07}
+SINGING = {"singing": 1.0}
+NOISES = {"dns": 0.32, "sounds": 0.48, "crowds": 0.05, "notes": 0.15}
 
 
 class Scenes:
@@ -124,12 +126,13 @@ class Scenes:
         self.device = torch.device(device)
         self.g = torch.Generator(self.device).manual_seed(seed)
         self.r = np.random.default_rng(seed + 1)
-        k = 8 if small or split == "valid" else 48
-        pool = lambda names, n, s: Pool([f"{x}.{split}" for x in names], n, self.device, seed + s, renew=split == "train")
+        k = 8 if small else 24 if split == "valid" else 48
+        pool = lambda names, n, s: Pool({f"{x}.{split}": w for x, w in names.items()}, n, self.device, seed + s, renew=split == "train")
         self.speech, self.singing, self.noise = pool(VOICES, k, 2), pool(SINGING, k // 2, 3), pool(NOISES, k, 4)
         cache = REPAIR / "cache"
         self.breaths = torch.from_numpy(np.load(cache / "breaths.train.npy", mmap_mode="r")[:: 8 if small else 2].copy()).to(self.device)
-        self.rooms = torch.from_numpy(np.load(cache / f"rooms.{split}.npy")).to(self.device)
+        spaces = cache / f"spaces.{split}.npy"                                          # eight collections of measured rooms and many computed ones
+        self.rooms = np.load(spaces if spaces.exists() else cache / f"rooms.{split}.npy", mmap_mode="r")
         self.bank = torch.cat([self.responses(8) for _ in range(4 if small else 32)])        # rooms in store; some are renewed at every step
         self.turn, self.store = 0, None
 
@@ -165,7 +168,6 @@ class Scenes:
         sung = sum(self.r.random() < 0.28 for _ in range(b))
         x = torch.cat([p.varied(k, n, self.g) for p, k in ((self.speech, b - sung), (self.singing, sung)) if k])
         x = x / loudness(x) * 0.05
-        x, own = self.purified(x)
         i = self.some(0.16, b)
         if len(i):  # whispering (half of them), breathy voices, robots
             robot = self.u(0, 1, len(i), 1) < 0.22
@@ -177,7 +179,7 @@ class Scenes:
             breath = breath.index_copy(0, i, self.breathing(x[i]))
         i = self.some(0.06, b)
         if len(i):  # two people: both are wanted
-            y = self.purified(self.speech.varied(len(i), n, self.g))[0]
+            y = self.speech.varied(len(i), n, self.g)
             x = x.index_add(0, i, y / loudness(y) * 0.05 * self.db(-8, 1, len(i), 1))
         t = torch.arange(n, device=self.device) / FS
         i = self.some(0.55, b)
@@ -185,7 +187,7 @@ class Scenes:
             if len(i):
                 a, long = self.u(-0.5, n / FS, len(i), 1), self.u(0.5, 4.0, len(i), 1)
                 stop = 1 - torch.clamp((t - a) / 0.03, 0, 1) * torch.clamp((a + long - t) / 0.03, 0, 1)
-                x, own = x.index_copy(0, i, x[i] * stop), own.index_copy(0, i, own[i] * stop)
+                x = x.index_copy(0, i, x[i] * stop)
         i = self.some(0.4, b)
         if len(i):  # phrases of different loudness
             k = max(2, round(n / FS / 1.5))
@@ -195,26 +197,11 @@ class Scenes:
         if len(i):  # an overdriven microphone
             top = x[i].abs().amax(1, keepdim=True).clamp(min=1e-4) * self.u(0.15, 0.7, len(i), 1)
             x = x.index_copy(0, i, top * torch.tanh(x[i] / top))
-        curve = self.curve(b, 5.0)
-        x, own = self.zero_phase(x, curve), self.zero_phase(own, curve)
+        x = self.colour(x, 5.0)
         i = self.some(0.35, b)
         if len(i):  # a room belongs to the voice: its tail must not be cut
             x = x.index_copy(0, i, convolve(x[i], self.room(len(i))))
-        return x, breath, own
-
-    def purified(self, x, size=1024, hop=256):
-        """(voice without the background of its recording, that background). Studio recordings hiss too, 50 to 70 dB below the voice. Left in
-        the voice it would teach the gate to stay open in the pauses. Floor of a line: the level that 15 % of the frames do not reach, but at
-        least 25 dB below the loud ones (a held note has no quiet frames and is no background)."""
-        w = torch.hann_window(size, device=self.device).sqrt()
-        X = torch.stft(x, size, hop, window=w, center=True, return_complex=True)
-        P = torch.nn.functional.avg_pool2d((X.real ** 2 + X.imag ** 2)[:, None], (3, 5), 1, (1, 2), count_include_pad=False)[:, 0]
-        order = P.sort(2).values
-        k = P.shape[2]
-        floor = torch.minimum(order[..., int(0.15 * k)], order[..., int(0.95 * k)] * 10 ** -2.5)[..., None]
-        g = (1 - 4 * floor / P.clamp(min=1e-20)).clamp(min=0).sqrt()
-        y = torch.istft(X * g, size, hop, window=w, center=True, length=x.shape[1])
-        return y, x - y
+        return x, breath
 
     def breathing(self, x):
         """Recorded breaths in the gaps between the words, 10 to 32 dB below them."""
@@ -283,8 +270,8 @@ class Scenes:
     def room(self, b):
         return self.bank[torch.randint(0, len(self.bank), (b,), device=self.device, generator=self.g)]
 
-    def responses(self, b, measured=0.45):
-        """Rooms: measured ones, and synthetic ones whose highs decay faster."""
+    def responses(self, b, stored=0.7):
+        """Rooms: measured or computed ones from the disk with their tails at another level, and noise whose highs decay faster."""
         n = self.rooms.shape[1]
         t = torch.arange(n, device=self.device) / FS
         t60, split = self.u(0.15, 1.4, b, 1), self.u(0.35, 1.0, b, 1)
@@ -298,9 +285,10 @@ class Scenes:
         norm = lambda v: v / v.pow(2).sum(1, keepdim=True).sqrt().clamp(min=1e-6)
         h = torch.roll(norm(norm(tail) + 0.6 * norm(k)) * self.db(-12, 6, b, 1), 48, 1)
         h[:, 48] += 1.0
-        m = self.rooms[torch.randint(0, len(self.rooms), (b,), device=self.device, generator=self.g)].clone()
+        m = torch.from_numpy(self.rooms[np.sort(self.r.integers(0, len(self.rooms), b))].astype(np.float16))
+        m = (m.pin_memory() if self.device.type == "cuda" else m).to(self.device, non_blocking=True).float()
         m[:, 48 + 120:] *= self.db(-12, 6, b, 1)
-        return torch.where(self.u(0, 1, b, 1) < measured, m, h)
+        return torch.where(self.u(0, 1, b, 1) < stored, m, h)
 
     # ---- noises, every one of unit power
     def recorded(self, b, n):
@@ -384,8 +372,8 @@ class Scenes:
         calls, each time in other pairs and at another ratio."""
         if self.store is None or self.store["left"] == 0 or self.store["voice"].shape[1] != n or self.store["voice"].shape[0] < b:
             whole = b * (1 if times == 1 else 2)
-            s, breath, own = self.voice(whole, n)
-            self.store = {"voice": s, "breath": breath, "own": own, "loud": loudness(s), "noise": self.noises(whole, n), "left": times * whole // b, "at": 0}
+            s, breath = self.voice(whole, n)
+            self.store = {"voice": s, "breath": breath, "loud": loudness(s), "noise": self.noises(whole, n), "left": times * whole // b, "at": 0}
         k = self.store
         whole = k["voice"].shape[0]
         if k["at"] % whole == 0:                                                               # everybody had a turn: other pairs
@@ -393,11 +381,11 @@ class Scenes:
         i, j = k["pairs"][:, k["at"] % whole: k["at"] % whole + b]
         k["at"] += b
         k["left"] -= 1
-        s, breath, own, loud, v = k["voice"][i], k["breath"][i], k["own"][i], k["loud"][i], k["noise"][j]
+        s, breath, loud, v = k["voice"][i], k["breath"][i], k["loud"][i], k["noise"][j]
         alone = (self.u(0, 1, b, 1) >= 0.04).float()                                           # sometimes there is nobody at all
-        s, breath, own = s * alone, breath * alone, own * alone
+        s, breath = s * alone, breath * alone
         snr = torch.where(self.u(0, 1, b, 1) < 0.08, self.u(50, 80, b, 1), self.u(-3, 45, b, 1))   # one in twelve is nearly clean
-        v = v * loud * 10 ** (-snr / 20) + own
+        v = v * loud * 10 ** (-snr / 20)
         i = self.some(0.2, b)
         if len(i):                                                                            # recordings whose band ends early
             f = torch.linspace(0, FS / 2, 1025, device=self.device)[None]
