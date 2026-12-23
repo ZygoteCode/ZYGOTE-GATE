@@ -284,6 +284,34 @@ TEST_CASE ("Neural: the filter has the gains it was asked for, whatever its dela
         }
 }
 
+TEST_CASE ("Neural: a start in the middle of a noise is as good as a start with a full window", "[neural]")
+{
+    // The first windows hold a few samples only. What the network concludes from them must not remain: a floor that begins too low rises slowly.
+    const auto model = testModel();
+    const auto x = noise (48000, 0.02, 9);
+    std::array<std::vector<float>, 2> odds;
+    for (int k = 0; k < 2; ++k)
+    {
+        NeuralStage stage;
+        stage.setModel (model);
+        stage.prepare (48000.0, 1);
+        stage.set (settingsFor (NeuralMode::Live, 1));
+        if (k == 1)
+            stage.beginAfter (8); // the first step then hears the very window that ends the start of the other one
+        for (std::size_t i = 0; i < 128 * 40; ++i)
+        {
+            double v = x[i];
+            stage.process (&v, 1);
+        }
+        odds[(std::size_t) k].assign (stage.network().odds (1), stage.network().odds (1) + neural::kBands);
+    }
+    double worst = 0.0;
+    for (std::size_t b = 0; b < odds[0].size(); ++b)
+        worst = std::max (worst, (double) std::abs (odds[0][b] - odds[1][b]));
+    std::printf ("start in the middle of a noise: odds after 0.1 s differ by %.3f at most\n", worst);
+    CHECK (worst < 0.05); // (only the level one hop before the start is known in one case and not in the other)
+}
+
 TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the reported latency", "[neural]")
 {
     const auto model = testModel();

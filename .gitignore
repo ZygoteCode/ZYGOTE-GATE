@@ -29,6 +29,7 @@ __pycache__/
 /ML/cache/
 /ML/data/
 /ML/runs/
+/ML/exports/
 
 # Notes about other products: not for the repository
 /docs/private/

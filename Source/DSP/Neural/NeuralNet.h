@@ -33,7 +33,8 @@ public:
     [[nodiscard]] static int factorFor (double sampleRate) noexcept { return std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4) == 3 ? 4 : std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4); }
 
     /** sound: the newest 1024 R samples, newest last. filled: how many of the newest ones follow a digital silence (or a start); the level of a
-        window that is not yet full is corrected for the part that is missing. trunk: whether the trunk takes a step now; deep: whether the
+        window that is not yet full is corrected for the part that is missing. At a start the network begins anew with every step until the first
+        window is full, as in training: a noise floor that begins with a bad guess takes many seconds to recover. trunk: whether the trunk takes a step now; deep: whether the
         blocks of STUDIO follow it. */
     void hop (const float* sound, int filled, bool trunk, bool deep = false) noexcept;
     /** STUDIO begins, or begins again: its blocks forget what they heard before. */
@@ -81,7 +82,7 @@ private:
     int latest = 0, inUse = 0;                                                      // which of them is the newest, and which one sets the gates
     std::vector<float> gates;
     std::array<float, 8> presence {};
-    bool begun = false, trunkBegun = false, gatesBegun = false, deepBegun = false;
+    bool begun = false, trunkBegun = false, settled = false, gatesBegun = false, deepBegun = false; // settled: began with a full window
 };
 
 } // namespace zygote::dsp

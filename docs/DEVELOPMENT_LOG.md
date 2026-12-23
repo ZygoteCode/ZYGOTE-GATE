@@ -219,3 +219,6 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
 - Nota di metodo: il rendering di otto prodotti altrui sull'esame intero è stato un errore di misura del lavoro (42 minuti); ne bastavano quattro, e sono stati fermati lì.
 - **Motore C++ portato alla versione 2** prima delle prove, non dopo: uguale al codice di addestramento entro 2·10⁻⁷ al primo confronto. Mettere le due versioni fianco a fianco ha trovato un
   errore nell'addestramento: il filtro corto di STUDIO non si riduceva quando un gate lascia passare un fondo (nel plug-in sì).
+- **Prova di tutta la catena con la rete non addestrata**: esportazione, motore del plug-in, esame, voti. Ha trovato un difetto del plug-in: all'avvio i rilevatori del fondo partivano da una finestra
+  piena per un ottavo, e un fondo che parte troppo basso impiega più di 10 secondi a risalire (scena 81: rumore a −25 dB invece di −30). Ora la rete riparte a ogni passo finché la prima finestra
+  non è piena, come in addestramento. La prova nuova lo misura: 0,04 di differenza, prima 2,1.

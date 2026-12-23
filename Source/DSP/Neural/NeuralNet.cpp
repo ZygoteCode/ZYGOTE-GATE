@@ -186,7 +186,7 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
 
 void NeuralNet::reset() noexcept
 {
-    begun = trunkBegun = gatesBegun = deepBegun = false;
+    begun = trunkBegun = settled = gatesBegun = deepBegun = false;
     newest = latest = inUse = 0;
     std::fill (gates.begin(), gates.end(), 0.0f);
     presence = {};
@@ -253,7 +253,7 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
             sum += p;
         const float before = total;
         total = db1 (sum);
-        side[(std::size_t) (kLines + kLags + kTracks)] = trunkBegun ? soft1 (total - before) : 0.0f;
+        side[(std::size_t) (kLines + kLags + kTracks)] = settled ? soft1 (total - before) : 0.0f;
 
         // detail of the lowest lines: decibels over the mean of the neighbours
         alignas (16) float d[kLines + 2 * kSmooth + 8];
@@ -289,6 +289,7 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
         for (int i = 0; i < kLags; ++i)
             side[(std::size_t) (kLines + i)] = scale * *std::max_element (correlation.begin() + lagEdge[(std::size_t) i], correlation.begin() + lagEdge[(std::size_t) i + 1]);
         step (deep);
+        settled = settled || filled >= N;
     }
     if (! trunkBegun)
         return;
@@ -309,7 +310,7 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
             const float e = v - s;
             s += logistic1 (h[2 * kLiveOptions + o] + model->fall[(std::size_t) (b * kLiveOptions + o)] * std::clamp (e, kFallLow, kFallHigh)) * e;
         }
-    gatesBegun = true;
+    gatesBegun = settled;
 }
 
 void NeuralNet::turn (std::size_t between) noexcept
@@ -399,7 +400,7 @@ void NeuralNet::block (const NeuralModel::Block& b, float* cells, bool start) no
 void NeuralNet::step (bool deep) noexcept
 {
     const auto& m = *model;
-    const bool start = ! trunkBegun;
+    const bool start = ! settled;
     const auto& now = quick[(std::size_t) newest];
     const auto& last = quick[(std::size_t) ((newest + (int) quick.size() - 1) % (int) quick.size())];
     // trackers of the bands and of the whole; everything after them sees differences only
@@ -496,7 +497,7 @@ void NeuralNet::step (bool deep) noexcept
     for (std::size_t i = depth; i < m.blocks.size(); ++i)
     {
         turn (i - 1);
-        block (m.blocks[i], cell.data() + i * x.size(), ! deepBegun);
+        block (m.blocks[i], cell.data() + i * x.size(), start || ! deepBegun);
     }
     unitTokens();
     std::copy (y.begin(), y.end(), deepest.begin());

@@ -1,11 +1,13 @@
-"""The present gate, without a network, on the exam of the neural gate (ML/zgml/exam.py): how much does a network have to add?
+"""Our own engine on the exam of the neural gate (ML/zgml/exam.py).
 
-Every preset for noisy voices is rendered over the 108 scenes with the limiter off; the threshold is what the preset does by itself (relative to the
-noise floor it finds). Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`.
+    python run_neural_exam.py [preset file name part ...]            the gate without a network: how much does a network have to add?
+    python run_neural_exam.py --model ML/exports/gate.zgn            a network in the engine of the plug-in, LIVE without delay and with 2.7 ms, and STUDIO
 
-usage: python run_neural_exam.py [preset file name part ...]"""
+Every preset for noisy voices is rendered with the limiter off; the threshold is what the preset does by itself (relative to the noise floor it finds).
+Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`. --every 3: only every third scene (score with --quick)."""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -20,21 +22,30 @@ from zg import render  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 EXAM, FS = ROOT / "ML" / "cache" / "exam", 48000
 DEFAULT = ("background-noise-control", "laptop-microphone-rescue", "voice-focus-podcast")
+ALONE = {"gate.on": 0, "exp.on": 0, "lim.on": 0, "outputSafe": 0, "neural.range": 60}
+NEURAL = {"live0": {"neural.mode": "Live", "neural.lookahead": 0}, "live1": {"neural.mode": "Live", "neural.lookahead": 1}, "studio0": {"neural.mode": "Studio", "neural.quality": 0}}
 
 
 def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("presets", nargs="*", default=DEFAULT)
+    p.add_argument("--model", type=Path)
+    p.add_argument("--every", type=int, default=1)
+    a = p.parse_args()
+    if a.model:
+        jobs = {f"net_{a.model.stem}_{k}": {**ALONE, **s} for k, s in NEURAL.items()}
+    else:
+        files = sorted((ROOT / "Presets").rglob("*.json"))
+        jobs = {f"dsp_{part}": settings_for(json.loads(next(f for f in files if part in f.stem).read_text(encoding="utf-8"))) for part in a.presets}
     x = np.load(EXAM / "mix.npy", mmap_mode="r")
-    files = sorted((ROOT / "Presets").rglob("*.json"))
-    for part in sys.argv[1:] or DEFAULT:
-        f = next(p for p in files if part in p.stem)
-        s = settings_for(json.loads(f.read_text(encoding="utf-8")))
-        out = np.lib.format.open_memmap(EXAM / "out" / f"dsp_{part}.npy", "w+", np.float32, x.shape)
+    for name, settings in jobs.items():
+        out = np.lib.format.open_memmap(EXAM / "out" / f"{name}.npy", "w+", np.float32, x.shape)
 
         def one(i):
-            out[i] = render.render("zsca", np.array(x[i])[None], FS, s, columns=["gate_gain"]).output[0][: x.shape[1]]
+            out[i] = render.render("zsca", np.array(x[i])[None], FS, settings, columns=["gate_gain"], neural_model=a.model).output[0][: x.shape[1]]
         with ThreadPoolExecutor(2) as pool:
-            list(pool.map(one, range(len(x))))
-        print(f.stem, "done", flush=True)
+            list(pool.map(one, range(0, len(x), a.every)))
+        print(name, "done", flush=True)
 
 
 if __name__ == "__main__":

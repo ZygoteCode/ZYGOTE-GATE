@@ -40,7 +40,7 @@ def renderer_path() -> Path:
 
 def render(proc: str, x: np.ndarray, fs: float, settings: dict | None = None, block: int | None = None,
            random_blocks: int | None = None, sidechain: np.ndarray | None = None,
-           columns: list[str] | None = None) -> RenderResult:
+           columns: list[str] | None = None, neural_model: Path | None = None) -> RenderResult:
     """Processes x (channels, samples) with processor `proc` ("zsca", "gate", "expander",
     "limiter-simple", "limiter-lookahead") and returns the latency-compensated output and telemetry."""
     settings = settings or {}
@@ -54,6 +54,8 @@ def render(proc: str, x: np.ndarray, fs: float, settings: dict | None = None, bl
             key = tmp / "key.wav"
             wavfile.write(key, int(round(fs)), np.ascontiguousarray(np.atleast_2d(sidechain).T.astype(np.float32)))
             cmd += ["--sidechain", str(key)]
+        if neural_model is not None:
+            cmd += ["--neural-model", str(neural_model)]
         for k, v in settings.items():
             cmd += ["--set", f"{k}={v}"]
         if columns and proc == "zsca":
