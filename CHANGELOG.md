@@ -21,8 +21,8 @@ network, the strip says so, and the plug-in sounds exactly like 0.3.0.
   (`docs/NEURAL_DATA.md`). No recording is redistributed.
 
 ### Fixed
-- **Stopping and starting the host** no longer plays what was left in the delay lines (up to 94 ms of old sound in the
-  longest mode): the plug-in empties them when the host resets it.
+- **Stopping and starting the host** no longer plays what was left in the delay lines: the plug-in empties them when
+  the host resets it.
 - **Changing a latency mode** no longer clicks: the output stays silent until the new delay lines are filled. Before,
   the fade could end earlier than that.
 - **The latency of a mode chosen while the host stands still** is now reported before playback starts.
