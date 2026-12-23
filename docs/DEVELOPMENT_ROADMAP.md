@@ -53,9 +53,11 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | Voce | Stato |
 |---|---|
 | Ricerca: latenza e qualità, reti efficienti, addestramento veloce, perdite, dati, concorrenti | Fatto (fonti in `NEURAL_DESIGN.md`) |
-| Formulazione: la rete regola le soglie di un banco di gate logistici | Fatto |
+| Formulazione: la rete regola le soglie di un banco di gate logistici | Fatto; versione 2 corretta prima di addestrare |
+| Esame fisso di 108 scene mai sentite, misure dirette, tetti teorici, confronto con DSP e concorrenti | Fatto (`exam.py`, `ideal.py`; i risultati dei prodotti altrui restano privati) |
+| Prove pilota: velocità, a memoria, tassi, parti, larghezze | In coda, partono quando la scheda è libera |
 | Addestramento: kernel CUDA propri, blocco con gradiente a mano, scene sulla scheda, trainer a tempo fisso | Fatto e verificato, **nessuna rete addestrata** |
-| Motore C++ (SSE2/AVX, 44,1-192 kHz) | Fatto: uguale al codice di addestramento entro 2·10⁻⁷ |
+| Motore C++ (SSE2/AVX, 44,1-192 kHz) | Versione 1 uguale al codice di addestramento entro 2·10⁻⁷; **versione 2 da portare** |
 | Integrazione nel processore, 7 parametri, striscia NEURAL | Fatto: spenta, 504 render su 504 identici alla v0.3.0 |
 | Dati: ARCA23K e AVID scaricati, filtrati, divisi per autore; voci ripulite dal loro fondo | Fatto (`NEURAL_DATA.md`) |
 | Addestramento sulla scheda grafica | **Attende l'ordine del proprietario** |

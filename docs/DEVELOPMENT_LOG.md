@@ -198,3 +198,22 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
   (4) le stanze misurate venivano tutte dallo stesso ambiente → 370 risposte da otto raccolte più 2 273 calcolate.
 - Un'ipotesi sbagliata, smentita dalla misura: i libri letti non finiscono a 16 kHz ma quasi tutti a 20.
 - 720 file FLAC della copia di FSD50K sul disco sono vuoti (0 byte): saltati.
+
+## 2026-12-23 — v0.4, versione 2 della rete: errori trovati prima di addestrare
+
+Il proprietario ha chiesto di cercare gli errori **prima** del training, non dopo. Sei ricerche in parallelo, una revisione indipendente del codice, un esame fisso e una misura nuova: che cosa farebbe
+la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il difetto più grave, invisibile a tutti i test.
+
+- **Il filtro a fase minima scuoteva la voce.** Con guadagni perfetti l'errore era −8 dB: i gate fra le armoniche di un cantante si aprono e chiudono, e la fase li segue. Nuovo filtro: modulo esatto,
+  fase comprata con pochi campioni di ritardo; −20 dB a 2,7 ms.
+- **I gate LIVE restavano aperti**: il limite dell'innovazione era pensato per i decibel e valeva anche per le probabilità.
+- **Sopra i 2 kHz i gate avrebbero imparato ad aprirsi 2,7 ms in ritardo** (tempi del bersaglio sbagliati di un hop).
+- **Due perdite si contraddicevano** (a −10 dB una voleva −18 dB di guadagno, l'altra −9,5): il guadagno è ora una potenza imparata della quota.
+- **Dati**: voci sotto i 94 Hz lette a 97; respiri senza etichetta nelle stanze; fruscio di AVID; rapporto voce/rumore falsato dal rimbombo; ronzio che ondeggiava come un cantante; scene lunghe con un
+  terzo delle pause.
+- **Ottimizzatore**: poteva scrivere numeri non validi nei pesi senza fermarsi. Ora ogni passo è controllato sulla scheda.
+- **Prova generale**: dopo un'interruzione la ripresa falliva alla fine, dopo tutto il tempo di calcolo (istantanee su due dispositivi). Trovato con 50 passi a tasso zero.
+- **Correzione di una nostra affermazione**: "la rete regola le soglie" non è un'idea nuova, esiste dal 2023; il documento ora lo dice.
+- **Scheda condivisa**: gli addestramenti sul processore di altri progetti sembravano occupare la scheda; e una nostra corsa avrebbe tolto memoria a chi arrivava dopo. La coda ora li distingue e cede il posto.
+- **Un gate per riga anche in LIVE?** Provato con guadagni perfetti: quasi nessun vantaggio, non adottato.
+- Nota di metodo: il rendering di otto prodotti altrui sull'esame intero è stato un errore di misura del lavoro (42 minuti); ne bastavano quattro, e sono stati fermati lì.

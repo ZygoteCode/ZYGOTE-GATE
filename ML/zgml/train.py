@@ -22,6 +22,7 @@ import json
 import math
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -37,34 +38,71 @@ from .scenes import Scenes
 from .shape import Shape
 
 RUNS = Path(__file__).resolve().parents[1] / "runs"
+GAVE_WAY = 75                                                                                   # exit code of a trial run that left the card to somebody else
 PARTS = tuple(TERMS)
 ROWS = [f"live {1000 * d * 128 / FS:.1f} ms" for d in LIVE] + ["studio"]
 
 
+HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_commands = {}
+
+
+def command(pid):
+    """The command line of a program, asked once."""
+    if pid not in _commands:
+        ask = f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"
+        try:
+            _commands[pid] = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ask], capture_output=True, text=True, timeout=60, creationflags=HIDDEN).stdout.strip()
+        except Exception:
+            return ""
+    return _commands[pid]
+
+
 def others_on_card():
-    """Other Python programs that compute on the card. Every Python on this computer that uses it is a training of ours or of another project."""
+    """Other Python programs that compute on the card. Every Python on this computer that opens it is a training of ours or of another project; those
+    that train on the processor open it too, without using it, and say so in their command line."""
     try:
-        ids = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout
+        ids = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, creationflags=HIDDEN).stdout
     except Exception:
         return []
-    return [line.strip() for line in ids.splitlines() if "python" in line.lower() and line.split(",")[0].strip() != str(os.getpid())]
+    pids = {int(line.split(",")[0]) for line in ids.splitlines() if "python" in line.lower()} - {os.getpid()}
+    for p in set(_commands) - pids:                                                             # numbers are used again
+        del _commands[p]
+    return [f"{p} {command(p)[-150:]}" for p in sorted(pids) if "--device cpu" not in command(p)]
 
 
-def wait_for_card(minutes):
-    """Returns when no other program has computed on the card for half a minute; gives up after so many minutes."""
-    end, calm = time.time() + 60 * minutes, 0
-    while calm < 3:
-        busy = others_on_card()
-        calm = 0 if busy else calm + 1
-        if busy and time.time() > end:
+def wait_for_card(minutes, calm=90):
+    """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes."""
+    end, since, said = time.time() + 60 * minutes, None, ()
+    while True:
+        busy, now = others_on_card(), time.time()
+        if busy and now > end:
             raise SystemExit("another program computes on the card, nothing started:\n  " + "\n  ".join(busy))
-        if calm < 3:
-            time.sleep(12)
+        if busy and tuple(busy) != said:
+            print(time.strftime("%H:%M"), "waiting for", "; ".join(busy), flush=True)
+            said = tuple(busy)
+        since = None if busy else since or now
+        if since and now - since >= calm:
+            return
+        time.sleep(min(10.0, max(1.0, calm / 6)))
+
+
+class Company:
+    """Looks every few seconds whether another program has begun to compute on the card."""
+
+    def __init__(self, seconds=4.0):
+        self.came = []
+        threading.Thread(target=self.look, args=(seconds,), daemon=True).start()
+
+    def look(self, seconds):
+        while not self.came:
+            self.came = others_on_card()
+            time.sleep(seconds)
 
 
 def temperature():
     try:
-        return int(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout.split()[0])
+        return int(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, creationflags=HIDDEN).stdout.split()[0])
     except Exception:
         return 0
 
@@ -178,7 +216,11 @@ class Trainer:
         torch.cuda.synchronize()
         tick = checked = saved = time.time()
         sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
+        company = Company() if getattr(a, "polite", False) else None
         while self.progress() < 1:
+            if company and company.came:
+                self.report(log, "gave way to " + "; ".join(company.came))
+                raise SystemExit(GAVE_WAY)
             long = self.progress() > 1 - 1 / 6
             batch, seconds = (max(2, a.batch // 4), 4 * a.seconds) if long else (a.batch, a.seconds)
             self.judge.through = max(1, batch // 2)

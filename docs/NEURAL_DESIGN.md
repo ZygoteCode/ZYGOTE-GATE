@@ -4,6 +4,9 @@ Documento di progetto della parte neurale (dalla v0.4). Codice: `ML/zgml/` (adde
 `Source/DSP/Neural/` (plug-in, C++). Dati e licenze: [NEURAL_DATA.md](NEURAL_DATA.md). La rete è **facoltativa**: spenta,
 ogni campione è identico alla v0.3.0 e la CPU spesa è zero.
 
+Versione 2 (23 dicembre 2026): corretta prima di qualunque addestramento, dopo una revisione indipendente, un esame su materiale mai sentito e la misura di ciò che
+la struttura potrebbe fare al massimo (sezione 9). Il motore C++ parla ancora la versione 1: si aggiorna quando le prove pilota hanno scelto le parti.
+
 Legenda: **[letteratura]** risultato pubblicato, con fonte in fondo; **[originale]** formulazione nostra, che non abbiamo
 trovato altrove nella ricerca di dicembre 2026 (non è una prova che non esista); **[misurato]** numero verificato qui.
 
@@ -11,16 +14,21 @@ trovato altrove nella ricerca di dicembre 2026 (non è una prova che non esista)
 
 Un gate a ginocchio morbido è una funzione logistica del livello in decibel:
 
-$$G=\sigma\big(s\,(L-\theta)\big),\qquad \sigma(x)=\frac{1}{1+e^{-x}}$$
+$$q=\sigma\big(s\,(L-\theta)\big),\qquad \sigma(x)=\frac{1}{1+e^{-x}}$$
 
-con soglia $\theta$ e pendenza $s$ (il *ratio*). Il miglior guadagno per una voce di potenza $S$ dentro un rumore di potenza $N$ è
-il filtro di Wiener:
+con soglia $\theta$ e pendenza $s$ (il *ratio*). La quota di voce in una banda, con voce di potenza $S$ e rumore di potenza $N$, è
 
-$$G^\star=\frac{S}{S+N}=\sigma\!\left(\ln\frac{S}{N}\right)$$
+$$q^\star=\frac{S}{S+N}=\sigma\!\left(\ln\frac{S}{N}\right)$$
 
 È **la stessa curva**: il suo argomento è il logaritmo del rapporto segnale/rumore. Quindi una rete non deve inventare un segnale, le basta
 rispondere nei termini di un gate, banda per banda: dove sta la soglia, quanto è ripida la curva, quanto in fretta chiude.
-**[originale]**
+
+**Dalla quota al guadagno.** Il guadagno è una potenza della quota, $G=q^{\eta}$, con $\eta$ imparato per ogni banda. $\eta=1$ è il filtro di Wiener: minimo errore della forma
+d'onda. $\eta=\tfrac12$ ridà alla voce il suo livello. La versione 1 usava $\eta=1$ e due perdite che si contraddicevano: a −10 dB una voleva −18 dB di guadagno, l'altra −9,5. Con
+$\eta$ libero la quota resta una probabilità e il suono è libero di essere ciò che l'orecchio preferisce.
+
+**Precedente.** Una rete che comanda 27 espansori per banda è stata pubblicata nel 2023 (Steinmetz et al., 2310.11364) **[letteratura]**; nell'ascolto pareggia con una rete da 83 milioni di pesi.
+L'idea di far regolare a una rete le soglie non è quindi nuova; di nostro restano la cella balistica, il filtro della sezione 6 e l'uso della quota come unica risposta per tutte le latenze.
 
 Che cosa ne segue:
 
@@ -57,8 +65,9 @@ Proprietà, dimostrabili in una riga ciascuna:
 3. **Gradiente esatto e locale.** $\partial h_t/\partial v_t=z_t+\kappa\,e_t z_t(1-z_t)$ e $\partial h_t/\partial h_{t-1}=1-\partial h_t/\partial v_t$.
 4. **Nessun legame fra celle.** Ogni cella dipende solo da sé stessa nel tempo: è ciò che rende veloce l'addestramento (sezione 8).
 
-Per i livelli in decibel l'innovazione dentro la sigmoide è limitata a ±12 dB, altrimenti un pavimento non seguirebbe mai un rumore salito
-di 20 dB.
+**Limiti.** Dentro la sigmoide l'innovazione è limitata: ±4 dB per i livelli; da −1 a +4 per i gate, che lavorano sul logaritmo delle probabilità. Nella versione 1 il limite era ±12 per
+tutti, e i gate LIVE restavano aperti dopo la voce: più dovevano scendere, più lentamente scendevano. Trovato dalla revisione: a 30 dB sul rumore, aperti ancora un secondo dopo l'ultima
+parola. Per lo stesso motivo un rivelatore di picco da 0,15 s impiegava 12 s per scendere di 20 dB.
 
 La famiglia dei ricorrenti "diagonali" è nota **[letteratura]** (SRU, minGRU, RG-LRU); il termine $\kappa e_t$, che la fa coincidere con
 attacco e rilascio, è nostro.
@@ -75,23 +84,29 @@ attacco e rilascio, è nostro.
 Le finestre salgono piano e scendono in 64 campioni, così il suono appena arrivato conta subito. (Accorciare la discesa costa perdita spettrale:
 con 64 campioni un tono a 200 Hz arriva a −73 dB a 3 kHz e a −106 dB a 20 kHz [misurato].)
 
+**Tempi.** Il filtro di un hop è raggiunto alla fine dell'hop: il fotogramma che ne dice il guadagno deve avere lì il centro della finestra, cioè finire 2 hop dopo per le bande basse (finestra
+lunga) e 1 hop dopo per le alte. La versione 1 metteva 0 per le alte: ogni gate sopra i 2 kHz avrebbe imparato ad aprirsi 2,7 ms in ritardo, proprio sulle consonanti.
+
 32 bande distanti 1,35 ERB. Ingressi, tutti differenze: livello contro 8 tracciatori per banda (3 medie, 2 picchi, 3 pavimenti); livello
 degli ultimi due hop contro la finestra lunga; banda contro totale; 128 righe sotto i 6 kHz contro la media delle vicine (le armoniche); correlazione ai
-periodi di 75-800 Hz (l'altezza).
+periodi di 75-800 Hz (l'altezza), calcolata su 2048 punti: su 1024 si ripiegava e le voci sotto i 94 Hz apparivano a 97.
 
 Frequenze diverse: a 88,2-192 kHz le lunghezze si moltiplicano per 2 o 4, le bande restano in hertz. Dopo un silenzio digitale il livello delle
 finestre non ancora piene viene corretto per la parte mancante, e durante il silenzio la rete dorme e conserva ciò che sa.
 
 ## 4. Il tronco (`blocks.py`, `NeuralNet::block`)
 
-32 gettoni di banda e 4 per l'intero spettro, 64 canali, 3 blocchi. Ogni blocco aggiunge al flusso residuo tre termini:
+32 gettoni di banda e 4 per l'intero spettro, 64 canali (o di più: lo decidono le prove), 3 blocchi. Ogni gettone di banda vede anche le 8 righe dello spettro intorno al proprio centro. Ogni blocco aggiunge al flusso residuo tre termini:
 
 1. **tempo**: $x \mathrel{+}= \mathrm{celle}(\bar x W_i)\,W_o$, con $\bar x$ il gettone a potenza unitaria;
 2. **bande**: $x \mathrel{+}= \big(\mathrm{relu}(\bar x^\top A_1+a)\,A_2\big)^\top$, le stesse matrici per tutti i canali;
 3. **gettoni**: $x \mathrel{+}= \mathrm{relu}(\bar x M_1+m)\,M_2$, le stesse matrici per tutte le bande.
 
 Condividere i pesi fra le bande è ciò che rende bastante una rete piccola: ogni istante fornisce 32 esempi invece di uno **[letteratura]**
-(FastEnhancer, TF-Refiner, GTCRN usano lo stesso principio). In tutto **145 133 pesi**, circa 0,77 G moltiplicazioni al secondo nel tronco.
+(FastEnhancer, TF-Refiner, GTCRN usano lo stesso principio). Con 64 canali circa 0,77 G moltiplicazioni al secondo nel tronco.
+
+**Volume dei canali.** Fra un blocco e l'altro i 4 gettoni dello spettro intero alzano e abbassano ogni canale di tutte le bande, e ogni banda ha un guadagno e uno scostamento propri. In reti simili vale
+da +0,04 a +0,10 PESQ per l'1,5 % di calcolo **[letteratura]** (GTCRN, UL-UNAS). All'inizio non cambia nulla.
 
 Fra un blocco e l'altro 4 tracciatori per banda **comandati dalla rete**: il loro $g_t$ dipende da ciò che i blocchi precedenti hanno capito.
 È l'algoritmo EM ricorsivo della riduzione del rumore, srotolato: stima di chi parla (E), aggiornamento dei livelli di voce e rumore (M), di nuovo.
@@ -104,13 +119,13 @@ una pendenza $s$ e una velocità di rilascio; il gate calcola a ogni hop $\ell=q
 che apre più in fretta di quanto chiuda. La stessa passata del tronco alimenta **quattro anticipi insieme** (0 / 2,7 / 5,3 / 10,7 ms):
 un addestramento, quattro latenze, e chi vede più futuro fa da guida al tronco di chi ne vede meno.
 
-**STUDIO** — un gate per ogni riga (23 Hz) fino a 8 kHz e per banda sopra. Una piccola rete, uguale per tutte le righe, confronta la riga con
+**STUDIO** — prima altri 2 blocchi, uno ogni 10,7 ms (LIVE non li paga), poi un gate per ogni riga (23 Hz) fino a 8 kHz e per banda sopra. Una piccola rete, uguale per tutte le righe, confronta la riga con
 4 pavimenti propri, con i vicini in tempo e frequenza e con il contesto del tronco. Dove il gate è mezzo aperto si aggiunge un filtro complesso
 su 3 frame × 3 righe:
 
-$$Y=G\,X+4G(1-G)\sum_{i,j}c_{ij}\,X_{t+i,k+j}$$
+$$Y=q^{\eta}\,X+4q(1-q)\sum_{i,j}c_{ij}\,X_{t+i,k+j}$$
 
-Il fattore $4G(1-G)$ vale zero a gate aperto e a gate chiuso: **una voce pulita passa intatta** **[originale]**. Il filtro profondo è di Mack e Habets
+Il fattore $4q(1-q)$ vale zero a gate aperto e a gate chiuso: **una voce pulita passa intatta** **[originale]**. Il filtro profondo è di Mack e Habets
 e di Schröter et al.; TF-Refiner misura 0,24 PESQ di vantaggio rispetto alla mappatura diretta **[letteratura]**.
 
 **Presenza** — probabilità di voce e di respiro. Alimentano *Under Voice* (ridurre il rumore anche sotto la voce, o solo nelle pause), *Breaths*
@@ -118,15 +133,31 @@ e la Voice Focus del gate DSP.
 
 | Modalità | Latenza a 48 kHz | Come |
 |---|---|---|
-| LIVE | **0** / 128 / 256 / 512 campioni | filtro a fase minima; l'anticipo è un ritardo dell'audio |
+| LIVE | **0** / 128 / 256 / 512 campioni | un filtro per hop; la latenza compra futuro **e** fase (sezione 6) |
 | STUDIO | 2048 / 4096 campioni (42,7 / 85,3 ms) | finestra di 32 ms + 10,7 / 53 ms di futuro |
 
-## 6. Da guadagni a suono senza ritardo (`shape.py`, `ShapeFilter`)
+## 6. Da guadagni a suono: la fase si compra con la latenza (`shape.py`)
 
-A ogni hop i 32 guadagni diventano un filtro FIR **a fase minima** di 512 prese: logaritmo del modulo, cepstrum, ripiegamento sul lato causale,
-esponenziale. Fra tutti i filtri causali con quel modulo è quello che rilascia prima l'energia; [misurato: 96 % entro 1 ms].
-Con tutti i guadagni a uno il logaritmo è zero, il cepstrum è zero e il filtro è **esattamente** un impulso: a gate aperti i campioni passano
-identici bit per bit. Il metodo della rete più fase minima è pubblicato (2409.18239) **[letteratura]**.
+A ogni hop i guadagni diventano un filtro FIR. A latenza zero un filtro con quel modulo deve essere **a fase minima**, e la sua fase segue il logaritmo dei guadagni: quando i gate fra le armoniche di
+un cantante si aprono e si chiudono, le armoniche che passano vengono scosse. Misurato con guadagni **perfetti**: errore sulla voce a −8 dB, peggio del rumore tolto. Nessun
+addestramento può rimediare.
+
+Pochi campioni di ritardo bastano. Con $c_n$ il cepstrum di $\ln G$ e un ritardo di $d$ campioni **[originale nella forma, per gate neurali]**:
+
+$$\ln H=c_0+\sum_{n\ge1}c_n\big[(1+\beta_n)z^{-n}+(1-\beta_n)z^{n}\big],\qquad \beta_n=\min\!\big(1,(n/d)^2\big)$$
+
+Il modulo è **esattamente** $G$ per ogni $\beta$: le ondulazioni che richiedono meno di $d$ campioni hanno fase zero, le altre fase minima. Con $d=0$ è il filtro a fase minima; con tutti i guadagni a uno
+è esattamente un impulso, e i campioni passano identici bit per bit.
+
+| Ritardo | Errore sulla voce con guadagni perfetti | |
+|---|---|---|
+| 0 | −8,1 dB | fase minima |
+| 0,7 ms | −13,0 dB | |
+| 1,3 ms | −17,6 dB | |
+| **2,7 ms** | **−20,1 dB** | da qui in poi si guadagna poco |
+| 10,7 ms | −21,3 dB | |
+
+(6 scene dell'esame.) Il filtro di Wiener causale, ottimo per l'errore quadratico, a latenza zero lascia passare metà del rumore; da 2,7 ms equivale a questo.
 
 L'addestramento passa **attraverso questo stesso filtro**, dissolvenze comprese: accorciare il filtro dopo l'addestramento costa 0,27-0,30 PESQ
 (Zheng et al.) **[letteratura]**.
@@ -135,8 +166,9 @@ L'addestramento passa **attraverso questo stesso filtro**, dissolvenze comprese:
 
 | Termine | Forma | Perché |
 |---|---|---|
-| gate | perdita logistica sulla quota di voce, pesata con la loudness (potenza 0,3) | punteggio *proprio*: è minima alla quota vera |
-| suono | spettro compresso, esponente 0,3; voce mancante contata doppia | la migliore delle perdite semplici in due studi |
+| gate | perdita logistica sulla quota di voce, pesata con la loudness (potenza 0,3) | punteggio *proprio*; con la voce che pesa 1,42 il minimo sta 1,5 dB dalla parte della voce |
+| suono | spettro compresso, esponente 0,3; voce mancante contata doppia; da 2,7 ms in su conta anche la fase | la migliore delle perdite semplici in due studi |
+| primi blocchi | gate leggibili dopo ogni blocco, solo in addestramento | +0,04-0,11 PESQ a costo zero nel plug-in **[letteratura]** |
 | presenza | logistica | |
 
 Il danno alla voce conta 1,42 volte il rumore residuo: è il rapporto dei pesi nei voti ITU-T P.835 (0,644 / 0,452). **Mai il PESQ**, né come perdita né per scegliere i
@@ -147,6 +179,8 @@ generati (ronzii, fischi, clic, colpi, musica dalle cuffie, brusio), rapporto fr
 nessuno. Le registrazioni "pulite" hanno anch'esse un fondo (rimbombo, ronzio, fruscio): lasciato nel bersaglio insegnerebbe al
 gate a restare aperto nelle pause. Viene tolto prima dell'addestramento, registrazione per registrazione (`prepare.py`): nelle pause di VCTK il fondo passa da −51
 a −103 dBFS, le frasi cambiano di 0,02 dB. Provenienza e quote dei dati: [NEURAL_DATA.md](NEURAL_DATA.md).
+
+Il bersaglio del suono non è il silenzio: ciò che un gate chiuso lascia passare varia da scena a scena (da −40 a −10 dB) e sta anche nel bersaglio, come fa la manopola *Range*.
 
 **Partenza da un gate che funziona.** Le matrici d'uscita valgono zero e i tracciatori hanno le costanti di tempo del DSP: prima dell'addestramento la rete è già
 un gate spettrale con pavimento lento. L'addestramento lo migliora, non lo riscopre. **[originale nella forma]**
@@ -162,6 +196,9 @@ Su una scheda grafica le moltiplicazioni di una rete piccola costano poco; costa
 | Generatori di scene in kernel singoli | da 258 a 46 ms per 64 s di audio |
 | Muon a blocchi in 32 bit (quello di PyTorch usa bf16, emulato su questa scheda) | nessuna sincronizzazione con il processore |
 | Una passata del tronco per sei uscite (4 anticipi, STUDIO, presenza) | sei compiti al costo di uno |
+
+**Ciò che poteva sprecare un'ora** ora viene fermato sulla scheda, passo per passo (`optim.py`): gradienti o matrici non finiti, gradienti molto più grandi dei precedenti. La media dei pesi si sceglie
+**dopo** la corsa, ricombinando le istantanee (Karras et al.): con una lunghezza fissata prima si può perdere fino al 72 %, scegliendola dopo si resta entro il 10 % del meglio **[letteratura]**.
 
 Il tempo complessivo di un passo e la durata proposta sono nella sezione 10.
 
@@ -180,7 +217,29 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Latenza | esatta in ogni modalità; bypass allineato al campione |
 | Rete spenta | processore identico bit per bit alla v0.3.0: 504 render su 504 (tutti i preset e tutte le modalità di latenza a 44,1, 48 e 96 kHz) |
 | La macchina impara | perdita −63 % in 15 passi su una scena sintetica minuscola, sul processore |
-| Prova generale | avvio, passi, controlli, salvataggio e ripresa in un processo nuovo, con tasso di apprendimento zero |
+| Prova generale | avvio, passi, scene lunghe, controlli, scelta della media, salvataggio e ripresa in un processo nuovo, con tasso di apprendimento zero |
+| Giudice | una rete finta che conosce la verità: il minimo di ogni perdita sta sul momento giusto, un hop prima o dopo costa di più |
+| Filtro | impulso esatto a gate aperti, modulo entro 0,006 dB, errore di un cantante −5,7 dB con 2,7 ms rispetto a latenza zero |
+
+(I due confronti con il motore C++ e i 504 render valgono per la versione 1.)
+
+### L'esame (`exam.py`, `measures.py`, `ideal.py`)
+
+108 scene di 17 s, fisse, con 78 persone, rumori e stanze che nessun addestramento sente: parlato, voce piano e fortissima, canto, sussurri e grida, scene senza nessuno e senza rumore. Ogni sistema passa
+le stesse scene; contano misure dirette (rumore rimasto, voce tagliata, inizi e fini di frase, ritardo d'apertura), non i voti previsti da altre reti, che sbagliano una coppia su quattro.
+
+Che cosa può fare la struttura con guadagni perfetti, e da dove si parte (36 scene):
+
+| | Rumore nelle pause | Rumore sotto la voce | Inizi di frase | Errore sulla voce | ESTOI |
+|---|---|---|---|---|---|
+| ingresso | 0 dB | 0 dB | 0,1 dB | 16,9 dB | 84,7 |
+| gate attuale, preset per rumore di fondo | −7,9 | −0,3 | −1,5 | 18,1 | 83,8 |
+| rete prima dell'addestramento, STUDIO | −3,8 | −3,3 | −0,5 | 19,2 | 85,9 |
+| **tetto LIVE, 0 ms** | −55,0 | −17,6 | −0,5 | 13,2 | 91,0 |
+| **tetto LIVE, 2,7 ms** | −55,0 | −18,7 | −0,4 | 25,6 | 92,7 |
+| **tetto STUDIO** | −84,1 | −20,6 | −0,4 | 29,1 | 95,5 |
+
+Un gate per ogni riga anche in LIVE alzerebbe il tetto di poco (provato con guadagni perfetti): non vale il costo.
 
 Test: `ML/tests/*.py`, `Tests/Unit/NeuralTests.cpp` (vettori in `Tests/Data`, da `python -m zgml.export --test`).
 
@@ -188,14 +247,23 @@ Test: `ML/tests/*.py`, `Tests/Unit/NeuralTests.cpp` (vettori in `Tests/Data`, da
 
 L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I dati sono pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)); si attende il suo ordine.
 
-| Fase | Minuti | Che cosa |
+| Fase | Tempo | Che cosa |
 |---|---|---|
-| Controllo | 1 | `python -m zgml.speed`: tempo vero di un passo e memoria, con lotti normali e scene lunghe, senza imparare nulla |
-| Confronti | 12 | 5 corse da 2,4 minuti: Muon o solo AdamW, due tassi, 3 o 4 blocchi; vince chi ha la perdita di controllo più bassa a parità di tempo |
-| Addestramento | 60 | una rete, tutte le latenze; ultimi 10 minuti su scene da 32 s |
-| Verifica | – | motore C++ con i pesi veri, su voci, rumori e stanze mai sentiti; confronto con il gate DSP e con i prodotti installati |
+| Controllo | 1 min | `python -m zgml.speed`: tempo vero di un passo e memoria, per tre larghezze |
+| A memoria | 2 min | la rete deve imparare quattro scene fisse fino a poco dal meglio possibile; se non ci riesce c'è un errore, e nessun addestramento lo rimedia |
+| Prove, prima parte (`pilot.py`) | circa 30 min | 13 corse brevi: tassi di apprendimento, poi cinque parti nuove (piano bilanciato: ogni effetto è quattro corse contro quattro) |
+| Prove, seconda parte | circa 35 min | tre larghezze a parità di tempo, corte e tre volte più lunghe: una rete piccola vince sempre una corsa corta, conta come cambia il distacco con la durata |
+| Esame della rete di prova | 2 min | la migliore delle corse lunghe contro il nostro DSP: quanto aiuta davvero una rete |
+| Prova generale | 1 min | `python ML/tests/test_trainer.py` |
+| Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |
+| Verifica | – | l'esame, con il motore C++ e i pesi veri |
 
-Comando: `python -m zgml.train --minutes 60 --name gate --wait 240`.
+Le prove seguono i passi e non l'orologio, così ogni corsa finisce la sua discesa anche se la scheda è lenta. La scheda è di tutti i progetti di questo computer: una prova parte solo se nessun altro
+calcola da un minuto e mezzo, e se qualcuno arriva gli lascia il posto entro pochi secondi e si ripete più tardi.
+
+Un tasso che vince una corsa di 1000 passi è troppo alto per 20 000: va diviso per la radice del rapporto delle lunghezze **[letteratura]**. I controlli durante la corsa sono un esame di
+prova: 76 scene di persone, rumori e stanze che non stanno né nell'addestramento né nell'esame, con il risultato per tipo di voce e la strada percorsa fra il gate di partenza e le migliori probabilità
+possibili.
 
 **Il tempo è fissato dall'orologio**, quindi 60 minuti restano 60 minuti: ciò che dipende dalla scheda è quante scene si vedono. Il tronco, misurato a scheda libera, elabora
 64 s di audio in 67 ms (965 volte il tempo reale, avanti e indietro). Il passo intero, con scene, uscite e perdita, è **stimato** fra 150 e 220 ms: da 290 a 430 ore di
@@ -233,5 +301,11 @@ Che cosa farebbe fallire il piano, e come ce ne accorgiamo:
 | Ricorrenti diagonali | SRU https://ar5iv.labs.arxiv.org/html/1709.02755 ; minGRU https://arxiv.org/html/2410.01201v3 ; Griffin https://arxiv.org/html/2402.19427 |
 | Reti efficienti recenti | FastEnhancer https://arxiv.org/html/2509.21867 ; TF-Refiner https://arxiv.org/html/2609.29463 |
 | Muon | https://kellerjordan.github.io/posts/muon/ |
+| Una rete che comanda gli espansori di 27 bande | Steinmetz et al. 2023, https://ar5iv.labs.arxiv.org/html/2310.11364 |
+| Lunghezza della media scelta dopo la corsa | Karras et al. 2024, https://ar5iv.labs.arxiv.org/html/2312.02696 |
+| Gradienti limitati al decimo percentile | Seetharaman et al. 2020, https://ar5iv.labs.arxiv.org/html/2007.14469 |
+| Guadagni dei canali dallo spettro intero | UL-UNAS https://arxiv.org/html/2503.00340v2 |
+
+Appunti completi della seconda ricerca: `docs/research/neural2_*.md` (in inglese).
 
 I numeri della letteratura vengono da una lettura assistita delle pagine: prima di citarli altrove vanno ricontrollati sull'originale.

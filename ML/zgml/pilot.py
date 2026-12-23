@@ -1,15 +1,21 @@
 """Short trial runs that decide the settings of the long one.      (run inside ML/)
 
-    python -m zgml.pilot --wait 600                all series, one after the other, as soon as nobody else computes on the card
-    python -m zgml.pilot rates parts size          only these
+    python -m zgml.pilot --wait 600 speed learn rates parts        one after the other, as soon as nobody else computes on the card
+    python -m zgml.pilot size                                      after CHOSEN holds what the first series have decided
     python -m zgml.pilot --show                    the tables again
 
 Rules (docs/research/neural2_training_in_an_hour.md): the schedule follows the steps, never the clock, so that every run finishes its decay; every
 run is judged once, at its end, on averaged weights and on the same 76 scenes of the mock exam; the networks of the trials are thrown away.
 
+  speed    the time of a step for three widths (speed.py)
+  learn    can the network learn four scenes by heart? If not, something is wrong that no training will mend
   rates    how fast to learn: Muon's turn rate at 1000 steps (AdamW's stays a tenth of it), and AdamW alone
   parts    is a new part worth its place? Half of all combinations of five switches, 8 runs: every effect is the mean of four runs against four
-  size     width and depth at equal TIME: larger networks get fewer steps
+  size     widths at equal TIME, short and three times as long: a small network always wins a short run, so what counts is how the distance
+           changes with the length. The networks of the long runs are kept for the exam
+
+Manners: the card belongs to all projects on this computer. A run begins only when nobody else has computed on it for a minute and a half, gives way
+within seconds when somebody comes, and is repeated later.
 
 A rate that wins 1000 steps is too high for 20000: it is divided by the square root of the ratio of the lengths."""
 from __future__ import annotations
@@ -20,12 +26,14 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 import torch
 
 from . import train as T
+from .speed import known
 
 BASE = dict(minutes=0.0, steps=1000, channels=64, blocks=3, studio=2, batch=8, seconds=8.0, rate=4.5e-3, turn=4.5e-2, late=0, no_volume=False, no_near=False, no_early=False, no_muon=False, term=[],
-            every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True)
+            every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True, polite=True)
 SWITCHES = ("volume", "near", "early", "late", "loud")                                           # loud: the sound terms count three times
 
 
@@ -44,12 +52,13 @@ def halves():
 
 
 SERIES = {
+    "speed": {},
+    "learn": {"four scenes": {}},
     "rates": {**{f"turn {t:g}": dict(turn=t, rate=t / 10) for t in (0.02, 0.045, 0.09)}, "AdamW alone, 0.004": dict(no_muon=True, rate=4e-3), "AdamW alone, 0.012": dict(no_muon=True, rate=1.2e-2)},
     "parts": {(" + ".join(on) or "none"): switched(on) for on in halves()},
-    # equal time by estimate (the minutes are printed); wide networks need the memory of fewer scenes per step
-    "size": {"64 x 3+2": dict(), "96 x 3+2": dict(channels=96, batch=6, steps=910), "128 x 3+2": dict(channels=128, batch=4, steps=960), "128 x 2+1": dict(channels=128, blocks=2, studio=1, batch=4, steps=1260),
-             "64 x 4+3": dict(blocks=4, studio=3, batch=7, steps=960)},
+    "size": {f"{c} channels, {n}": dict(channels=c, minutes_like=m, keep=n == "long") for n, m in (("short", 3.0), ("long", 9.0)) for c in (64, 96, 128)},
 }
+CHOSEN = {}                                                                                      # what rates and parts have decided, for the series after them
 RESULTS = T.RUNS / "pilots.json"
 
 
@@ -61,6 +70,8 @@ def show():
     every = results()
     head = f"{'':34s}{'check':>8s}{'gates':>7s}{'lines':>7s}{'steps':>7s}{'min':>6s}{'weights':>9s} | LIVE 2.7 ms: pause under cut begin | STUDIO: pause under cut begin"
     for name, runs in SERIES.items():
+        if name in ("speed", "learn"):
+            continue
         done = {k: every[f"{name}/{k}"] for k in runs if f"{name}/{k}" in every}
         if not done:
             continue
@@ -79,15 +90,54 @@ def show():
             print("  (the checks of runs with and without `loud` weigh the terms differently: for that switch look at the measures)")
 
 
+def learn(channels=64, steps=400):
+    """The same four scenes at every step."""
+    t = T.Trainer(argparse.Namespace(**{**BASE, "channels": channels, "steps": steps, "batch": 4, "name": "pilot"}))
+    x = t.scenes.make(4, t.length(8.0), 1)
+    company, first = T.Company(), None
+    while True:
+        if t.step % 80 == 0:
+            with torch.no_grad():
+                loss, p, least, _ = t.judge(t.net, *x, np.random.default_rng(1), True)
+            p, least = p.tolist(), least.tolist()
+            first = first or p
+            way = {n: 100 * (first[i] - p[i]) / (first[i] - least[i]) for i, n in enumerate(T.PARTS) if least[i] > 0}
+            print(f"step {t.step:4d}  loss {float(loss):.4f}  " + " ".join(f"{n} {v:.4f}" for n, v in zip(T.PARTS, p)) + "  way to the best odds: " + ", ".join(f"{n} {v:.0f} %" for n, v in way.items())
+                  + f"  (skipped {int(t.opt.skipped)}+{int(t.opt.crooked)})", flush=True)
+        if t.step == steps:
+            break
+        if company.came:
+            raise SystemExit(T.GAVE_WAY)
+        loss, _ = t.judge(t.net, *x, t.rng)
+        t.net.zero_grad(set_to_none=True)
+        (loss * t.opt.scale).backward()
+        t.opt.step(t.rate())
+        t.step += 1
+    print("learnt by heart" if way["gates"] > 60 else "TOO LITTLE: look for a fault before anything else")
+    return {"way": way, "loss": float(loss), "steps": steps}
+
+
 def one(key):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(0.8)
-    t = T.Trainer(argparse.Namespace(**{**BASE, **SERIES[name][k], "name": "pilot"}))
+    if name == "learn":
+        every = {**results(), key: learn()}
+        RESULTS.write_text(json.dumps(every, indent=1), encoding="utf-8")
+        return
+    change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
+    like, keep = change.pop("minutes_like", 0), change.pop("keep", False)
+    if like:                                                                                     # so many steps as fit into this time on a free card
+        a = {**BASE, **change}
+        t = known()[f"{a['channels']} x {a['blocks']}+{a['studio']}, {a['batch']} x 8 s"]
+        change["steps"] = 20 * round(like * 60 / t / 20)
+        change["turn"] = a["turn"] * min(1.0, (1000 / change["steps"]) ** 0.5)
+        change["rate"] = a["rate"] * min(1.0, (1000 / change["steps"]) ** 0.5)
+    t = T.Trainer(argparse.Namespace(**{**BASE, **change, "name": "pilot" + (" " + k.replace(",", "") if keep else "")}))
     (t.dir / "result.json").unlink(missing_ok=True)
     t.run()
     r = json.loads((t.dir / "result.json").read_text(encoding="utf-8"))
     every = results()
-    every[key] = {**r, "arguments": SERIES[name][k]}
+    every[key] = {**r, "arguments": change}
     RESULTS.write_text(json.dumps(every, indent=1), encoding="utf-8")
 
 
@@ -103,7 +153,13 @@ def main():
         return show()
     if a.one:
         return one(a.one)
+    alone = False
     for name in a.series or SERIES:
+        if name == "speed":
+            T.wait_for_card(a.wait)
+            subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", "zgml.speed", "64", "96", "128"])
+            alone = True
+            continue
         for k in SERIES[name]:
             key = f"{name}/{k}"
             if key in results() and not a.again:
@@ -111,11 +167,14 @@ def main():
             if (T.RUNS / "stop").exists():
                 print("stopped by ML/runs/stop")
                 return show()
-            T.wait_for_card(a.wait)                                                       # this program itself never touches the card while it waits
-            print(f"\n===== {key}  {time.strftime('%H:%M')}", flush=True)
-            r = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", "zgml.pilot", "--one", key])
-            if r.returncode:
-                print(f"{key} failed ({r.returncode}); going on with the next one", flush=True)
+            code, calm = T.GAVE_WAY, 5 if alone else 90
+            while code == T.GAVE_WAY:                                                      # a run that gave way starts again from the beginning
+                T.wait_for_card(a.wait, calm)                                              # this program itself never touches the card
+                print(f"\n===== {key}  {time.strftime('%H:%M')}", flush=True)
+                code, calm = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", "zgml.pilot", "--one", key]).returncode, 90
+                alone = code == 0
+            if code:
+                print(f"{key} failed ({code}); going on with the next one", flush=True)
     show()
 
 

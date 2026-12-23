@@ -115,12 +115,16 @@ il fondo era a −51 dBFS con la voce a −26, quasi tutto rimbombo sotto i 45 H
 dell'addestramento, con il fondo stimato nelle sue stesse pause: le pause scendono a −103 dBFS e le frasi cambiano di 0,02 dB. Le consonanti deboli restano
 (`ML/tests/test_purified.py`). In più la scheda non deve rifare questo lavoro a ogni passo.
 
+**Fruscio di AVID.** Le frasi durano due secondi e quasi non hanno pause: da sole non bastano a stimare il fondo, e il fruscio restava. Ora il fondo si stima una volta per parlante, dalle sue letture
+lunghe, e vale per tutte le sue frasi: sopra i 7 kHz le pause scendono a −50…−61 dB sotto la voce. Insiemi rifatti il 23 dicembre 2026.
+
 ## 5. Tenuti da parte per le misure finali, mai usati per addestrare o scegliere
 
 - Un decimo degli **autori** di ARCA23K e FSD50K e delle registrazioni DNS: 1 725 file, 4,7 ore. Prima la divisione era per nome di file, e 544 registrazioni DNS avevano pezzi da entrambe
   le parti: corretto.
 - 4 parlanti di AVID (2 donne, 2 uomini), 25 brani di lettori di LibriVox mai usati, PTDB-TUG (voci), vocadito (canto), le stanze della ACE Challenge.
-- Per i controlli durante l'addestramento: altri autori, altri 4 parlanti di AVID, altri lettori, altri cantanti e altre stanze (insiemi `valid`), mai presenti nelle scene.
+- Per i controlli durante l'addestramento: altri autori, altri 4 parlanti di AVID, altri lettori, altri cantanti e altre stanze (insiemi `valid`), mai presenti nelle scene. Con questi `exam.py rehearse` scrive un esame di
+  prova di 76 scene, divise per tipo di voce; l'esame vero (108 scene) usa solo ciò che è elencato sopra.
 
 ## 6. Come si ricostruisce
 

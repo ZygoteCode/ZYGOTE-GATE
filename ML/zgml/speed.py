@@ -1,10 +1,12 @@
 """How long one step of the training takes on this card, and where the time goes. Nothing is learnt: the learning rate is zero and the weights
 are thrown away.      (run inside ML/)
 
-    python -m zgml.speed [--wait MINUTES]       about half a minute; with --wait it first waits until no other program computes on the card"""
+    python -m zgml.speed [64 96 128]            about a minute for three widths -> ML/runs/speed.json; --wait MINUTES first waits until no other
+                                                program computes on the card"""
 from __future__ import annotations
 
 import argparse
+import json
 import time
 
 import numpy as np
@@ -16,10 +18,10 @@ from .model import Gate, count
 from .optim import Optimizer
 from .scenes import Scenes
 from .shape import Shape
-from .train import temperature, wait_for_card
+from .train import RUNS, temperature, wait_for_card
 
 
-def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=14, warm=5):
+def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, warm=4):
     torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats()
     torch.manual_seed(1)
@@ -59,18 +61,37 @@ def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=14, 
     return whole
 
 
+FILE = RUNS / "speed.json"
+
+
+def known():
+    """{"128 x 3+2, 8 x 8 s": seconds per step}"""
+    return json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else {}
+
+
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument("channels", type=int, nargs="*", default=[128])
     p.add_argument("--wait", type=float, default=0.0)
-    p.add_argument("--channels", type=int, default=128)
+    p.add_argument("--blocks", type=int, default=3)
     p.add_argument("--studio", type=int, default=2)
+    p.add_argument("--batch", type=int, default=8)
     a = p.parse_args()
     wait_for_card(a.wait)
-    torch.cuda.set_per_process_memory_fraction(0.75)
-    scenes = Scenes("train", "cuda", 3)
-    s = measure(scenes, 8, 8, a.channels, 3, a.studio)
-    measure(scenes, 2, 32, a.channels, 3, a.studio)
-    print(f"60 minutes: about {3600 / s:.0f} steps, {8 * 8 * 3600 / s / 3600:.0f} hours of new scenes")
+    torch.cuda.set_per_process_memory_fraction(0.8)
+    scenes, times = Scenes("train", "cuda", 3), known()
+    for c in a.channels:
+        for batch, seconds in ((a.batch, 8), (max(2, a.batch // 4), 32)):
+            try:
+                t = measure(scenes, batch, seconds, c, a.blocks, a.studio)
+            except torch.cuda.OutOfMemoryError:
+                print(f"{batch} x {seconds} s, {c} channels: not enough memory on the card", flush=True)
+                continue
+            times[f"{c} x {a.blocks}+{a.studio}, {batch} x {seconds} s"] = t
+            FILE.write_text(json.dumps(times, indent=1), encoding="utf-8")
+        t = times.get(f"{c} x {a.blocks}+{a.studio}, {a.batch} x 8 s")
+        if t:
+            print(f"{c} channels, 60 minutes: about {3600 / t:.0f} steps, {a.batch * 8 / t:.0f} hours of new scenes", flush=True)
 
 
 if __name__ == "__main__":
