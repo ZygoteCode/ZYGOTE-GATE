@@ -132,7 +132,7 @@ class Fine(nn.Module):
         now = L[1:-1]
         s = self.spread[:, :n]
         g = (lin(self.steer, tokens).to(L.dtype) + self.g).transpose(2, 3) @ s                      # frames x batch x tracks x lines
-        h = K.tracks(g.transpose(2, 3), now[..., :n].contiguous(), (self.kappa.T @ s).T)
+        h = K.tracks(g.transpose(2, 3), now[..., :n].contiguous(), (self.kappa.T @ s).T, young=K.YOUNG * STEP // FINE_HOP)
         c = torch.nn.functional.pad(torch.cat([now[..., :1].expand(*now.shape[:-1], AROUND), now], -1).cumsum(-1), (1, 0))
         mean = (c[..., 2 * AROUND + 1:] - c[..., :-2 * AROUND - 1]) / (2 * AROUND + 1)
         m = now[..., :n]
@@ -243,7 +243,7 @@ class Gate(nn.Module):
         level, total, side, fast = heard["level"], heard["total"], heard["side"], heard["quick"]
         T, B = total.shape
         n = narrow(level)
-        h = K.tracks(self.g, torch.cat([level, total[..., None]], 2), self.kappa)
+        h = K.tracks(self.g, torch.cat([level, total[..., None]], 2), self.kappa, young=K.YOUNG)
         d = soft(torch.cat([level, total[..., None]], 2)[..., None] - h)
         # the two hops of this step (the newest one, and the one before it) against the long window, and the band against the whole
         own = torch.stack([fast[1::2] - level, fast[:-1:2] - level, level - total[..., None]], -1)
@@ -264,7 +264,7 @@ class Gate(nn.Module):
                     r = torch.cat(refs, -1)
                     o, shift, slope = lin(self.early[i], own).float().split((r.shape[-1], 1, 1), -1)
                     early.append(shift[..., 0] + NEPER * 1.15 * torch.exp(torch.clamp(slope[..., 0], -3, 3)) * (level - (torch.softmax(o, -1) * r).sum(-1)))
-                t = K.tracks(lin(self.steer[i], own).to(level.dtype) + self.sg[i], level, self.sk[i])
+                t = K.tracks(lin(self.steer[i], own).to(level.dtype) + self.sg[i], level, self.sk[i], young=K.YOUNG)
                 refs.append(t)
                 x = self.turned(i, x, wide, lin(self.back[i], soft(level[..., None] - t).to(n)))
         z, u = x[::2], y[::2]

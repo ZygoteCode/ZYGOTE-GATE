@@ -47,6 +47,7 @@ void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int
 void NeuralStudio::reset() noexcept
 {
     begun = slept = false;
+    age = 0;
     newest = frames = 0;
     wholes.fill (false);
     floors.reset();
@@ -147,6 +148,9 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
     if (awake && slept && begun)
         floors.wake();
     slept = ! awake;
+    constexpr int young = kYoung * 2 * kHop / kFineHop;
+    age = ! begun ? 0 : awake ? std::min (age + 1, young) : age;
+    const __m128 least = _mm_set1_ps (age > 0 && age < young ? 1.0f / (float) (age + 1) : 0.0f);
     const float *L = level[(std::size_t) now].data(), *P = level[(std::size_t) before].data(), *N = level[(std::size_t) after].data();
     double run = 0.0;
     const auto at = [L] (int k) { return L[std::max (k, 0)]; };
@@ -167,7 +171,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         }
         float* t = tracks.data() + (std::size_t) (k * kFineTracks);
         const __m128 v = _mm_set1_ps (l), x = begun ? _mm_loadu_ps (t) : v, e = _mm_sub_ps (v, x);
-        const __m128 z = logistic4 (_mm_add_ps (_mm_load_ps (g), _mm_mul_ps (_mm_load_ps (q), _mm_max_ps (_mm_set1_ps (-kReach), _mm_min_ps (_mm_set1_ps (kReach), e)))));
+        const __m128 z = _mm_max_ps (least, logistic4 (_mm_add_ps (_mm_load_ps (g), _mm_mul_ps (_mm_load_ps (q), _mm_max_ps (_mm_set1_ps (-kReach), _mm_min_ps (_mm_set1_ps (kReach), e))))));
         __m128 y = _mm_add_ps (x, _mm_mul_ps (z, e));
         if (begun && ! awake)
             y = x; // asleep

@@ -66,6 +66,12 @@ Proprietà, dimostrabili in una riga ciascuna:
 3. **Gradiente esatto e locale.** $\partial h_t/\partial v_t=z_t+\kappa\,e_t z_t(1-z_t)$ e $\partial h_t/\partial h_{t-1}=1-\partial h_t/\partial v_t$.
 4. **Nessun legame fra celle.** Ogni cella dipende solo da sé stessa nel tempo: è ciò che rende veloce l'addestramento (sezione 8).
 
+**Inizio.** Un rilevatore che nasce da un solo istante di suono sbaglia di 5-10 dB, e un fondo lento se ne ricorda per dieci secondi: due esportazioni partite a 5 ms di distanza differivano di −10 dB
+nel primo secondo. Per i primi 24 passi (128 ms) ogni rilevatore prende almeno $1/(t+1)$ dell'innovazione, cioè la media di ciò che ha sentito: ora −42 dB nel primo secondo, −90 dopo cinque.
+
+**Montaggi.** Un fondo cade in un istante e risale in dieci secondi: una clip che sfuma lo porta con sé, e il rumore della clip seguente passerebbe per voce. Nel silenzio digitale la rete dorme; quando il
+suono torna, ogni fondo ($\kappa<0$) riceve indietro il valore più alto dei 2 s precedenti, mai sopra il livello del momento, e lo tiene per 2 s (`FloorMemory`).
+
 **Limiti.** Dentro la sigmoide l'innovazione è limitata: ±4 dB per i livelli; da −1 a +4 per i gate, che lavorano sul logaritmo delle probabilità. Nella versione 1 il limite era ±12 per
 tutti, e i gate LIVE restavano aperti dopo la voce: più dovevano scendere, più lentamente scendevano. Trovato dalla revisione: a 30 dB sul rumore, aperti ancora un secondo dopo l'ultima
 parola. Per lo stesso motivo un rivelatore di picco da 0,15 s impiegava 12 s per scendere di 20 dB.
@@ -221,7 +227,8 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Causalità | cambiare il futuro non cambia nulla di già risposto (differenza 0) |
 | Motore C++ contro Python a 64 bit | LIVE e STUDIO: suono ≤ 2·10⁻⁷, soglie ≤ 2·10⁻⁵ |
 | Latenza | esatta in ogni modalità; bypass allineato al campione |
-| Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto il rumore resta chiuso dal primo millisecondo; l'altezza cade nello stesso gruppo a cinque frequenze di campionamento |
+| Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto, con o senza dissolvenze fino a 1 s, il fondo è quello di prima entro 3 dB; l'altezza cade nello stesso gruppo a cinque frequenze di campionamento |
+| Sessioni vere | cambi di modalità senza click, nulla di una posizione vecchia dopo uno stop, un campione assurdo non lascia tracce, file di modello rovinati rifiutati |
 | Lavoro distribuito | stesse soglie, bit per bit, che calcolando tutto in un istante |
 | Rete spenta | processore identico bit per bit alla v0.3.0: 504 render su 504 (tutti i preset e tutte le modalità di latenza a 44,1, 48 e 96 kHz) |
 | La macchina impara | quattro scene brevi imparate a memoria, sul processore: 99 % della strada verso le migliori probabilità possibili per i gate e per STUDIO, 96 % per le righe, in 200 passi; soglia e pendenza costanti per banda, senza rete, arrivano al 54-57 % |

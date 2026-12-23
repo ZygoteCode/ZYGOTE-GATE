@@ -63,6 +63,7 @@ private:
     FloorMemory floors;
     std::array<bool, kKept> wholes {};             // which frames in store are free of digital silence
     bool slept = false;
+    int age = 0;                                   // frames since the trackers began
     std::vector<std::vector<float>> tail, done;    // channels
     std::vector<float> yr, yi;
 };

@@ -72,15 +72,17 @@ namespace
                 h[k] = std::max (h[k], memory.least (at + (std::size_t) k, v));
     }
 
-    /** One step of the ballistic cells of a level (decibels): h += sigmoid (rate + kappa limited (v - h)) (v - h). n: a multiple of 4. */
-    inline void follow (float* h, float v, const float* rate, const float* kappa, int n, bool start) noexcept
+    /** One step of the ballistic cells of a level (decibels): h += sigmoid (rate + kappa limited (v - h)) (v - h), but at least `share` (v - h).
+        n: a multiple of 4. */
+    inline void follow (float* h, float v, const float* rate, const float* kappa, int n, bool start, float share) noexcept
     {
+        const __m128 least = _mm_set1_ps (share);
         const __m128 in = _mm_set1_ps (v), reach = _mm_set1_ps (kReach), back = _mm_set1_ps (-kReach);
         for (int k = 0; k < n; k += 4)
         {
             __m128 s = start ? in : _mm_loadu_ps (h + k);
             const __m128 e = _mm_sub_ps (in, s);
-            const __m128 z = logistic4 (_mm_add_ps (_mm_loadu_ps (rate + k), _mm_mul_ps (_mm_loadu_ps (kappa + k), _mm_max_ps (back, _mm_min_ps (reach, e)))));
+            const __m128 z = _mm_max_ps (least, logistic4 (_mm_add_ps (_mm_loadu_ps (rate + k), _mm_mul_ps (_mm_loadu_ps (kappa + k), _mm_max_ps (back, _mm_min_ps (reach, e))))));
             _mm_storeu_ps (h + k, _mm_add_ps (s, _mm_mul_ps (z, e)));
         }
     }
@@ -316,6 +318,8 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep, bool
         for (int i = 0; i < kLags; ++i)
             side[(std::size_t) (kLines + i)] = scale * *std::max_element (correlation.begin() + lagEdge[(std::size_t) i], correlation.begin() + lagEdge[(std::size_t) i + 1]);
         fresh = ! settled;
+        age = fresh ? 0 : std::min (age + 1, kYoung);
+        share = age > 0 && age < kYoung ? 1.0f / (float) (age + 1) : 0.0f;
         beginStep();
         pending = spread && ! deep && ! fresh && model->late != 0;
         done = false;
@@ -449,7 +453,7 @@ void NeuralNet::beginStep() noexcept
     {
         const float v = b < kBands ? level[(std::size_t) b] : total;
         float* h = tracks.data() + (std::size_t) (b * kTracks);
-        follow (h, v, m.trackRate.data() + (std::size_t) (b * kTracks), m.trackKappa.data() + (std::size_t) (b * kTracks), kTracks, start);
+        follow (h, v, m.trackRate.data() + (std::size_t) (b * kTracks), m.trackKappa.data() + (std::size_t) (b * kTracks), kTracks, start, share);
         if (trackFloors.active())
             restore (h, v, m.trackKappa.data() + (std::size_t) (b * kTracks), kTracks, trackFloors, (std::size_t) (b * kTracks));
         for (int k = 0; k < kTracks; k += 4)
@@ -510,7 +514,7 @@ bool NeuralNet::slice() noexcept
         m.steer[i].apply (y.data() + (std::size_t) (b * C), g);
         for (int k = 0; k < kSteered; ++k)
             g[k] += m.steerRate[i][(std::size_t) (b * kSteered + k)];
-        follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, fresh);
+        follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, fresh, share);
         if (steeredFloors.active())
             restore (t, v, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, steeredFloors, (std::size_t) (((int) i * kBands + b) * kSteered));
         _mm_store_ps (e, soft4 (_mm_sub_ps (_mm_set1_ps (v), _mm_loadu_ps (t))));

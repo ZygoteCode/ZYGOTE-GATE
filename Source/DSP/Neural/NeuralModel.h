@@ -19,6 +19,7 @@ namespace neural
     inline constexpr int kNear = 8;                                      // lines of the long spectrum that a band sees around its centre
     inline constexpr int kTracks = 8, kSteered = 4, kMaxChannels = 128, kMaxBlocks = 8;
     inline constexpr float kReach = 4.0f;                                // decibels: how far an innovation may turn the speed of a level tracker
+    inline constexpr int kYoung = 24;                                    // steps in which a tracker is at least the mean of all it has heard
     inline constexpr float kFallLow = -1.0f, kFallHigh = 4.0f;           // the same for the gates, in log-odds: a gate with far to fall must not wait
     inline constexpr int kLiveHeads = 4;
     inline constexpr int kLiveHops[kLiveHeads] = { 0, 1, 2, 4 };         // what the live gates of the network hear in advance, in hops

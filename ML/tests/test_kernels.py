@@ -40,7 +40,7 @@ def cells(dtype, limit):
                 close(f"cells, {s}: gradient of the bias", dg0, ref[1], limit), close(f"cells, {s}: gradient of kappa", dk, ref[2], limit)])
 
 
-def trackers(fixed, reach=K.REACH):
+def trackers(fixed, reach=K.REACH, young=0):
     torch.manual_seed(4)
     T, B, F, k = 200, 3, 5, 4
     v = (torch.randn(T, B, F, device=DEV) * 8 - 50)
@@ -48,15 +48,15 @@ def trackers(fixed, reach=K.REACH):
     kappa = torch.randn(F, k, device=DEV) * 0.4
     w = torch.randn(T, B, F, k, device=DEV)
     a = [p.double().requires_grad_() for p in (g, v, kappa)]
-    h = K.tracks_plain(*a, reach)
+    h = K.tracks_plain(*a, reach, young)
     ref = torch.autograd.grad((h * w).sum(), a)
     b = [p.clone().requires_grad_() for p in (g, v, kappa)]
-    hk = K.tracks(*b, reach)
+    hk = K.tracks(*b, reach, young)
     own = torch.autograd.grad((hk * w).sum(), b)
-    s = ("fixed" if fixed else "steered") + ("" if reach == K.REACH else ", limits of the gates")
+    s = ("fixed" if fixed else "steered") + ("" if reach == K.REACH else ", limits of the gates") + (", young" if young else "")
     ok = [close(f"trackers, {s}: output", hk, h, 1e-6)] + [close(f"trackers, {s}: gradient of {n}", x, y, 2e-4) for n, x, y in zip(("gate", "level", "kappa"), own, ref)]
     # adding a constant to the level moves the state by the same constant: the network cannot see the gain of the recording
-    ok.append(close(f"trackers, {s}: shifted by a level change", K.tracks(g, v + 17.0, kappa, reach) - 17.0, hk, 1e-5))
+    ok.append(close(f"trackers, {s}: shifted by a level change", K.tracks(g, v + 17.0, kappa, reach, young) - 17.0, hk, 1e-5))
     return all(ok)
 
 
@@ -97,7 +97,7 @@ def rest(dtype, limit):
 def main():
     torch.cuda.set_per_process_memory_fraction(0.5)
     f32, f16 = torch.float32, torch.float16
-    ok = [cells(f32, 1e-5), cells(f16, 3e-3), trackers(True), trackers(False), trackers(True, K.FALL), trackers(False, K.FALL), units(f32, 1e-6, 64, False), units(f32, 1e-6, 64, True), units(f32, 1e-6, 32, True),
+    ok = [cells(f32, 1e-5), cells(f16, 3e-3), trackers(True), trackers(False), trackers(True, K.FALL), trackers(False, K.FALL), trackers(True, young=24), trackers(False, young=24), units(f32, 1e-6, 64, False), units(f32, 1e-6, 64, True), units(f32, 1e-6, 32, True),
           units(f16, 1e-3, 64, False), units(f16, 1e-3, 64, True), units(f16, 1e-3, 128, True), units(f16, 1e-3, 32, True), units(f16, 1e-3, 32, False), rest(f32, 1e-6), rest(f16, 1e-3)]
     print("all kernels agree" if all(ok) else "SOME KERNELS DISAGREE")
     sys.exit(0 if all(ok) else 1)

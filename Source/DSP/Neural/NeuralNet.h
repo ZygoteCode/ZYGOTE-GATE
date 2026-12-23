@@ -157,6 +157,8 @@ private:
     int latest = 0, inUse = 0;                                                      // which of them is the newest, and which one sets the gates
     static constexpr int kPhases = 4, kParts = 3;                                   // of a block
     int atBlock = 0, atPhase = 0, atPart = 0, every = 1;
+    int age = 0;                                                                    // steps since the start, up to kYoung
+    float share = 0.0f;                                                             // the least part of an innovation that a young tracker takes
     bool pending = false, done = false, fresh = false;                              // a step is under way; its blocks are done; it is a start
     std::vector<float> gates;
     std::array<float, 8> presence {};

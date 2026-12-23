@@ -247,7 +247,23 @@ Tutto trovato e corretto **prima** della prima prova sulla scheda; la coda sareb
   portato a termine.
 - **Voci fra i suoni del corpo**: tosse, rutti e applausi erano esentati dal controllo dei testi; 359 clip con una voce accanto (un canto di gola, un annuncio, risate) escluse, insieme rifatto.
 - **Controlli sulla scheda a pesi fermi**: kernel, blocchi a 64 e 128 canali, rete intera contro il processore (scarti ≤ 10⁻⁴ in 32 bit), programma completo con interruzione e ripresa.
-- **Memoria verificata con lotti veri**: 8 scene da 8 s a 64 canali occupano 3,98 GB (limite 4,8). Il passo è durato 0,56 s contro 0,15-0,22 stimati, ma con il processore al 100 % per altri lavori: il
-  tempo va rimisurato a computer tranquillo.
-- **Da finire prima di qualunque prova**: seconda revisione indipendente (codice di addestramento; motore C++ nell'uso reale in una DAW), interrotta; tempo di un passo e memoria a 128 canali; prova del
-  plug-in completo con un modello incorporato.
+
+### Terza tornata: altri due lettori nuovi (23 dicembre, notte)
+
+Sul codice di addestramento: nulla di sbagliato in rete, perdita e scene; sei difetti nella coda, nella ripresa, nei limiti di memoria e nella scelta finale. Sul motore: nove difetti nell'uso reale.
+
+- **Clip con dissolvenze**: una dissolvenza in uscita trascinava giù i fondi, che poi impiegano 10 secondi a risalire: dopo un taglio il rumore passava quasi intero (riduzione da −8,6 a −0,5 dB). Il
+  motore ricorda il fondo dei 2 secondi prima del silenzio digitale e lo restituisce: −8,6 dB con ogni dissolvenza. In più una scena di addestramento su dieci contiene ora un montaggio così.
+- **STUDIO nel silenzio digitale**: i rilevatori delle righe non dormivano (fondo 50 dB troppo basso, 19 dopo 8 s). Ora dormono.
+- **Click al cambio di modalità**: la dissolvenza finiva prima che le linee di ritardo fossero piene. Ora l'uscita aspetta. Vale per ogni cambio di latenza, anche senza rete.
+- **Suono vecchio**: STUDIO in mono, spento e riacceso, suonava 18 ms della posizione precedente; dopo uno stop si sentivano fino a 94 ms. Il plug-in ora svuota i ritardi quando l'host si ferma.
+- **Respiri**: STUDIO li attenuava 16 ms in ritardo, e dietro un gate chiuso l'attenuazione raddoppiava. **Voce nel silenzio digitale**: la probabilità restava a 0,98. **Campioni assurdi** (3·10³⁸): STUDIO
+  non si riprendeva. **File di modello rovinati**: il lettore andava in errore invece di rifiutarli. **Latenza** di una modalità scelta a host fermo: ora nota prima della partenza.
+- **Il passo era lento per come era scritto**, non per la rete: 74 estrazioni da tensori grandi costavano 40 ms, trenta copie di numeri minuscoli aspettavano ogni volta la scheda. Riscritti giudice,
+  STUDIO e scene: stessa perdita, stessi gradienti (10⁻⁷), file di confronto del motore identici bit per bit.
+- **Scelta finale**: `finish()` poteva sostituire una rete migliore con una peggiore, o con numeri non validi. **Ripresa**: le istantanee finivano sulla scheda (fino a 382 MB). **Coda**: il primo passo
+  poteva chiuderla se un altro programma apriva la scheda.
+- Memoria con lotti veri: 8 scene da 8 s a 64 canali, 3,98 GB su 4,8.
+- **Plug-in completo provato come in una DAW** con la rete non addestrata incorporata: VST3 in un host, tutte le modalità, prove di integrazione, finestra. Il confronto con il motore ha mostrato che il
+  momento della partenza cambiava il suono dei primi secondi: ogni rilevatore nasceva da un solo istante. Ora i primi 128 ms fanno media (kernel, versione di riferimento e motore C++): due partenze
+  vicine differiscono di −42 dB nel primo secondo (prima −10) e di −90 dopo cinque.

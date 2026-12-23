@@ -26,6 +26,8 @@ from __future__ import annotations
 import torch
 
 REACH = (-4.0, 4.0)     # decibels: how far the innovation of a level tracker may turn its speed (kappa 0.4: five times faster or slower)
+YOUNG = 24              # steps (128 ms): so long a tracker takes at least 1 / (t + 1) of every innovation, the mean of all it has heard. Otherwise a slow
+                        # floor would remember for ten seconds what the level happened to be in the one moment in which it began
 FALL = (-1.0, 4.0)      # log-odds, for the gates: they may open much faster than they close, but a gate that has far to fall must not wait for it
 
 SOURCE = r"""
@@ -119,7 +121,7 @@ template <typename T> __global__ void cells_backward(const T* gv, const float* g
 // ---- level trackers. v: steps x series (decibels, no gradient), kept: K trackers per series; series = batch x bands.
 // g and kappa: bands x K when `fixed`, else g: steps x series x K. h: steps x series x K.
 __device__ __forceinline__ float within(float e, float lo, float hi) { return fminf(hi, fmaxf(lo, e)); }
-__global__ void tracks_forward(const float* g, const float* v, const float* kappa, float* h, int steps, int series, int K, int bands, int fixed, double low, double high)
+__global__ void tracks_forward(const float* g, const float* v, const float* kappa, float* h, int steps, int series, int K, int bands, int fixed, double low, double high, int young)
 {
     const float lo = (float) low, hi = (float) high;
     const int m = blockIdx.x * blockDim.x + threadIdx.x;
@@ -130,14 +132,16 @@ __global__ void tracks_forward(const float* g, const float* v, const float* kapp
     float x = v[s];
     for (int t = 0; t < steps; ++t) {
         const float e = v[(size_t) t * series + s] - x;
-        x += logistic((fixed ? g[p] : g[t * step + m]) + k * within(e, lo, hi)) * e;
+        float z = logistic((fixed ? g[p] : g[t * step + m]) + k * within(e, lo, hi));
+        if (t < young) z = fmaxf(z, 1.0f / (t + 1));
+        x += z * e;
         h[t * step + m] = x;
     }
 }
 
 // dg: per sequence when `fixed`, else like g. dk: per sequence. dv (may be null): steps x series x K.
 __global__ void tracks_backward(const float* g, const float* v, const float* kappa, const float* h, const float* dh, float* dg, float* dk, float* dv,
-                                int steps, int series, int K, int bands, int fixed, double low, double high)
+                                int steps, int series, int K, int bands, int fixed, double low, double high, int young)
 {
     const float lo = (float) low, hi = (float) high;
     const int m = blockIdx.x * blockDim.x + threadIdx.x;
@@ -149,7 +153,9 @@ __global__ void tracks_backward(const float* g, const float* v, const float* kap
     for (int t = steps - 1; t >= 0; --t) {
         a += dh[t * step + m];
         const float vt = v[(size_t) t * series + s];
-        const float e = vt - (t > 0 ? h[(t - 1) * step + m] : vt), z = logistic((fixed ? g[p] : g[t * step + m]) + k * within(e, lo, hi)), w = z * (1.0f - z) * e;
+        const float e = vt - (t > 0 ? h[(t - 1) * step + m] : vt);
+        float z = logistic((fixed ? g[p] : g[t * step + m]) + k * within(e, lo, hi)), w = z * (1.0f - z) * e;
+        if (t < young && 1.0f / (t + 1) > z) { z = 1.0f / (t + 1); w = 0.0f; }          // the speed is not the network's here
         const float d = a * w;
         float r = a * (e > lo && e < hi ? z + k * w : z);
         a -= r;
@@ -363,13 +369,14 @@ def cells_plain(gv, g0, kappa):
     return leaky(torch.stack(out))
 
 
-def tracks_plain(g, v, kappa, reach=REACH):
+def tracks_plain(g, v, kappa, reach=REACH, young=0):
     """g: bands x K or steps x batch x bands x K; v: steps x batch x bands -> steps x batch x bands x K."""
     v = v[..., None]
     h, out = v[0].expand(*v.shape[1:-1], kappa.shape[-1]), []
     for t in range(v.shape[0]):
         e = v[t] - h
-        h = h + torch.sigmoid((g if g.dim() == 2 else g[t]) + kappa * e.clamp(*reach)) * e
+        z = torch.sigmoid((g if g.dim() == 2 else g[t]) + kappa * e.clamp(*reach))
+        h = h + (z.clamp(min=1.0 / (t + 1)) if t < young else z) * e
         out.append(h)
     return torch.stack(out)
 
@@ -381,14 +388,14 @@ def unit_plain(x):
 # ------------------------------------------------------------------------------------------------ trackers as an autograd function
 class _Tracks(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, g, v, kappa, low, high):
+    def forward(ctx, g, v, kappa, low, high, young):
         steps, batch, bands = v.shape
         K, series, fixed = kappa.shape[-1], batch * bands, g.dim() == 2
         h = torch.empty(steps, batch, bands, K, device=v.device)
         grid, block = _grid(series * K)
-        kernel("tracks_forward")(grid=grid, block=block, args=[g, v, kappa, h, steps, series, K, bands, int(fixed), float(low), float(high)])
+        kernel("tracks_forward")(grid=grid, block=block, args=[g, v, kappa, h, steps, series, K, bands, int(fixed), float(low), float(high), int(young)])
         ctx.save_for_backward(g, v, kappa, h)
-        ctx.reach = float(low), float(high)
+        ctx.reach = float(low), float(high), int(young)
         return h
 
     @staticmethod
@@ -403,15 +410,15 @@ class _Tracks(torch.autograd.Function):
         dv = torch.empty_like(h) if want else None
         grid, block = _grid(series * K)
         kernel("tracks_backward")(grid=grid, block=block, args=[g, v, kappa, h, dh, dg, dk, dv if want else dk.new_zeros(0), steps, series, K, bands, int(fixed), *ctx.reach])
-        return dg.sum(0) if fixed else dg, dv.sum(-1) if want else None, dk.sum(0), None, None
+        return dg.sum(0) if fixed else dg, dv.sum(-1) if want else None, dk.sum(0), None, None, None
 
 
-def tracks(g, v, kappa, reach=REACH):
+def tracks(g, v, kappa, reach=REACH, young=0):
     """Trackers of a level: g (fixed: bands x K, or steered: steps x batch x bands x K), v (steps x batch x bands), kappa (bands x K). reach: the
-    innovation v - h that turns the speed is limited to this range (the step itself is not)."""
+    innovation v - h that turns the speed is limited to this range (the step itself is not). young: see YOUNG."""
     if v.is_cuda and v.dtype == torch.float32:
-        return _Tracks.apply(g.contiguous(), v.contiguous(), kappa.contiguous(), *reach)
-    return tracks_plain(g, v, kappa, reach)
+        return _Tracks.apply(g.contiguous(), v.contiguous(), kappa.contiguous(), *reach, young)
+    return tracks_plain(g, v, kappa, reach, young)
 
 
 # ------------------------------------------------------------------------------------------------ passes used by the fused block
