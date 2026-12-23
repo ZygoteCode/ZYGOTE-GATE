@@ -58,6 +58,12 @@ WORDS = re.compile(r"\b(voices?|vocals?|vox|speech|speak(?:s|er|ers|ing)?|spoken
                    r"crying|moan(?:s|ing)?|grunt(?:s|ing)?|groan(?:s|ing)?|humming|mouth|throat|dialog(?:ue|ues)?|teacher|lady|guy|poem|prayer|muezzin|monks?|opera|soprano|tenor|vocal(?:oid|ist))\b", re.I)
 
 
+# Coughs, burps and applause are described with words like "male" or "mouth". These words mean that somebody also speaks or sings.
+SAID = re.compile(r"\b(speech|speak(?:s|ing)?|spoken|talk(?:s|ed|ing)?|conversations?|sing(?:s|ing|er|ers)?|sung|lyrics?|choirs?|chant(?:s|ing)?|acapella|a cappella|narrat(?:or|ion|ing)|"
+                  r"announce(?:r|rs|ment|ments)?|attention|vocals?|vox|says?|saying|said|words?|phrases?|dialog(?:ue|ues)?|interview|laugh(?:s|ing|ter)?|scream(?:s|ing)?|shout(?:s|ing)?|"
+                  r"yell(?:s|ing)?|moan(?:s|ing)?|whisper(?:s|ing)?|goo+l+)\b", re.I)
+
+
 def licence(url):
     return "CC0 1.0" if "/zero/" in url else "CC BY 3.0" if "/by/3.0" in url else "CC BY 4.0" if "/by/4.0" in url else ""
 
@@ -101,6 +107,18 @@ def items():
                 out[k] = {"from": "ARCA23K", "name": f"ARCA23K.audio/{k}.wav", "labels": [label[k]], "licence": licence(v["license"]), "author": v["username"], "title": v["name"],
                           "words": speaks_of_voices(v["name"], v["description"], *v["tags"])}
     return out
+
+
+_texts: dict = {}
+
+
+def text_of(k, row):
+    """Title, description and tags of a clip, as plain words."""
+    import zipfile
+    if not _texts and (ARCA / "ARCA23K.metadata.zip").exists():
+        for n, v in json.loads(zipfile.ZipFile(ARCA / "ARCA23K.metadata.zip").read("ARCA23K.metadata/train.json")).items():
+            _texts[n] = " ".join([v["name"], v["description"], *v["tags"]])
+    return re.sub(r"[_\-./,;:()\[\]]+", " ", f"{row['title']} {_texts.get(k, '')}")
 
 
 def place(row):
@@ -418,7 +436,9 @@ def choose():
             why = "crowd"
         elif r["words"] and not set(r["labels"]) & BODY:
             why = "its texts speak of voices"
-        elif r["voice"] >= (2 if r["from"] == "FSD50K" or r["alike"] or set(r["labels"]) & BODY else 1):       # strict where the label may be wrong
+        elif set(r["labels"]) & BODY and (r["voice"] >= 1 or SAID.search(text_of(k, r))):
+            why = "a voice beside the sound"
+        elif r["voice"] >= (2 if r["from"] == "FSD50K" or r["alike"] else 1):                                  # strict where the label may be wrong
             why = "sounds like a voice"
         elif count.get((r["split"], c), 0) >= MOST.get(c, MOST[kind]) // (1 if r["split"] == "train" else 5):
             why = "enough of its class"

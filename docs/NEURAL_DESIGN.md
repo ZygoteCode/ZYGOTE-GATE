@@ -224,7 +224,7 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto il rumore resta chiuso dal primo millisecondo; l'altezza cade nello stesso gruppo a cinque frequenze di campionamento |
 | Lavoro distribuito | stesse soglie, bit per bit, che calcolando tutto in un istante |
 | Rete spenta | processore identico bit per bit alla v0.3.0: 504 render su 504 (tutti i preset e tutte le modalità di latenza a 44,1, 48 e 96 kHz) |
-| La macchina impara | perdita −63 % in 15 passi su una scena sintetica minuscola, sul processore |
+| La macchina impara | quattro scene brevi imparate a memoria, sul processore: 99 % della strada verso le migliori probabilità possibili per i gate e per STUDIO, 96 % per le righe, in 200 passi; soglia e pendenza costanti per banda, senza rete, arrivano al 54-57 % |
 | Prova generale | avvio, passi, scene lunghe, controlli, scelta della media, salvataggio e ripresa in un processo nuovo, con tasso di apprendimento zero |
 | Giudice | una rete finta che conosce la verità: il minimo di ogni perdita sta sul momento giusto, un hop prima o dopo costa di più |
 | Filtro | impulso esatto a gate aperti, modulo entro 0,006 dB, errore di un cantante −5,7 dB con 2,7 ms rispetto a latenza zero |

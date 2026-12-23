@@ -15,13 +15,13 @@ non è un parere legale. Una parte del lavoro è di ZYGOTE REPAIR (stesso propri
 | `singing` | canto: per nove decimi scale, arpeggi e note tenute | 5,7 | 2 520 | 65 % del canto | VocalSet 1.1 | CC BY 4.0 |
 | `songs` | gli stessi cantanti, solo brani con le parole | 0,6 | 84 | 35 % del canto | VocalSet 1.1 | CC BY 4.0 |
 | `dns` | porte, tasti, ventole, sedie, masticazione, fotocopiatrici | 14,1 | 5 111 | 32 % dei rumori | DNS Challenge 5, parte Freesound | CC0 1.0 |
-| `sounds` | 133 classi di suoni veri: passi, stoviglie, traffico, acqua, vento, animali, attrezzi, colpi di tosse | 22,5 | 8 454 | 48 % dei rumori | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
+| `sounds` | 133 classi di suoni veri: passi, stoviglie, traffico, acqua, vento, animali, attrezzi, colpi di tosse | 22,2 | 8 322 | 48 % dei rumori | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
 | `notes` | strumenti: ciò che il microfono di un cantante sente della band | 5,0 | 2 448 | 15 % dei rumori | ARCA23K, FSD50K | CC0 1.0, CC BY 3.0 |
 | `crowds` | folle, brusio, applausi | 0,8 | 236 | 5 % dei rumori | FSD50K | CC0 1.0 |
 | stanze | 370 risposte misurate in otto raccolte, 2 273 calcolate | – | 2 643 | 70 % delle stanze (metà di queste misurate), il resto è generato | elenco in fondo alla sezione 2 | CC BY 4.0; AIR: MIT |
 | respiri | respiri isolati | – | 665 | | contributori di Freesound | CC0 1.0 |
 
-In tutto 55,5 ore di voci e 42,4 ore di rumori registrati, prima delle varianti (velocità, stanze, equalizzazioni, livelli) e dei generatori sintetici. Prima di questo riordino erano
+In tutto 55,5 ore di voci e 42,1 ore di rumori registrati, prima delle varianti (velocità, stanze, equalizzazioni, livelli) e dei generatori sintetici. Prima di questo riordino erano
 12,5 e 14,7. `speech`, `books`, `singing`, stanze e respiri li ha raccolti ZYGOTE REPAIR; di FSD50K e DNS si leggono i suoi file originali. Nella sua cartella si legge soltanto.
 
 I libri sono la raccolta più grande, ma sono MP3 registrati in casa: banda tagliata a 20 kHz (uno su venti a 15) e meno energia in alto. La loro quota è fissata a mano perché le voci da
@@ -60,12 +60,13 @@ parla insegnerebbe al gate a chiudersi sul parlato. Le 17 979 clip di ARCA23K pa
 
 | ARCA23K, 15 761 clip con licenza utilizzabile e non già in FSD50K | Clip | Ore |
 |---|---|---|
-| **suoni** | 5 635 | 12,4 |
+| **suoni** | 5 511 | 12,1 |
 | **strumenti** | 2 016 | 4,2 |
 | **voci: urla, risate, sussurri** | 66 | 0,1 |
-| oltre il tetto della classe | 4 681 | 9,1 |
+| oltre il tetto della classe | 4 528 | 8,9 |
 | i testi parlano di voci | 1 070 | 2,6 |
-| suona come una voce | 1 035 | 3,4 |
+| suona come una voce | 992 | 3,2 |
+| tosse, rutti, applausi con una voce accanto | 320 | 0,7 |
 | parlato, canto, giradischi | 901 | 1,4 |
 | voce, ma registrazione non abbastanza pulita | 218 | 0,4 |
 | già nei rumori DNS | 130 | 0,3 |
@@ -73,23 +74,25 @@ parla insegnerebbe al gate a chiudersi sul parlato. Le 17 979 clip di ARCA23K pa
 
 | FSD50K, 7 314 clip CC0 sul disco | Clip | Ore |
 |---|---|---|
-| **suoni** | 4 649 | 14,4 |
-| **strumenti** | 972 | 1,7 |
+| **suoni** | 4 616 | 14,3 |
+| **strumenti** | 973 | 1,7 |
 | **folle** | 274 | 0,9 |
 | **voci: urla, risate, sussurri** | 185 | 0,2 |
-| oltre il tetto della classe | 514 | 0,8 |
+| oltre il tetto della classe | 513 | 0,8 |
 | già nei rumori DNS | 392 | 1,0 |
 | voce, ma registrazione non abbastanza pulita | 86 | 0,2 |
 | respiri e sospiri | 78 | 0,1 |
 | i testi parlano di voci | 62 | 0,2 |
-| suona come una voce | 53 | 0,1 |
+| suona come una voce | 47 | 0,1 |
+| tosse, rutti, applausi con una voce accanto | 39 | 0,1 |
 | voce insieme ad altro | 42 | 0,2 |
 | mute o troppo corte | 6 | 0,0 |
 | parlato, canto, giradischi | 1 | 0,0 |
 
 - **Licenza.** Solo CC0 e CC BY. Le 2 072 clip CC BY-NC e Sampling+ restano fuori.
 - **Doppioni.** Ciò che è già nei rumori DNS o in FSD50K (stesso numero di Freesound) non conta due volte.
-- **Parole.** Fuori i suoni il cui titolo, descrizione o etichette parlano di voci.
+- **Parole.** Fuori i suoni il cui titolo, descrizione o etichette parlano di voci. Per tosse, rutti, applausi e simili parole come "male" o "mouth" descrivono il suono stesso: lì vale un elenco
+  più stretto (parlare, cantare, annunciare, ridere, gridare…), e basta un secondo che suoni come una voce per scartare la clip. Erano entrati un canto di gola, un annuncio e qualche risata.
 - **Orecchio.** Un piccolo classificatore statistico cerca voci in ogni secondo del resto (39 misure per finestra di un secondo e il loro contesto, 600 combinazioni casuali, pesi in forma
   chiusa: nessun addestramento sulla scheda). La soglia è tarata su voci vere con 3-40 dB di rumore sotto: ne trova il 92 %. Fra i suoni di autori che non ha mai sentito ne scarta uno su
   dieci, quasi tutti innocenti: materiale ce n'è. Limite: del parlato di ARCA23K stesso, spesso una parola sola o una voce elaborata, trova solo il 55 %; perciò servono anche i testi.

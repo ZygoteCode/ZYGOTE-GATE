@@ -242,3 +242,12 @@ Tutto trovato e corretto **prima** della prima prova sulla scheda; la coda sareb
 - **Dati**: registrazioni DNS di addestramento vicine per numero (quindi quasi sempre della stessa persona) a quelle dell'esame, escluse; metà delle stanze estratte è misurata; più brani con parole; un terzo
   delle scene comincia con il solo rumore; rapporti voce/rumore più difficili. Tempo senza voce: 42 % (esame 40 %, prima 27 %).
 - **Respiri**: quelli naturali delle registrazioni erano etichettati "non respiro". Ora non vengono giudicati.
+- **Ordine sbagliato, corretto dal proprietario**: le prove erano già in coda mentre si trovavano ancora errori. Coda fermata prima che partisse; riparte solo quando non resta nulla da correggere.
+- **La rete impara**, provato senza scheda: quattro scene brevi a memoria, 94 % della strada in 40 passi, 99 % in 200 (con sole costanti 54 %). Prima questo controllo durava troppo e non era mai stato
+  portato a termine.
+- **Voci fra i suoni del corpo**: tosse, rutti e applausi erano esentati dal controllo dei testi; 359 clip con una voce accanto (un canto di gola, un annuncio, risate) escluse, insieme rifatto.
+- **Controlli sulla scheda a pesi fermi**: kernel, blocchi a 64 e 128 canali, rete intera contro il processore (scarti ≤ 10⁻⁴ in 32 bit), programma completo con interruzione e ripresa.
+- **Memoria verificata con lotti veri**: 8 scene da 8 s a 64 canali occupano 3,98 GB (limite 4,8). Il passo è durato 0,56 s contro 0,15-0,22 stimati, ma con il processore al 100 % per altri lavori: il
+  tempo va rimisurato a computer tranquillo.
+- **Da finire prima di qualunque prova**: seconda revisione indipendente (codice di addestramento; motore C++ nell'uso reale in una DAW), interrotta; tempo di un passo e memoria a 128 canali; prova del
+  plug-in completo con un modello incorporato.
