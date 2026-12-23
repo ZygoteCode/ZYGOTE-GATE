@@ -84,12 +84,12 @@ class Trainer:
             self.step, self.spent, self.best, self.start = s["step"], s["spent"], s["best"], s["start"]
             print(f"going on at step {self.step}, {self.spent / 60:.1f} min used", flush=True)
         self.rng = np.random.default_rng(a.seed + self.step)
-        self.scenes = Scenes("train", "cuda", a.seed + self.step)
         # the same scenes at every check: voices, singers, noises and rooms that training never hears
         v = Scenes("valid", "cuda", 99)
         self.valid = [tuple(t.cpu() for t in v.make(4, self.length(10.0))) for _ in range(6)]
         del v
         torch.cuda.empty_cache()
+        self.scenes = Scenes("train", "cuda", a.seed + self.step)
         (self.dir / "config.json").write_text(json.dumps({"net": self.net.config, "weights": count(self.net), "arguments": vars(a), "data": self.scenes.info(), "torch": torch.__version__}, indent=1))
 
     @staticmethod

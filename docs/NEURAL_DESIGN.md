@@ -144,8 +144,9 @@ pesi: una rete addestrata su di esso arriva a 3,82 e gli esperti la votano la pe
 
 **Scene** (`scenes.py`): voce o canto (28 %), con respiri, pause, stanze, sussurri, robot, due persone, microfono sovraccarico; rumori registrati e
 generati (ronzii, fischi, clic, colpi, musica dalle cuffie, brusio), rapporto fra −3 e 45 dB, una scena su dodici quasi pulita, una su venticinque senza
-nessuno. Il fruscio proprio delle registrazioni "pulite" viene tolto dalla voce e **messo nel rumore**: lasciato lì avrebbe insegnato al gate a restare
-aperto nelle pause.
+nessuno. Le registrazioni "pulite" hanno anch'esse un fondo (rimbombo, ronzio, fruscio): lasciato nel bersaglio insegnerebbe al
+gate a restare aperto nelle pause. Viene tolto prima dell'addestramento, registrazione per registrazione (`prepare.py`): nelle pause di VCTK il fondo passa da −51
+a −103 dBFS, le frasi cambiano di 0,02 dB. Provenienza e quote dei dati: [NEURAL_DATA.md](NEURAL_DATA.md).
 
 **Partenza da un gate che funziona.** Le matrici d'uscita valgono zero e i tracciatori hanno le costanti di tempo del DSP: prima dell'addestramento la rete è già
 un gate spettrale con pavimento lento. L'addestramento lo migliora, non lo riscopre. **[originale nella forma]**
@@ -185,7 +186,7 @@ Test: `ML/tests/*.py`, `Tests/Unit/NeuralTests.cpp` (vettori in `Tests/Data`, da
 
 ## 10. Piano di addestramento
 
-L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta.
+L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I dati sono pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)); si attende il suo ordine.
 
 | Fase | Minuti | Che cosa |
 |---|---|---|

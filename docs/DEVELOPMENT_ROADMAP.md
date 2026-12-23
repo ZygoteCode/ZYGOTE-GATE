@@ -57,7 +57,8 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | Addestramento: kernel CUDA propri, blocco con gradiente a mano, scene sulla scheda, trainer a tempo fisso | Fatto e verificato, **nessuna rete addestrata** |
 | Motore C++ (SSE2/AVX, 44,1-192 kHz) | Fatto: uguale al codice di addestramento entro 2·10⁻⁷ |
 | Integrazione nel processore, 7 parametri, striscia NEURAL | Fatto: spenta, 504 render su 504 identici alla v0.3.0 |
-| Addestramento sulla scheda grafica | **Attende il consenso del proprietario** |
+| Dati: ARCA23K e AVID scaricati, filtrati, divisi per autore; voci ripulite dal loro fondo | Fatto (`NEURAL_DATA.md`) |
+| Addestramento sulla scheda grafica | **Attende l'ordine del proprietario** |
 | Valutazione su materiale mai sentito e contro i prodotti installati | Dopo l'addestramento |
 | Preset neurali, manuale, release | Dopo la valutazione |
 

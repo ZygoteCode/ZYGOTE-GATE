@@ -184,3 +184,17 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
   aggiornata dentro il grafo.
 - Uno scarto di 10⁻³ fra C++ e Python sembrava arrotondamento e non lo era: partivano da un frame diverso. Allineati: 10⁻⁷.
 - La scheda grafica è condivisa con altri addestramenti: il trainer e il cronometro non partono se qualcun altro calcola, e i tempi misurati insieme ad altri non valgono.
+
+## 2026-12-23 — v0.4, dati per la rete
+
+- Scaricati con l'approvazione del proprietario ARCA23K (8,86 GB) e AVID (2,41 GB) da Zenodo; MD5 giusti per tutti i file. Restano compressi: `archives.py` legge anche gli archivi
+  divisi in parti, che `zipfile` rifiuta, e controlla il CRC di ogni membro.
+- Regole in `collect.py`, provenienza e numeri in `NEURAL_DATA.md`, elenco degli autori in `data/sounds_used.csv`. Nessun addestramento avviato.
+- Difetti trovati nei dati che c'erano già, tutti corretti:
+  (1) la divisione fra addestramento e misure finali era per nome di file, e 544 registrazioni DNS avevano pezzi da entrambe le parti → ora per autore o per registrazione;
+  (2) un quinto dei pezzi di rumore con colpi e tasti aveva i picchi tagliati, perché regolati sul valore efficace → ora il picco resta sotto il fondo scala;
+  (3) il fondo delle voci "pulite" restava quasi tutto nel bersaglio: nelle pause di VCTK −52 dBFS invece di −51, per il rimbombo sotto i 45 Hz → pulizia per registrazione prima
+  dell'addestramento, −103 dBFS, frasi invariate (0,02 dB);
+  (4) le stanze misurate venivano tutte dallo stesso ambiente → 370 risposte da otto raccolte più 2 273 calcolate.
+- Un'ipotesi sbagliata, smentita dalla misura: i libri letti non finiscono a 16 kHz ma quasi tutti a 20.
+- 720 file FLAC della copia di FSD50K sul disco sono vuoti (0 byte): saltati.
