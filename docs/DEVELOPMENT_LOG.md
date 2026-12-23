@@ -267,3 +267,13 @@ Sul codice di addestramento: nulla di sbagliato in rete, perdita e scene; sei di
 - **Plug-in completo provato come in una DAW** con la rete non addestrata incorporata: VST3 in un host, tutte le modalità, prove di integrazione, finestra. Il confronto con il motore ha mostrato che il
   momento della partenza cambiava il suono dei primi secondi: ogni rilevatore nasceva da un solo istante. Ora i primi 128 ms fanno media (kernel, versione di riferimento e motore C++): due partenze
   vicine differiscono di −42 dB nel primo secondo (prima −10) e di −90 dopo cinque.
+
+### La prova generale del programma di training (23 dicembre, notte)
+
+- **Memoria**: le quattro scene fisse si imparano anche sul codice finale: gate 99 % della strada, STUDIO 99 %, righe 96 % (con sole costanti 49, 65 e 62 %).
+- **Durata**: `--minutes` contava solo i passi. Ora è il tempo intero, dall'avvio alla rete finita; l'attesa della scheda non ne fa parte. La stima dei controlli finali non si basa più sul primo lotto, che
+  compila anche i kernel. Una corsa di un minuto la verifica (`test_trainer.py --minute`): da ripetere a scheda libera, le prime due versioni avevano dato 48 e 28 secondi.
+- **Media finale**: con due sole istantanee i coefficienti sommavano a 0,72-1,04 e i pesi uscivano riscalati. Con le cento di una corsa vera la somma era già 1,0000; ora lo è per costruzione.
+- **Scheda piena**: un passo che non trova memoria viene saltato, la corsa continua (provato con un errore finto).
+- **Lavoro del processore**: un passo chiede circa 870 operazioni in avanti, 450 all'indietro, 550 per le scene e 245 per l'ottimizzatore. Sono poche: a regime decide la scheda.
+- **Scheda condivisa**: un programma altrui sotto 1 GB può restare accanto a una prova; con uno più grande la prova si ferma e riprende dopo.
