@@ -224,3 +224,5 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
   non è piena, come in addestramento. La prova nuova lo misura: 0,04 di differenza, prima 2,1.
 - **LIVE a 1,3 ms.** Con guadagni perfetti 64 campioni di ritardo portano l'errore da 10 a 20 dB sotto la voce (2,7 ms: 22,5): quasi tutto il vantaggio per metà della latenza. Nessuna testa in più
   nella rete: si usa la media fra 0 e 2,7 ms. Cinque latenze LIVE, tutte uguali al codice di addestramento entro 2·10⁻⁷.
+- **44,1 kHz**: le otto righe intorno a ogni banda e i periodi dell'altezza erano contati come a 48 kHz, 8 % fuori posto. Corretto; una prova nuova trova l'altezza nello stesso gruppo a cinque
+  frequenze di campionamento. **Clip separate da silenzio digitale**: provate con la rete non addestrata, il rumore resta chiuso dal primo millisecondo dopo il vuoto.

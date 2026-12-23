@@ -149,15 +149,16 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         quickLong[i] = (float) (1.0 - q);
         for (int o = 0; o < kLiveHeads; ++o)
             late[(std::size_t) (b * kLiveHeads + o)] = std::max (0, kLiveHops[o] - 1 - (int) std::lround (longCentre * (1.0 - q) + shortCentre * q));
-        nearFirst[i] = (int) std::lround (c[i] / (48000.0 / kLong)) - 1 - kNear / 2;
+        nearFirst[i] = (int) std::lround (c[i] / (fs / N)) - 1 - kNear / 2;
     }
     lagEdge.clear();
     for (int i = 0; i <= kLags; ++i)
     {
-        int e = (int) std::lround (kLagLow * std::pow ((double) kLagHigh / kLagLow, (double) i / kLags));
+        // whole samples at 48 kHz, as in training, and the same periods at any other rate
+        int e = (int) std::lround (std::lround (kLagLow * std::pow ((double) kLagHigh / kLagLow, (double) i / kLags)) * fs / 48000.0);
         if (i > 0)
-            e = std::max (e, lagEdge.back() / R + 1);
-        lagEdge.push_back (e * R);
+            e = std::max (e, lagEdge.back() + 1);
+        lagEdge.push_back (e);
     }
 
     if (model != nullptr)

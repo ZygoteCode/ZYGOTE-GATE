@@ -314,6 +314,32 @@ TEST_CASE ("Neural: a start in the middle of a noise is as good as a start with 
     CHECK (worst < 0.05); // (only the level one hop before the start is known in one case and not in the other)
 }
 
+TEST_CASE ("Neural: the pitch is found at the same place at every rate", "[neural]")
+{
+    const auto model = testModel();
+    std::array<int, 5> peak {};
+    const std::array<double, 5> rates { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
+    for (std::size_t k = 0; k < rates.size(); ++k)
+    {
+        NeuralStage stage;
+        stage.setModel (model);
+        stage.prepare (rates[k], 1);
+        stage.set (settingsFor (NeuralMode::Live, 0));
+        for (int i = 0; i < (int) (0.3 * rates[k]); ++i)
+        {
+            double v = 0.0;
+            for (int h = 1; h < 20; ++h)
+                v += 0.05 * std::sin (2.0 * kPi * 171.0 * h * i / rates[k]);
+            stage.process (&v, 1);
+        }
+        const float* lags = stage.network().sideInputs() + neural::kLines;
+        peak[k] = (int) (std::max_element (lags + 5, lags + neural::kLags) - lags); // (the first ones still belong to the peak at zero)
+    }
+    CAPTURE (peak);
+    for (int p : peak)
+        CHECK (p == peak[1]);
+}
+
 TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the reported latency", "[neural]")
 {
     const auto model = testModel();
