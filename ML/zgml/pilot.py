@@ -3,6 +3,8 @@
     python -m zgml.pilot --wait 600 speed learn rates parts        one after the other, as soon as nobody else computes on the card
     python -m zgml.pilot size                                      after CHOSEN holds what the first series have decided
     python -m zgml.pilot --show                    the tables again
+    python -m zgml.pilot --exam "pilot 64 channels long" ...       how much does a network help? These, in the engine of the plug-in, on a third of
+                                                   the exam, beside our gate without a network and the best that perfect gains could do
 
 Rules (docs/research/neural2_training_in_an_hour.md): the schedule follows the steps, never the clock, so that every run finishes its decay; every
 run is judged once, at its end, on averaged weights and on the same 76 scenes of the mock exam; the networks of the trials are thrown away.
@@ -141,17 +143,35 @@ def one(key, resume=False):
     RESULTS.write_text(json.dumps(every, indent=1), encoding="utf-8")
 
 
+def exam(names):
+    from . import exam as E, export as X
+    rows, root = [], X.ROOT
+    for name in names:
+        subprocess.run([sys.executable, "-B", "-m", "zgml.export", name], check=True)
+        subprocess.run([str(root / ".venv" / "Scripts" / "python.exe"), "-B", str(root / "Analysis" / "Python" / "run_neural_exam.py"), "--model", str(root / "ML" / "exports" / f"{name}.zgn"), "--every", "3", "--only", "live1", "studio0"], check=True)
+        rows += [f"net_{name}_live1", f"net_{name}_studio0"]
+    E.score(rows, every=3)
+    known = [n for n in ("input", "dsp_background-noise-control", *rows, "ideal_live_3_ms", "ideal_studio") if (E.EXAM / "scores" / f"{n}.json").exists()]
+    some = lambda more: lambda i: i["n"] % 3 == 0 and more(i)
+    E.table(known, pick=some(lambda i: i["ratio"] is not None), label="36 scenes with noise")
+    E.table(known, pick=some(lambda i: i["ratio"] is not None and i["voice"] in E.KINDS["singing"]), label="singing")
+    E.table(known, pick=some(lambda i: i["ratio"] is None), label="no noise at all")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("series", nargs="*", default=[])
     p.add_argument("--wait", type=float, default=0.0, help="minutes to wait for the card before every run")
     p.add_argument("--show", action="store_true")
     p.add_argument("--again", action="store_true", help="also runs that are done")
+    p.add_argument("--exam", nargs="+", help="names of runs")
     p.add_argument("--one", help="internal: a single run")
     p.add_argument("--resume", action="store_true", help="internal: go on with it")
     a = p.parse_args()
     if a.show:
         return show()
+    if a.exam:
+        return exam(a.exam)
     if a.one:
         return one(a.one, a.resume)
     calm = 40

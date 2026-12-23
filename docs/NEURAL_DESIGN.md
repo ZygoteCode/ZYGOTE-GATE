@@ -95,7 +95,7 @@ periodi di 75-800 Hz (l'altezza), calcolata su 2048 punti: su 1024 si ripiegava 
 Frequenze diverse: a 88,2-192 kHz le lunghezze si moltiplicano per 2 o 4, le bande restano in hertz. Dopo un silenzio digitale il livello delle
 finestre non ancora piene viene corretto per la parte mancante, e durante il silenzio la rete dorme e conserva ciò che sa.
 
-## 4. Il tronco (`blocks.py`, `NeuralNet::block`)
+## 4. Il tronco (`blocks.py`, `NeuralNet::part`)
 
 32 gettoni di banda e 4 per l'intero spettro, 64 canali (o di più: lo decidono le prove), 3 blocchi. Ogni gettone di banda vede anche le 8 righe dello spettro intorno al proprio centro. Ogni blocco aggiunge al flusso residuo tre termini:
 

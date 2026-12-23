@@ -312,7 +312,7 @@ def table(names, head=True, pick=lambda i: i["ratio"] is not None, label=""):
         with np.errstate(all="ignore"):
             import warnings
             warnings.simplefilter("ignore")
-            print(f"{name:30s}" + "".join(f"{np.nanmean([r[k] for r in rows]):8.2f}" for k in NAMES), flush=True)
+            print(f"{name[:29]:30s}" + "".join(f"{np.nanmean([r[k] for r in rows]):8.2f}" for k in NAMES), flush=True)
 
 
 if __name__ == "__main__":

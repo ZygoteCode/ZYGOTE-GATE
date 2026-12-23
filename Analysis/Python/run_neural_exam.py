@@ -31,9 +31,10 @@ def main():
     p.add_argument("presets", nargs="*", default=DEFAULT)
     p.add_argument("--model", type=Path)
     p.add_argument("--every", type=int, default=1)
+    p.add_argument("--only", nargs="*", default=list(NEURAL), help="modes of the network: " + ", ".join(NEURAL))
     a = p.parse_args()
     if a.model:
-        jobs = {f"net_{a.model.stem}_{k}": {**ALONE, **s} for k, s in NEURAL.items()}
+        jobs = {f"net_{a.model.stem}_{k}": {**ALONE, **s} for k, s in NEURAL.items() if k in a.only}
     else:
         files = sorted((ROOT / "Presets").rglob("*.json"))
         jobs = {f"dsp_{part}": settings_for(json.loads(next(f for f in files if part in f.stem).read_text(encoding="utf-8"))) for part in a.presets}
@@ -43,7 +44,7 @@ def main():
 
         def one(i):
             out[i] = render.render("zsca", np.array(x[i])[None], FS, settings, columns=["gate_gain"], neural_model=a.model).output[0][: x.shape[1]]
-        with ThreadPoolExecutor(2) as pool:
+        with ThreadPoolExecutor(3) as pool:
             list(pool.map(one, range(0, len(x), a.every)))
         print(name, "done", flush=True)
 
