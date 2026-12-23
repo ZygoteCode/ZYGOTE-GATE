@@ -46,4 +46,24 @@ void dotRowsAvx (const float* a, int stride, int count, const float* b, int n, f
     _mm256_zeroupper();
 }
 
+void combine32Avx (const float* a, const float* rows, int stride, int count, float* out) noexcept
+{
+    __m256 s0 = _mm256_loadu_ps (out), s1 = _mm256_loadu_ps (out + 8), s2 = _mm256_loadu_ps (out + 16), s3 = _mm256_loadu_ps (out + 24);
+    for (int i = 0; i < count; ++i, rows += stride)
+    {
+        if (a[i] == 0.0f)
+            continue;
+        const __m256 x = _mm256_set1_ps (a[i]);
+        s0 = _mm256_add_ps (s0, _mm256_mul_ps (x, _mm256_loadu_ps (rows)));
+        s1 = _mm256_add_ps (s1, _mm256_mul_ps (x, _mm256_loadu_ps (rows + 8)));
+        s2 = _mm256_add_ps (s2, _mm256_mul_ps (x, _mm256_loadu_ps (rows + 16)));
+        s3 = _mm256_add_ps (s3, _mm256_mul_ps (x, _mm256_loadu_ps (rows + 24)));
+    }
+    _mm256_storeu_ps (out, s0);
+    _mm256_storeu_ps (out + 8, s1);
+    _mm256_storeu_ps (out + 16, s2);
+    _mm256_storeu_ps (out + 24, s3);
+    _mm256_zeroupper();
+}
+
 } // namespace zygote::dsp::simd

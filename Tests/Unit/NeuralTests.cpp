@@ -1,0 +1,318 @@
+// The network's C++ engine: transforms and arithmetic, agreement with the training code (Tests/Data, written by
+// `python -m zgml.export --test` in 64 bit), latency, neutrality, real-time behaviour.
+#include "DSP/Neural/NeuralStage.h"
+#include "Support/AllocationCounter.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <complex>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <random>
+
+using namespace zygote::dsp;
+
+namespace
+{
+    std::vector<char> fileBytes (const std::string& name)
+    {
+        std::ifstream f (std::string (ZYGOTE_TEST_DATA) + "/" + name, std::ios::binary);
+        return { std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char>() };
+    }
+
+    std::shared_ptr<const NeuralModel> testModel()
+    {
+        const auto b = fileBytes ("neural_test.zgn");
+        std::string error;
+        auto m = NeuralModel::read (b.data(), b.size(), error);
+        INFO (error);
+        REQUIRE (m != nullptr);
+        return m;
+    }
+
+    struct Expected
+    {
+        TensorFile file;
+        std::vector<char> bytes = fileBytes ("neural_test.zgt");
+        Expected()
+        {
+            std::string error;
+            const bool good = file.read (bytes.data(), bytes.size(), "ZGT1", error);
+            INFO (error);
+            REQUIRE (good);
+        }
+        const TensorFile::Tensor& operator[] (const std::string& n) const { return file.tensors.at (n); }
+    };
+
+    /** rms of the difference relative to the rms of b. */
+    template <typename A, typename B>
+    double distance (const A* a, const B* b, std::size_t n)
+    {
+        double d = 0.0, s = 0.0;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            d += std::pow ((double) a[i] - (double) b[i], 2.0);
+            s += std::pow ((double) b[i], 2.0);
+        }
+        return std::sqrt (d / std::max (s, 1.0e-30));
+    }
+
+    NeuralSettings settingsFor (NeuralMode mode, int option)
+    {
+        NeuralSettings s;
+        s.mode = mode;
+        s.lookahead = s.quality = option;
+        s.rangeDb = 400.0; // nothing remains behind a closed gate, as in the test data
+        return s;
+    }
+
+    std::vector<double> noise (std::size_t n, double level, unsigned seed = 1)
+    {
+        std::mt19937 g (seed);
+        std::normal_distribution<double> d (0.0, level);
+        std::vector<double> x (n);
+        for (auto& v : x)
+            v = d (g);
+        return x;
+    }
+} // namespace
+
+TEST_CASE ("Neural: real FFT against the definition", "[neural]")
+{
+    for (int n : { 64, 128, 256, 1024, 2048, 4096 })
+    {
+        RealFft fft;
+        fft.prepare (n);
+        const auto d = noise ((std::size_t) n, 1.0, (unsigned) n);
+        std::vector<float> x ((std::size_t) n), re ((std::size_t) (n / 2 + 1)), im = re, y ((std::size_t) n);
+        std::transform (d.begin(), d.end(), x.begin(), [] (double v) { return (float) v; });
+        fft.forward (x.data(), re.data(), im.data());
+        double worst = 0.0;
+        for (int k = 0; k <= n / 2; k += std::max (1, n / 64))
+        {
+            std::complex<double> s = 0.0;
+            for (int i = 0; i < n; ++i)
+                s += (double) x[(std::size_t) i] * std::polar (1.0, -2.0 * kPi * ((double) k * i / n - std::floor ((double) k * i / n)));
+            worst = std::max (worst, std::abs (s - std::complex<double> (re[(std::size_t) k], im[(std::size_t) k])));
+        }
+        fft.inverse (re.data(), im.data(), y.data());
+        INFO ("size " << n);
+        CHECK (worst / std::sqrt (n) < 2.0e-6);
+        CHECK (distance (y.data(), x.data(), x.size()) < 1.0e-6);
+    }
+}
+
+TEST_CASE ("Neural: the FFT stays quiet far from a loud tone", "[neural]")
+{
+    for (int n : { 256, 1024, 2048, 4096 })
+    {
+        RealFft fft;
+        fft.prepare (n);
+        std::vector<float> x ((std::size_t) n), re ((std::size_t) (n / 2 + 1)), im = re;
+        for (int i = 0; i < n; ++i)
+            x[(std::size_t) i] = (float) (std::sin (kPi * (i + 0.5) / n) * std::sin (2.0 * kPi * 7.3 * i / n));
+        fft.forward (x.data(), re.data(), im.data());
+        double worst = 0.0;
+        for (int k = n / 8; k <= n / 2; k += n / 256)
+        {
+            std::complex<double> s = 0.0;
+            for (int i = 0; i < n; ++i)
+                s += (double) x[(std::size_t) i] * std::polar (1.0, -2.0 * kPi * (double) ((long long) k * i % n) / n);
+            worst = std::max (worst, std::abs (s - std::complex<double> (re[(std::size_t) k], im[(std::size_t) k])));
+        }
+        const double db = 20.0 * std::log10 (worst / (n / 4.0));
+        std::printf ("FFT %d: error above n / 8 %.0f dB re the tone\n", n, db);
+        CHECK (db < -135.0);
+    }
+}
+
+TEST_CASE ("Neural: vector functions", "[neural]")
+{
+    double e = 0.0, l = 0.0, s = 0.0, t = 0.0;
+    for (int i = -4000; i <= 4000; ++i)
+    {
+        const float x = (float) i * 0.02f, p = std::pow (10.0f, (float) i * 0.004f);
+        e = std::max (e, std::abs (neural::exp1 (x) / std::exp ((double) x) - 1.0));
+        l = std::max (l, std::abs (neural::first (neural::log4 (_mm_set1_ps (p))) - std::log ((double) p)) / (1.0 + std::abs (std::log ((double) p))));
+        s = std::max (s, std::abs (neural::logistic1 (x) - 1.0 / (1.0 + std::exp (-(double) x))));
+        __m128 a, b;
+        neural::sinCos4 (_mm_set1_ps (x), a, b);
+        t = std::max ({ t, std::abs (neural::first (a) - std::sin ((double) x)), std::abs (neural::first (b) - std::cos ((double) x)) });
+    }
+    CHECK (e < 3.0e-7);
+    CHECK (l < 3.0e-7);
+    CHECK (s < 2.0e-7);
+    CHECK (t < 1.0e-6);
+}
+
+TEST_CASE ("Neural: products are bit-identical in SSE2 and AVX", "[neural]")
+{
+    neural::Dense d;
+    std::mt19937 g (4);
+    std::normal_distribution<float> n (0.0f, 1.0f);
+    d.fill (48, 72, [&] (int, int) { return n (g); });
+    std::vector<float> x (48), a (72), b (72), c (72, 0.0f);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = i % 3 == 0 ? 0.0f : n (g);
+    simd::setAvxEnabled (false);
+    d.apply (x.data(), a.data());
+    simd::setAvxEnabled (true);
+    d.apply (x.data(), b.data());
+    CHECK (a == b);
+    CHECK (a != c);
+}
+
+TEST_CASE ("Neural: damaged models are refused", "[neural]")
+{
+    auto b = fileBytes ("neural_test.zgn");
+    std::string error;
+    REQUIRE (NeuralModel::read (b.data(), b.size(), error) != nullptr);
+    b[b.size() / 2] ^= 1;
+    CHECK (NeuralModel::read (b.data(), b.size(), error) == nullptr);
+    CHECK (error == "the model is damaged");
+    CHECK (NeuralModel::read (b.data(), 10, error) == nullptr);
+    CHECK (NeuralModel::read (nullptr, 0, error) == nullptr);
+}
+
+TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural]")
+{
+    const Expected want;
+    const auto model = testModel();
+    const auto& x = want["sound"];
+    const auto n = x.count();
+    const int steps = want["level"].shape[0];
+    for (int option = 0; option < neural::kLiveOptions; ++option)
+    {
+        NeuralStage stage;
+        stage.setModel (model);
+        stage.prepare (48000.0, 2);
+        stage.set (settingsFor (NeuralMode::Live, option));
+        stage.beginAfter (7); // the first window of the training code holds 1024 samples: it ends with the eighth hop
+        std::vector<double> y (n);
+        double level = 0.0, side = 0.0, odds = 0.0, voice = 0.0;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            y[i] = (double) x.data[i];
+            stage.process (&y[i], 1);
+            if ((i + 1) % 128 != 0 || i < 1024)
+                continue;
+            const int hop = (int) ((i + 1) / 128) - 8;     // hop m of the training code
+            const auto& net = stage.network();
+            if (hop % 2 == 1)
+            {
+                const auto t = (std::size_t) (hop / 2);
+                level = std::max (level, distance (net.bandLevels(), want["level"].data + t * 32, 32));
+                side = std::max (side, distance (net.sideInputs(), want["side"].data + t * 176, 176));
+                voice = std::max (voice, distance (net.voice().data(), want["voice"].data + t * 2, 2));
+            }
+            for (int b = 0; b < 32; ++b)
+                odds = std::max (odds, (double) std::abs (net.odds (option)[b] - want["odds"].data[(std::size_t) (((hop - 1) * 32 + b) * 4 + option)]));
+        }
+        const auto& live = want["live" + std::to_string (option)];
+        const auto from = (std::size_t) (1024 + 6 * 128 + 128 * neural::kLiveHops[option]);
+        INFO ("look-ahead " << neural::kLiveHops[option] << " hops, " << steps << " steps");
+        const double sound = distance (y.data() + from, live.data, std::min (live.count(), n - from));
+        const double tokens = distance (stage.network().tokens(), want["tokens"].data, want["tokens"].count());
+        std::printf ("LIVE %d hops: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", neural::kLiveHops[option], level, side, tokens, odds, voice, sound);
+        CHECK (level < 1.0e-6);
+        CHECK (side < 5.0e-5);
+        CHECK (voice < 5.0e-5);
+        CHECK (odds < 2.0e-4);
+        CHECK (sound < 5.0e-6);
+        CHECK (tokens < 1.0e-5);
+    }
+    for (int option = 0; option < neural::kStudioOptions; ++option)
+    {
+        NeuralStage stage;
+        stage.setModel (model);
+        stage.prepare (48000.0, 2);
+        const auto settings = settingsFor (NeuralMode::Studio, option);
+        stage.set (settings);
+        stage.beginAfter (7);
+        std::vector<double> y (n);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            y[i] = (double) x.data[i];
+            stage.process (&y[i], 1);
+        }
+        const auto& s = want["studio" + std::to_string (option)];
+        const auto& lines = want["lines" + std::to_string (option)];
+        const auto latency = (std::size_t) stage.latencyFor (settings), begin = (std::size_t) (128 + 512 + 1024); // from here on three frames overlap
+        const auto count = std::min (n - begin - latency, s.count() - 2 * 1024);
+        INFO ("STUDIO, latency " << latency);
+        CHECK (latency == (option == 0 ? 2048u : 4096u));
+        const double sound = distance (y.data() + begin + latency, s.data + 1024, count);
+        const double odds = distance (stage.studioStage().lineOdds(), lines.data + (std::size_t) (lines.shape[0] - 1) * 342, 342);
+        std::printf ("STUDIO %d samples: odds of the lines %.1e sound %.1e\n", (int) latency, odds, sound);
+        CHECK (sound < 5.0e-6);
+        CHECK (odds < 1.0e-5);
+    }
+}
+
+TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the reported latency", "[neural]")
+{
+    const auto model = testModel();
+    for (double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (int option = 0; option < neural::kLiveOptions; ++option)
+        {
+            NeuralStage stage;
+            stage.setModel (model);
+            stage.prepare (fs, 2);
+            auto s = settingsFor (NeuralMode::Live, option);
+            s.rangeDb = 0.0; // a closed gate attenuates by nothing
+            stage.set (s);
+            const auto x = noise (20000, 0.1);
+            const auto d = (std::size_t) stage.latencyFor (s);
+            CHECK (d == (std::size_t) (neural::kLiveHops[option] * 128 * NeuralNet::factorFor (fs)));
+            bool same = true;
+            std::vector<double> y (x.size());
+            for (std::size_t i = 0; i < x.size(); ++i)
+            {
+                double v[2] { x[i], -0.5 * x[i] };
+                stage.process (v, 2);
+                same = same && (i < d || (v[0] == x[i - d] && v[1] == -0.5 * x[i - d]));
+            }
+            INFO (fs << " Hz, option " << option);
+            CHECK (same);
+        }
+}
+
+TEST_CASE ("Neural: nothing is allocated while the network runs; other rates, silence and cancelling channels", "[neural]")
+{
+    const auto model = testModel();
+    for (double fs : { 44100.0, 48000.0, 88200.0, 192000.0 })
+        for (auto mode : { NeuralMode::Live, NeuralMode::Studio })
+        {
+            NeuralStage stage;
+            stage.setModel (model);
+            stage.prepare (fs, 8);
+            auto s = settingsFor (mode, 1);
+            s.rangeDb = 24.0;
+            s.underVoice = 0.5;
+            s.breath = 0.5;
+            stage.set (s);
+            const auto n = (std::size_t) (0.6 * fs);
+            const auto x = noise (n, 0.05);
+            double loudest = 0.0;
+            bool finite = true;
+            zygote::test::ScopedAllocationCounter counter;
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                const double q = i > n / 3 && i < n / 2 ? 0.0 : x[i]; // a stretch of digital silence
+                double v[8] { q, -q, 0.0, q, 0.0, 0.0, 0.0, 0.0 };
+                stage.process (v, 8);
+                for (double a : v)
+                {
+                    finite = finite && std::isfinite (a);
+                    loudest = std::max (loudest, std::abs (a));
+                }
+            }
+            const auto allocations = counter.allocations();
+            INFO (fs << " Hz, mode " << (int) mode);
+            CHECK (allocations == 0);
+            CHECK (finite);
+            CHECK (loudest < 1.0);
+        }
+}

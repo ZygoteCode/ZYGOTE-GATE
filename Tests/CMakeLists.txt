@@ -9,7 +9,9 @@ add_executable(zygate_tests
     Unit/PrimitivesTests.cpp
     Unit/BaselineTests.cpp
     Unit/ZscaTests.cpp
+    Unit/NeuralTests.cpp
 )
+target_compile_definitions(zygate_tests PRIVATE ZYGOTE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/Data")
 target_include_directories(zygate_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(zygate_tests PRIVATE zygote_gate_dsp Catch2::Catch2WithMain)
 zygote_apply_compiler_options(zygate_tests)

@@ -33,4 +33,8 @@ float dotAvx (const float* a, const float* b, int n) noexcept;
     8 lanes for all rows. Each row gives exactly dotAvx's result. */
 void dotRowsAvx (const float* a, int stride, int count, const float* b, int n, float* out) noexcept;
 
+/** out[j] += sum_i a[i] rows[i * stride + j] for j < 32, skipping a[i] == 0: the product of the network (Neural/NeuralMath.h), with the
+    additions of every number in the order of the SSE2 kernel. */
+void combine32Avx (const float* a, const float* rows, int stride, int count, float* out) noexcept;
+
 } // namespace zygote::dsp::simd

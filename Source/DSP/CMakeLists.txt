@@ -6,6 +6,10 @@ add_library(zygote_gate_dsp STATIC
     Core/Simd.cpp
     Core/SimdAvx.cpp
     Limiter/LimiterEngine.cpp
+    Neural/NeuralModel.cpp
+    Neural/NeuralNet.cpp
+    Neural/NeuralStage.cpp
+    Neural/NeuralStudio.cpp
     ZSCA/ZscaParameters.cpp
     ZSCA/ZscaStrategy.cpp
     ZSCA/ZscaProcessor.cpp
