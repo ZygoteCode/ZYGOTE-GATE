@@ -52,7 +52,7 @@ int NeuralStage::latencyFor (const NeuralSettings& s) const noexcept
         return 0;
     switch (s.mode)
     {
-        case NeuralMode::Live:   return kLiveHops[std::clamp (s.lookahead, 0, kLiveOptions - 1)] * hopSize;
+        case NeuralMode::Live:   return kLive[std::clamp (s.lookahead, 0, kLiveOptions - 1)].delay * R;
         case NeuralMode::Studio: return studio.latency (std::clamp (s.quality, 0, kStudioOptions - 1));
         case NeuralMode::Off:
         case NeuralMode::Count:  break;
@@ -114,11 +114,16 @@ void NeuralStage::hop (int channels) noexcept
     {
         if (filled > 0)
         {
-            const float* o = net.odds (settings.lookahead);
-            const float* power = model->exponent.data() + settings.lookahead;
+            const auto& choice = kLive[settings.lookahead];
+            const float *o = net.odds (choice.early), *q = net.odds (choice.late);
+            const float* power = model->exponent.data();
             const float a = wish.least, extra = std::log (std::max (1.0e-6f, wish.extra));
             for (std::size_t b = 0; b < kBands; ++b)
-                logGain[b] = std::log (std::max (1.0e-6f, a + (1.0f - a) * exp1 (power[b * (kLiveOptions + 1)] * logLogistic1 (o[b] + wish.shift)))) + extra;
+            {
+                const float* row = power + b * (kLiveHeads + 1);
+                const float odds = 0.5f * (o[b] + q[b]) + wish.shift, exponent = 0.5f * (row[choice.early] + row[choice.late]);
+                logGain[b] = std::log (std::max (1.0e-6f, a + (1.0f - a) * exp1 (exponent * logLogistic1 (odds)))) + extra;
+            }
         }
         filter.set (logGain.data());
     }

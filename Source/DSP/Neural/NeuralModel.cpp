@@ -191,13 +191,13 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
         m->steerRate.push_back (numbers ("sg." + n, { kBands, kSteered }));
         m->steerKappa.push_back (numbers ("sk." + n, { kBands, kSteered }));
     }
-    const int r = m->references, live = r + 3 * kLiveOptions, studio = r + 2 * kStudioOptions;
+    const int r = m->references, live = r + 3 * kLiveHeads, studio = r + 2 * kStudioOptions;
     layer (m->live, "live", C, live, false);
     m->liveBias = numbers ("live0", { kBands, live });
     layer (m->studio, "studio", C, studio, false);
     m->studioBias = numbers ("studio0", { kBands, studio });
-    m->fall = numbers ("fall", { kBands * kLiveOptions, 1 });
-    m->exponent = numbers ("power", { kBands, kLiveOptions + 1 });
+    m->fall = numbers ("fall", { kBands * kLiveHeads, 1 });
+    m->exponent = numbers ("power", { kBands, kLiveHeads + 1 });
     for (float& p : m->exponent)
         p = 0.5f * std::exp (std::clamp (p, -1.5f, 1.2f));
     layer (m->presence, "presence", kWide * C, 2, true);

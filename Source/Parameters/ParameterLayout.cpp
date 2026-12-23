@@ -145,7 +145,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     // Neural gate: off by default, so that sessions and presets of earlier versions sound as they did
     const auto& n = d.neural;
     addChoice (layout, id::neuralMode, "Neural Gate", NeuralMode::Count, neuralModeName, n.mode);
-    layout.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { id::neuralLook, 1 }, "Neural Look-ahead", juce::StringArray { "0 ms", "2.7 ms", "5.3 ms", "10.7 ms" }, n.lookahead));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { id::neuralLook, 1 }, "Neural Look-ahead", juce::StringArray { "0 ms", "1.3 ms", "2.7 ms", "5.3 ms", "10.7 ms" }, n.lookahead));
     layout.add (std::make_unique<juce::AudioParameterChoice> (ParameterID { id::neuralQuality, 1 }, "Neural Studio Latency", juce::StringArray { "43 ms", "85 ms" }, n.quality));
     addFloat (layout, id::neuralRange, "Neural Range", NormalisableRange<float> (0.0f, 60.0f, 0.1f), (float) n.rangeDb, formatDb, "dB");
     addFloat (layout, id::neuralSens, "Neural Sensitivity", NormalisableRange<float> (-12.0f, 12.0f, 0.1f), (float) n.sensitivityDb, formatDb, "dB");

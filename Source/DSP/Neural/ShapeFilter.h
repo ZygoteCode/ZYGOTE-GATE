@@ -33,7 +33,7 @@ public:
         for (int o = 0; o < neural::kLiveOptions; ++o)
         {
             auto& p = plans[(std::size_t) o];
-            const int d = p.delay = neural::kLiveHops[o] * hop;
+            const int d = p.delay = neural::kLive[o].delay * R;
             p.length = std::min (d + kTaps * R, most);
             p.early.assign ((std::size_t) half, 0.0f);
             for (int n = 1; n < half; ++n)
@@ -56,11 +56,11 @@ public:
         history.assign ((std::size_t) channels, std::vector<float> ((std::size_t) (2 * most), 0.0f));
         exact.resize ((std::size_t) channels);
         for (auto& e : exact)
-            e.prepare (neural::kLiveHops[neural::kLiveOptions - 1] * hop + 1);
+            e.prepare (neural::kLive[neural::kLiveOptions - 1].delay * R + 1);
         restart (0);
     }
 
-    /** Empties the filter and sets its delay: neural::kLiveHops[option] hops. */
+    /** Empties the filter and sets its delay: that of neural::kLive[option]. */
     void restart (int option) noexcept
     {
         if (filters.empty())

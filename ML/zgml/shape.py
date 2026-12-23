@@ -28,13 +28,13 @@ DELAYS = (0, 128, 256, 512)              # samples, one for each look-ahead of t
 
 
 class Shape:
-    def __init__(self, device, dtype=torch.float32):
+    def __init__(self, device, dtype=torch.float32, delays=DELAYS):
         to = dict(device=device, dtype=dtype)
         self.spread = shares(SIZE).T.to(**to)                                     # bands x lines, columns sum to one
         self.ramp = ((torch.arange(HOP, dtype=torch.float64) + 0.5) / HOP).to(**to)
         folds, turns, fades = [], [], []
         n = torch.arange(SIZE // 2 + 1, dtype=torch.float64)
-        for d in DELAYS:
+        for d in delays:
             b = torch.clamp(n / d, max=1.0) ** 2 if d else torch.ones_like(n)
             w = torch.ones(SIZE, dtype=torch.float64)
             w[1: SIZE // 2] = 1 + b[1: SIZE // 2]

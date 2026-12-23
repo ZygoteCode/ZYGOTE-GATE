@@ -20,8 +20,17 @@ namespace neural
     inline constexpr int kTracks = 8, kSteered = 4, kMaxChannels = 128, kMaxBlocks = 8;
     inline constexpr float kReach = 4.0f;                                // decibels: how far an innovation may turn the speed of a level tracker
     inline constexpr float kFallLow = -1.0f, kFallHigh = 4.0f;           // the same for the gates, in log-odds: a gate with far to fall must not wait
-    inline constexpr int kLiveOptions = 4;
-    inline constexpr int kLiveHops[kLiveOptions] = { 0, 1, 2, 4 };       // look-ahead of the live gates in hops
+    inline constexpr int kLiveHeads = 4;
+    inline constexpr int kLiveHops[kLiveHeads] = { 0, 1, 2, 4 };         // what the live gates of the network hear in advance, in hops
+
+    /** What the user can choose in LIVE: the delay in samples, and the two gates of the network whose mean sets the filter. Half a hop has no
+        gates of its own: it lies between those of none and one. Its 1.3 ms let the filter keep the phase of a voice (docs, section 6). */
+    struct LiveOption
+    {
+        int delay, early, late;
+    };
+    inline constexpr int kLiveOptions = 5;
+    inline constexpr LiveOption kLive[kLiveOptions] = { { 0, 0, 0 }, { 64, 0, 1 }, { 128, 1, 1 }, { 256, 2, 2 }, { 512, 3, 3 } };
     inline constexpr int kFineSize = 2048, kFineWindow = 1536, kFineHop = 512, kFineLines = 342, kFineAround = 5;
     inline constexpr int kFineTracks = 4, kFineContext = 12, kFineInputs = kFineTracks + 6 + kFineContext, kFineInner = 32, kFineOutputs = 19;
     inline constexpr int kStudioOptions = 2;

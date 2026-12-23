@@ -134,13 +134,13 @@ e la Voice Focus del gate DSP.
 
 | Modalità | Latenza a 48 kHz | Come |
 |---|---|---|
-| LIVE | **0** / 128 / 256 / 512 campioni | un filtro per hop; la latenza compra futuro **e** fase (sezione 6) |
+| LIVE | **0** / 64 / 128 / 256 / 512 campioni | un filtro per hop; la latenza compra futuro **e** fase (sezione 6). Per 64 campioni non serve una testa propria: si usa la media fra quelle di 0 e 128 |
 | STUDIO | 2048 / 4096 campioni (42,7 / 85,3 ms) | finestra di 32 ms + 10,7 / 53 ms di futuro |
 
 ## 6. Da guadagni a suono: la fase si compra con la latenza (`shape.py`)
 
 A ogni hop i guadagni diventano un filtro FIR. A latenza zero un filtro con quel modulo deve essere **a fase minima**, e la sua fase segue il logaritmo dei guadagni: quando i gate fra le armoniche di
-un cantante si aprono e si chiudono, le armoniche che passano vengono scosse. Misurato con guadagni **perfetti**: errore sulla voce a −8 dB, peggio del rumore tolto. Nessun
+un cantante si aprono e si chiudono, le armoniche che passano vengono scosse. Misurato con guadagni **perfetti**: l'errore sta solo 8-10 dB sotto la voce, peggio del rumore tolto. Nessun
 addestramento può rimediare.
 
 Pochi campioni di ritardo bastano. Con $c_n$ il cepstrum di $\ln G$ e un ritardo di $d$ campioni **[originale nella forma, per gate neurali]**:
@@ -150,15 +150,14 @@ $$\ln H=c_0+\sum_{n\ge1}c_n\big[(1+\beta_n)z^{-n}+(1-\beta_n)z^{n}\big],\qquad \
 Il modulo è **esattamente** $G$ per ogni $\beta$: le ondulazioni che richiedono meno di $d$ campioni hanno fase zero, le altre fase minima. Con $d=0$ è il filtro a fase minima; con tutti i guadagni a uno
 è esattamente un impulso, e i campioni passano identici bit per bit.
 
-| Ritardo | Errore sulla voce con guadagni perfetti | |
+| Ritardo | Voce sopra l'errore, con guadagni perfetti | |
 |---|---|---|
-| 0 | −8,1 dB | fase minima |
-| 0,7 ms | −13,0 dB | |
-| 1,3 ms | −17,6 dB | |
-| **2,7 ms** | **−20,1 dB** | da qui in poi si guadagna poco |
-| 10,7 ms | −21,3 dB | |
+| 0 | 10,0 dB | fase minima |
+| **1,3 ms** | **20,1 dB** | mezzo hop basta quasi: la modalità con più qualità per millisecondo |
+| 2,7 ms | 22,5 dB | da qui in poi si guadagna poco |
+| 10,7 ms | circa 1 dB in più | |
 
-(6 scene dell'esame.) Il filtro di Wiener causale, ottimo per l'errore quadratico, a latenza zero lascia passare metà del rumore; da 2,7 ms equivale a questo.
+(11 scene dell'esame.) Il filtro di Wiener causale, ottimo per l'errore quadratico, a latenza zero lascia passare metà del rumore; da 2,7 ms equivale a questo.
 
 L'addestramento passa **attraverso questo stesso filtro**, dissolvenze comprese: accorciare il filtro dopo l'addestramento costa 0,27-0,30 PESQ
 (Zheng et al.) **[letteratura]**.

@@ -17,9 +17,10 @@ import numpy as np
 import torch
 
 from . import front as F, model as M
-from .shape import DELAYS, SIZE, Shape
+from .shape import SIZE, Shape
 
 ROOT = Path(__file__).resolve().parents[2]
+OPTIONS = ((0, 0, 0), (64, 0, 1), (128, 1, 1), (256, 2, 2), (512, 3, 3))           # LIVE in the plug-in: delay in samples, and the two heads whose mean it uses
 
 
 def fnv(data: bytes) -> int:
@@ -50,22 +51,20 @@ def pack(net, path, about):
 def answers(net, x):
     """What the plug-in must reproduce for the sound x (samples, 64 bit): odds of the live gates, presence, the sound of LIVE for every
     look-ahead, and of STUDIO for both."""
-    front, shape = F.Front("cpu", torch.float64), Shape("cpu", torch.float64)
+    front, shape = F.Front("cpu", torch.float64), Shape("cpu", torch.float64, [d for d, _, _ in OPTIONS])
     x = x[None]
     heard = front.listen(x)
     y, z, refs = net.trunk(heard)
     odds = net.live_odds(y, refs, heard["quick"])
     T, out = y.shape[0], {"level": heard["level"][:, 0], "side": heard["side"][:, 0], "tokens": y[-1:, 0], "deep": z[-1:, 0], "odds": odds[:, 0], "voice": net.voice(y)[:, 0]}
     hop = F.HOP
-    for i, d in enumerate(M.LIVE):
-        first = 6                                           # entry i of the odds is the gain of hop i + 2 - d
-        k = first - (2 - d)
-        l = odds[k: 2 * T - 1, 0, :, i][None]
-        h = shape.impulse(torch.nn.functional.logsigmoid(l) * net.exponent(i), [i])
-        a = first * hop + DELAYS[i]                         # the filter centres on the sound of d hops ago
-        l = l[:, : (x.shape[1] - a - SIZE + hop) // hop]
-        s = shape.apply(x[:, a: a + SIZE - hop + l.shape[1] * hop], h[:, : l.shape[1]])[0]
-        out[f"live{i}"] = s                                 # begins at sample LONG + (first) hop of the input
+    for i, (d, early, late) in enumerate(OPTIONS):
+        a = (6 + -(-d // hop)) * hop                        # the plug-in changes its filters at multiples of a hop: the output begins at LONG + a
+        k = a // hop - 2                                    # the entry of the odds that has heard the sound up to one hop before that
+        l, p = (0.5 * (v[0] + v[1]) for v in ((odds[k: 2 * T - 1, 0, :, early], odds[k: 2 * T - 1, 0, :, late]), (net.exponent(early), net.exponent(late))))
+        h = shape.impulse((torch.nn.functional.logsigmoid(l) * p)[None], [i])
+        n = min(h.shape[1], (x.shape[1] - a - SIZE + hop) // hop)
+        out[f"live{i}"] = shape.apply(x[:, a: a + SIZE - hop + n * hop], h[:, :n])[0]
     for o in range(len(M.AHEAD)):
         J, at = M.fine_plan(T, o)
         X = net.fine.transform(x[:, 128:])[:, : J + 2]

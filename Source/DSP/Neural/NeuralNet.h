@@ -40,8 +40,8 @@ public:
     /** STUDIO begins, or begins again: its blocks forget what they heard before. */
     void restartDeep() noexcept { deepBegun = false; }
 
-    /** Log-odds of the 32 gates of LIVE after the newest hop, for a look-ahead of neural::kLiveHops[option] hops. */
-    [[nodiscard]] const float* odds (int option) const noexcept { return gates.data() + (std::size_t) (option * neural::kBands); }
+    /** Log-odds of the 32 gates of LIVE after the newest hop, for a look-ahead of neural::kLiveHops[head] hops. */
+    [[nodiscard]] const float* odds (int head) const noexcept { return gates.data() + (std::size_t) (head * neural::kBands); }
     /** Log-odds of: a voice sounds; it is a breath. */
     [[nodiscard]] const std::array<float, 8>& voice() const noexcept { return presence; }
     /** Trunk output (tokens x channels), that of the blocks of STUDIO, levels of all trackers (bands x references). */

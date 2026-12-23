@@ -138,7 +138,7 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
     // The filter of a hop is reached at the end of the hop, so the frame that tells about it is the one whose power window is centred there.
     const auto c = BandShares::centres();
     const double longCentre = centreOf (longWindow, hopSize), shortCentre = centreOf (shortWindow, hopSize);
-    late.assign ((std::size_t) (kBands * kLiveOptions), 0);
+    late.assign ((std::size_t) (kBands * kLiveHeads), 0);
     nearFirst.assign (kBands, 0);
     for (int b = 0; b < kBands; ++b)
     {
@@ -147,8 +147,8 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         const double q = std::clamp ((width - 160.0) / 150.0, 0.0, 1.0);
         quickShare[i] = (float) q;
         quickLong[i] = (float) (1.0 - q);
-        for (int o = 0; o < kLiveOptions; ++o)
-            late[(std::size_t) (b * kLiveOptions + o)] = std::max (0, kLiveHops[o] - 1 - (int) std::lround (longCentre * (1.0 - q) + shortCentre * q));
+        for (int o = 0; o < kLiveHeads; ++o)
+            late[(std::size_t) (b * kLiveHeads + o)] = std::max (0, kLiveHops[o] - 1 - (int) std::lround (longCentre * (1.0 - q) + shortCentre * q));
         nearFirst[i] = (int) std::lround (c[i] / (48000.0 / kLong)) - 1 - kNear / 2;
     }
     lagEdge.clear();
@@ -180,7 +180,7 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         for (auto& o : out)
             o.assign ((std::size_t) (kBands * model->live.width), 0.0f);
     }
-    gates.assign ((std::size_t) (kLiveOptions * kBands), 0.0f);
+    gates.assign ((std::size_t) (kLiveHeads * kBands), 0.0f);
     reset();
 }
 
@@ -298,17 +298,17 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
     const int r = model->references, w = model->live.width, n = (int) quick.size();
     const auto& head = out[(std::size_t) inUse];
     const auto& middle = reference[(std::size_t) inUse];
-    for (int o = 0; o < kLiveOptions; ++o)
+    for (int o = 0; o < kLiveHeads; ++o)
         for (int b = 0; b < kBands; ++b)
         {
             const float* h = head.data() + (std::size_t) (b * w + r);
-            const int back = late[(std::size_t) (b * kLiveOptions + o)];
-            const float v = h[o] + h[kLiveOptions + o] * (quick[(std::size_t) ((newest + n - back) % n)][(std::size_t) b] - middle[(std::size_t) b]);
+            const int back = late[(std::size_t) (b * kLiveHeads + o)];
+            const float v = h[o] + h[kLiveHeads + o] * (quick[(std::size_t) ((newest + n - back) % n)][(std::size_t) b] - middle[(std::size_t) b]);
             float& s = gates[(std::size_t) (o * kBands + b)];
             if (! gatesBegun)
                 s = v;
             const float e = v - s;
-            s += logistic1 (h[2 * kLiveOptions + o] + model->fall[(std::size_t) (b * kLiveOptions + o)] * std::clamp (e, kFallLow, kFallHigh)) * e;
+            s += logistic1 (h[2 * kLiveHeads + o] + model->fall[(std::size_t) (b * kLiveHeads + o)] * std::clamp (e, kFallLow, kFallHigh)) * e;
         }
     gatesBegun = settled;
 }
@@ -486,8 +486,8 @@ void NeuralNet::step (bool deep) noexcept
             mean += p * refs[(std::size_t) (b * r + k)];
         }
         reference[(std::size_t) latest][(std::size_t) b] = mean / sum;
-        for (int k = 0; k < kLiveOptions; ++k)
-            o[r + kLiveOptions + k] = 1.15f * kNeper * exp1 (std::clamp (o[r + kLiveOptions + k], -3.0f, 3.0f));
+        for (int k = 0; k < kLiveHeads; ++k)
+            o[r + kLiveHeads + k] = 1.15f * kNeper * exp1 (std::clamp (o[r + kLiveHeads + k], -3.0f, 3.0f));
     }
     m.presence.apply (y.data() + (std::size_t) (kBands * C), presence.data());
     trunkBegun = true;

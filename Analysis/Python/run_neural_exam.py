@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAM, FS = ROOT / "ML" / "cache" / "exam", 48000
 DEFAULT = ("background-noise-control", "laptop-microphone-rescue", "voice-focus-podcast")
 ALONE = {"gate.on": 0, "exp.on": 0, "lim.on": 0, "outputSafe": 0, "neural.range": 60}
-NEURAL = {"live0": {"neural.mode": "Live", "neural.lookahead": 0}, "live1": {"neural.mode": "Live", "neural.lookahead": 1}, "studio0": {"neural.mode": "Studio", "neural.quality": 0}}
+NEURAL = {"live0": {"neural.mode": "Live", "neural.lookahead": 0}, "live1": {"neural.mode": "Live", "neural.lookahead": 2}, "studio0": {"neural.mode": "Studio", "neural.quality": 0}}
 
 
 def main():

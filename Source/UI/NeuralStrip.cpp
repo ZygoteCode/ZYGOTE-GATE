@@ -52,7 +52,7 @@ void SlimSlider::resized()
 
 //==================================================================================================
 NeuralStrip::NeuralStrip (juce::AudioProcessorValueTreeState& state)
-    : look (state, pid::neuralLook, "Look-ahead", "LIVE: how far the gates hear ahead. 0 ms adds no latency at all; 5 or 11 ms let the network reject clicks and open before the first consonant."),
+    : look (state, pid::neuralLook, "Look-ahead", "LIVE: how far the gates hear ahead. 0 ms adds no latency at all; 1.3 ms already keep the voice much cleaner; 5 or 11 ms let the network reject clicks and open before the first consonant."),
       quality (state, pid::neuralQuality, "Latency", "STUDIO: total latency. 43 ms, or 85 ms for a network that hears more of what follows."),
       range (state, pid::neuralRange, "Range", Role::Neural, "How much a closed gate attenuates. Most listeners prefer 8 to 18 dB: a steady, quiet floor sounds more natural than silence."),
       sensitivity (state, pid::neuralSens, "Sensitivity", Role::Neural, "Moves the threshold of all 32 gates: to the right they open more easily (faint words are safer), to the left they are stricter."),

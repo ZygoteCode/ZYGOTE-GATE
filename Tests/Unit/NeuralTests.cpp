@@ -212,14 +212,16 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
                 voice = std::max (voice, distance (net.voice().data(), want["voice"].data + t * 2, 2));
             }
             for (int b = 0; b < 32; ++b)
-                odds = std::max (odds, (double) std::abs (net.odds (option)[b] - want["odds"].data[(std::size_t) (((hop - 1) * 32 + b) * 4 + option)]));
+                for (int head = 0; head < neural::kLiveHeads; ++head)
+                    odds = std::max (odds, (double) std::abs (net.odds (head)[b] - want["odds"].data[(std::size_t) (((hop - 1) * 32 + b) * neural::kLiveHeads + head)]));
         }
         const auto& live = want["live" + std::to_string (option)];
-        const auto from = (std::size_t) (1024 + 6 * 128 + 128 * neural::kLiveHops[option]);
-        INFO ("look-ahead " << neural::kLiveHops[option] << " hops, " << steps << " steps");
+        const int delay = neural::kLive[option].delay;
+        const auto from = (std::size_t) (1024 + 6 * 128 + (delay + 127) / 128 * 128); // the filters change at multiples of a hop
+        INFO ("look-ahead " << delay << " samples, " << steps << " steps");
         const double sound = distance (y.data() + from, live.data, std::min (live.count(), n - from));
         const double tokens = distance (stage.network().tokens(), want["tokens"].data, want["tokens"].count());
-        std::printf ("%s, LIVE %d hops: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", name.c_str(), neural::kLiveHops[option], level, side, tokens, odds, voice, sound);
+        std::printf ("%s, LIVE %d samples: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", name.c_str(), delay, level, side, tokens, odds, voice, sound);
         CHECK (level < 1.0e-6);
         CHECK (side < 5.0e-5);
         CHECK (voice < 5.0e-5);
@@ -326,7 +328,7 @@ TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the rep
             stage.set (s);
             const auto x = noise (20000, 0.1);
             const auto d = (std::size_t) stage.latencyFor (s);
-            CHECK (d == (std::size_t) (neural::kLiveHops[option] * 128 * NeuralNet::factorFor (fs)));
+            CHECK (d == (std::size_t) (neural::kLive[option].delay * NeuralNet::factorFor (fs)));
             bool same = true;
             std::vector<double> y (x.size());
             for (std::size_t i = 0; i < x.size(); ++i)
@@ -455,7 +457,7 @@ TEST_CASE ("Neural: latency of the processor, bypass and delta listen stay align
         NeuralMode mode;
         int option, latency;
     };
-    for (const auto& c : { Case { NeuralMode::Live, 0, 0 }, Case { NeuralMode::Live, 1, 128 }, Case { NeuralMode::Live, 3, 512 }, Case { NeuralMode::Studio, 0, 2048 }, Case { NeuralMode::Studio, 1, 4096 } })
+    for (const auto& c : { Case { NeuralMode::Live, 0, 0 }, Case { NeuralMode::Live, 1, 64 }, Case { NeuralMode::Live, 4, 512 }, Case { NeuralMode::Studio, 0, 2048 }, Case { NeuralMode::Studio, 1, 4096 } })
         for (bool fixed : { false, true })
         {
             INFO ("mode " << neuralModeName (c.mode) << ", option " << c.option << (fixed ? ", fixed latency" : ""));
@@ -528,7 +530,7 @@ TEST_CASE ("Neural: modes may change while audio runs", "[neural][zsca]")
         for (int k = 0; k < 400; ++k)
         {
             p.neural.mode = (NeuralMode) ((k / 20) % 3);
-            p.neural.lookahead = (k / 7) % 4;
+            p.neural.lookahead = (k / 7) % 5;
             p.neural.quality = (k / 60) % 2;
             p.neural.rangeDb = (k % 50);
             z.setParameters (p);

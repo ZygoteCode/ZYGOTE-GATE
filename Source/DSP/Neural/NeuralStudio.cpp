@@ -28,7 +28,7 @@ void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int
     exponent.assign (odds.size(), 1.0f);
     for (int k = 0; model != nullptr && k < lines; ++k)
     {
-        const auto p = [this] (int b) { return model->exponent[(std::size_t) (b * (kLiveOptions + 1) + kLiveOptions)]; };
+        const auto p = [this] (int b) { return model->exponent[(std::size_t) (b * (kLiveHeads + 1) + kLiveHeads)]; };
         const int b = shares.band[(std::size_t) k];
         exponent[(std::size_t) k] = p (b) + shares.up[(std::size_t) k] * (p (b + 1) - p (b));
     }
@@ -131,7 +131,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         m.fineContext.apply (t, context[b]);
     }
     for (int b = 0; b < kBands; ++b)
-        bands[(std::size_t) b] = m.exponent[(std::size_t) (b * (kLiveOptions + 1) + kLiveOptions)] * logLogistic1 (bandOdds[b] + wish.shift);
+        bands[(std::size_t) b] = m.exponent[(std::size_t) (b * (kLiveHeads + 1) + kLiveHeads)] * logLogistic1 (bandOdds[b] + wish.shift);
     for (int k = 0; k < lines; ++k)
     {
         const int b = shares.band[(std::size_t) k];

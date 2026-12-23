@@ -222,3 +222,5 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
 - **Prova di tutta la catena con la rete non addestrata**: esportazione, motore del plug-in, esame, voti. Ha trovato un difetto del plug-in: all'avvio i rilevatori del fondo partivano da una finestra
   piena per un ottavo, e un fondo che parte troppo basso impiega più di 10 secondi a risalire (scena 81: rumore a −25 dB invece di −30). Ora la rete riparte a ogni passo finché la prima finestra
   non è piena, come in addestramento. La prova nuova lo misura: 0,04 di differenza, prima 2,1.
+- **LIVE a 1,3 ms.** Con guadagni perfetti 64 campioni di ritardo portano l'errore da 10 a 20 dB sotto la voce (2,7 ms: 22,5): quasi tutto il vantaggio per metà della latenza. Nessuna testa in più
+  nella rete: si usa la media fra 0 e 2,7 ms. Cinque latenze LIVE, tutte uguali al codice di addestramento entro 2·10⁻⁷.
