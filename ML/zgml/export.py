@@ -3,7 +3,7 @@
     python -m zgml.export gate                 ML/runs/gate/best.pt -> ML/exports/gate.zgn
     python -m zgml.export --test               Tests/Data/neural_test.zgn and .zgt: a small network with random weights
 
-.zgn: "ZGN1", a JSON header (length, text), then every tensor as 32-bit floats in the order of the header, then the FNV-1a hash of it all.
+.zgn: "ZGN2", a JSON header (length, text), then every tensor as 32-bit floats in the order of the header, then the FNV-1a hash of it all.
 .zgt: "ZGT1", the same layout, for a test sound and what the network and its filters make of it (computed here in 64 bit)."""
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from . import front as F, model as M
-from .shape import SIZE, Shape
+from .shape import DELAYS, SIZE, Shape
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,7 +40,9 @@ def write(path, magic, about, tensors):
 
 
 def pack(net, path, about):
-    write(path, b"ZGN1", {**about, **net.config, "tracks": net.TRACKS, "steered": net.STEERED, "bands": F.BANDS}, list(net.named_parameters()))
+    """The heads that only training needs stay out."""
+    config = {k: v for k, v in net.config.items() if k != "early"}
+    write(path, b"ZGN2", {**about, **config, "tracks": net.TRACKS, "steered": net.STEERED, "bands": F.BANDS}, [(n, p) for n, p in net.named_parameters() if not n.startswith("early.")])
 
 
 @torch.no_grad()
@@ -50,23 +52,25 @@ def answers(net, x):
     front, shape = F.Front("cpu", torch.float64), Shape("cpu", torch.float64)
     x = x[None]
     heard = front.listen(x)
-    y, refs = net.trunk(heard)
+    y, z, refs = net.trunk(heard)
     odds = net.live_odds(y, refs, heard["quick"])
-    T, out = y.shape[0], {"level": heard["level"][:, 0], "side": heard["side"][:, 0], "tokens": y[-1:, 0], "odds": odds[:, 0], "voice": net.voice(y)[:, 0]}
+    T, out = y.shape[0], {"level": heard["level"][:, 0], "side": heard["side"][:, 0], "tokens": y[-1:, 0], "deep": z[-1:, 0], "odds": odds[:, 0], "voice": net.voice(y)[:, 0]}
     hop = F.HOP
     for i, d in enumerate(M.LIVE):
         first = 6                                           # entry i of the odds is the gain of hop i + 2 - d
         k = first - (2 - d)
         l = odds[k: 2 * T - 1, 0, :, i][None]
-        h = shape.impulse(torch.nn.functional.logsigmoid(l))
-        a = first * hop
-        s = shape.apply(x[:, a: a + SIZE - hop + l.shape[1] * hop], h)[0]
+        h = shape.impulse(torch.nn.functional.logsigmoid(l) * net.exponent(i), [i])
+        a = first * hop + DELAYS[i]                         # the filter centres on the sound of d hops ago
+        l = l[:, : (x.shape[1] - a - SIZE + hop) // hop]
+        s = shape.apply(x[:, a: a + SIZE - hop + l.shape[1] * hop], h[:, : l.shape[1]])[0]
         out[f"live{i}"] = s                                 # begins at sample LONG + (first) hop of the input
     for o in range(len(M.AHEAD)):
         J, at = M.fine_plan(T, o)
         X = net.fine.transform(x[:, 128:])[:, : J + 2]
-        bands = net.studio_odds(y[at], refs[at], X[:, 1:-1], o)
-        lines, Y = net.fine(X, y[at][:, :, : F.BANDS], bands)
+        t = z[at // 2]
+        bands = net.studio_odds(t, refs[at], X[:, 1:-1], o)
+        lines, Y = net.fine(X, t[:, :, : F.BANDS], bands, net.exponent(-1))
         w = net.fine.window
         frames = torch.fft.irfft(Y[0], M.FINE_SIZE)[:, : M.FINE_WINDOW] * w / 1.5
         s = torch.zeros(M.FINE_HOP * (J - 1) + M.FINE_WINDOW, dtype=torch.float64)
@@ -77,9 +81,9 @@ def answers(net, x):
     return out
 
 
-def random_network(channels=32, blocks=2, seed=7):
+def random_network(channels=32, blocks=2, seed=7, **more):
     torch.manual_seed(seed)
-    net = M.Gate(channels=channels, blocks=blocks, across=48, inner=64)
+    net = M.Gate(channels=channels, blocks=blocks, across=48, inner=64, studio=1, **more)
     with torch.no_grad():
         for n, p in net.named_parameters():
             if p.dim() > 1 and float(p.abs().max()) == 0:
@@ -115,7 +119,7 @@ def main():
         return
     s = torch.load(ROOT / "ML" / "runs" / a.name / "best.pt", map_location="cpu", weights_only=True)
     net = M.Gate(**s["config"])
-    net.load_state_dict(s["mean"])
+    net.load_state_dict(s["shown"])
     run = json.loads((ROOT / "ML" / "runs" / a.name / "config.json").read_text())
     pack(net, ROOT / "ML" / "exports" / f"{a.name}.zgn", {"id": a.name, "version": 1, "minutes": round(s["spent"] / 60, 1), "steps": s["step"], "check": round(s["best"], 5), "data": run["data"], "licence": "AGPL-3.0-only"})
 

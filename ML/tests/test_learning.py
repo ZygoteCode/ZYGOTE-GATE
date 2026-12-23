@@ -25,7 +25,7 @@ v = 0.004 * torch.randn(2, n)
 for k in (0.06, 0.34, 0.39):                                                        # clicks in the pauses
     i = int(k * F.FS)
     v[:, i: i + 300] += 0.15 * torch.randn(2, 300) * torch.exp(-torch.arange(300) / 60.0)
-net = M.Gate(channels=32, blocks=1, across=48, inner=64)
+net = M.Gate(channels=32, blocks=2, across=48, inner=64, studio=1)
 judge, opt = J.Judge(F.Front("cpu"), S.Shape("cpu"), 1), O.Optimizer(net, rate=4e-3, turn=4e-2, scale=1.0)
 first, losses, start = None, [], time.time()
 for step in range(15):

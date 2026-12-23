@@ -60,6 +60,15 @@ def quick():
     return torch.tensor([min(1.0, max(0.0, (v - 160.0) / 150.0)) for v in w], dtype=torch.float64)
 
 
+def centre():
+    """Per band: how many hops after the end of a hop the frame ends that tells its gain. The filter of a hop is fully reached at the end of the
+    hop, so the power window of the frame has to be centred there: 270 samples (2.1 hops) before the end of the long window, 93 (0.7) before
+    that of the short one. (Taking the middle of the hop instead made every gate above 2 kHz open 2.7 ms late.)"""
+    middle = lambda w: float(len(w) - ((w ** 2 * (torch.arange(len(w), dtype=torch.float64) + 0.5)).sum() / (w ** 2).sum())) / HOP
+    a, b = middle(window(LONG)), middle(window(SHORT))
+    return [round(a * (1 - float(q)) + b * float(q)) for q in quick()]
+
+
 def lag_groups():
     """Edges of LAGS groups of neighbouring lags, spaced evenly in pitch."""
     e = [LAG_LOW * (LAG_HIGH / LAG_LOW) ** (i / LAGS) for i in range(LAGS + 1)]
@@ -120,6 +129,8 @@ class Front:
         width = 2 * SMOOTH + 1
         mean = (c[..., width:] - c[..., :-width]) / width
         detail = soft(d[..., SMOOTH: SMOOTH + LINES] - mean)
-        r = torch.fft.irfft((p + FLOOR / self.power_long).pow(1.0 / 3.0), LONG)
+        # twice the length: the correlation of a frame with itself must not fold back at lags beyond half of it (voices below 94 Hz)
+        q = torch.fft.rfft(x.unfold(-1, LONG, HOP)[:, 1::2] * self.long, 2 * LONG)
+        r = torch.fft.irfft((q.real ** 2 + q.imag ** 2 + FLOOR / self.power_long).pow(1.0 / 3.0), 2 * LONG)
         r = r[..., self.lag_index].amax(-1) / r[..., :1]
         return {"quick": fast, "level": level, "total": total, "side": torch.cat([detail, r], -1).transpose(0, 1)}

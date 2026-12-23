@@ -1,16 +1,20 @@
-"""Trains the network of ZYGOTE GATE within a fixed time.      (run inside ML/)
+"""Trains the network of ZYGOTE GATE within a fixed time, or for a fixed number of steps.      (run inside ML/)
 
     python -m zgml.train --minutes 60                 one network, all latencies
-    python -m zgml.train --minutes 2 --name try-a ... a short comparison of settings
+    python -m zgml.train --steps 1000 --name try-a ... a short comparison: the schedule follows the steps, so the result does not depend on
+                                                      who else uses the card
     an empty file ML/runs/stop                        ends the run within seconds, everything saved; the same command goes on later
 
-The clock decides, not a number of steps: warm-up, plateau and decay follow the share of the time that is used up; pauses, checks and the
-start do not count. The last sixth uses scenes four times as long (32 s): a network that only knows short clips gets worse on long
-recordings (Schroeter et al. 2025 gained 3 dB by that alone).
+Warm-up, plateau and decay follow the share of the time (or steps) that is used up; pauses, checks and the start do not count. The last sixth
+uses scenes four times as long (32 s): a network that only knows short clips gets worse on long recordings.
+
+The averages of the weights are chosen after the run (optim.Averages): two of them are kept with snapshots, and at the end the length that does
+best on half of the check scenes is used. The checks are a mock exam (exam.rehearse): 76 scenes of 17 s of people, noises and rooms that
+training never hears, reported by kind of voice.
 
 Rules of the house: the card is shared with the desktop and with other projects. The run refuses to start while another program computes on
-it, never takes more than three quarters of its memory (more would push the desktop into main memory), and stops by itself when it does not
-learn. Nothing here starts a training without being called; the owner is asked first, every time."""
+it (unless told to share), never takes more than three quarters of its memory (more would push the desktop into main memory), and stops by
+itself when it does not learn or when a number breaks. Nothing here starts a training without being called; the owner is asked first."""
 from __future__ import annotations
 
 import argparse
@@ -23,15 +27,16 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from .exam import MOCK
 from .front import FS, LONG, STEP, Front
-from .judge import Judge
-from .model import AHEAD, LIVE, Gate, count
-from .optim import Optimizer
+from .judge import MEASURES, TERMS, Judge, measures
+from .model import LIVE, Gate, count
+from .optim import Averages, Optimizer, gamma_of
 from .scenes import Scenes
 from .shape import Shape
 
 RUNS = Path(__file__).resolve().parents[1] / "runs"
-PARTS = ("gates", "live", "studio", "lines", "sound", "presence")
+PARTS = tuple(TERMS)
 ROWS = [f"live {1000 * d * 128 / FS:.1f} ms" for d in LIVE] + ["studio"]
 
 
@@ -71,11 +76,16 @@ class Trainer:
         torch.manual_seed(a.seed)
         self.dir = RUNS / a.name
         self.dir.mkdir(parents=True, exist_ok=True)
-        config = dict(channels=a.channels, blocks=a.blocks)
-        self.net, self.mean = Gate(**config).cuda(), Gate(**config).cuda()
-        self.mean.load_state_dict(self.net.state_dict())
-        self.opt = Optimizer(self.net, a.rate, a.turn)
+        config = dict(channels=a.channels, blocks=a.blocks, studio=a.studio, volume=not a.no_volume, near=not a.no_near, late=a.late, early=not a.no_early)
+        self.net, self.shown = Gate(**config).cuda(), Gate(**config).cuda()
+        self.weights = list(self.net.parameters())
+        self.opt = Optimizer(self.net, a.rate, a.turn, matrices=not a.no_muon)
+        self.mean = Averages(self.weights)
         self.judge = Judge(Front("cuda"), Shape("cuda"), max(1, a.batch // 2))
+        for t in a.term:                                                                        # --term gates=0.5
+            k, v = t.split("=")
+            assert k in TERMS, f"{k}: not one of {PARTS}"
+            self.judge.terms[k] = float(v)
         self.step, self.spent, self.best, self.start = 0, 0.0, 1e9, None
         last = self.dir / "last.pt"
         if last.exists() and not a.fresh:
@@ -84,32 +94,52 @@ class Trainer:
             self.step, self.spent, self.best, self.start = s["step"], s["spent"], s["best"], s["start"]
             print(f"going on at step {self.step}, {self.spent / 60:.1f} min used", flush=True)
         self.rng = np.random.default_rng(a.seed + self.step)
-        # the same scenes at every check: voices, singers, noises and rooms that training never hears
-        v = Scenes("valid", "cuda", 99)
-        self.valid = [tuple(t.cpu() for t in v.make(4, self.length(10.0))) for _ in range(6)]
-        del v
+        self.mock = [np.load(MOCK / f"{k}.npy", mmap_mode="r") for k in ("mix", "voice")]
+        self.kinds = [r["voice"] for r in json.loads((MOCK / "scenes.json").read_text(encoding="utf-8"))]
         torch.cuda.empty_cache()
-        self.scenes = Scenes("train", "cuda", a.seed + self.step)
-        (self.dir / "config.json").write_text(json.dumps({"net": self.net.config, "weights": count(self.net), "arguments": vars(a), "data": self.scenes.info(), "torch": torch.__version__}, indent=1))
+        self.scenes = Scenes("train", "cuda", a.seed + self.step, small=a.small)
+        (self.dir / "config.json").write_text(json.dumps({"net": self.net.config, "weights": count(self.net), "terms": self.judge.terms, "arguments": vars(a), "data": self.scenes.info(), "torch": torch.__version__}, indent=1))
 
     @staticmethod
     def length(seconds):
         return LONG + int(seconds * FS / STEP) * STEP
 
+    def progress(self):
+        return self.step / self.a.steps if self.a.steps else self.spent / (60 * self.a.minutes)
+
     def rate(self):
-        x = self.spent / (60 * self.a.minutes)
+        x = self.progress()
         up, down = 0.06, 0.35
         return x / up * 0.95 + 0.05 if x < up else 1.0 if x < down else 0.03 + 0.97 * 0.5 * (1 + math.cos(math.pi * min(1.0, (x - down) / (1 - down))))
 
-    @torch.no_grad()
-    def check(self):
-        rng, self.judge.through = np.random.default_rng(5), 2                              # always the same scenes, divided in the same way
-        t, p, r = zip(*(self.judge(self.mean, *(v.cuda() for v in scene), rng, True) for scene in self.valid))
-        return float(torch.stack(t).mean()), torch.stack(p).mean(0).tolist(), torch.stack(r).nanmean(0).tolist()
+    def show(self, weights):
+        """Puts these averages into the network that is checked and saved."""
+        with torch.no_grad():
+            for p, w in zip(self.shown.parameters(), weights):
+                p.copy_(w)
+        return self.shown
 
-    def save(self, name):
+    @torch.no_grad()
+    def check(self, net, rows=None, wide=4):
+        """(loss, parts, smallest possible parts, outputs x scenes x MEASURES) on the scenes of the mock exam."""
+        rng, self.judge.through = np.random.default_rng(5), 2                              # always the same choices
+        rows = range(len(self.kinds)) if rows is None else rows
+        out, m = [], []
+        for i in range(0, len(rows) - wide + 1, wide):
+            x, s = (torch.from_numpy(np.stack([a[j] for j in rows[i: i + wide]])).cuda() for a in self.mock)
+            n = self.length(x.shape[1] / FS - 0.05)
+            x, s = x[:, :n], s[:, :n]
+            t, p, least, _ = self.judge(net, x, s, torch.zeros_like(s), rng, True)
+            out.append((t, p, least))
+            m.append(measures(self.judge.front, net, x, s))
+        self.judge.through = max(1, self.a.batch // 2)
+        t, p, least = (torch.stack(v).mean(0) for v in zip(*out))
+        return float(t), p.tolist(), least.tolist(), torch.cat(m, 1).cpu()
+
+    def save(self, name, net=None):
         t = self.dir / (name + ".tmp")
-        torch.save({"net": self.net.state_dict(), "mean": self.mean.state_dict(), "opt": self.opt.state_dict(), "config": self.net.config, "step": self.step, "spent": self.spent, "best": self.best, "start": self.start}, t)
+        shown = (net or self.show(self.mean.sums[0])).state_dict()
+        torch.save({"net": self.net.state_dict(), "shown": shown, "mean": self.mean.state_dict(), "opt": self.opt.state_dict(), "config": self.net.config, "step": self.step, "spent": self.spent, "best": self.best, "start": self.start}, t)
         t.replace(self.dir / name)
 
     def report(self, log, text):
@@ -117,37 +147,54 @@ class Trainer:
         log.write(text + "\n")
         log.flush()
 
-    def table(self, log, rows):
-        for n, (after, before, lost, pause) in zip(ROWS, rows):
-            self.report(log, f"      {n:13s} error of the voice {before:6.1f} -> {after:6.1f} dB, voice lost {lost:6.1f} dB, noise left in pauses {pause:6.1f} dB")
+    def table(self, log, m, full=False):
+        """m: outputs x scenes x MEASURES."""
+        self.report(log, f"      {'':14s}" + "".join(f"{k:>9s}" for k in MEASURES))
+        groups = [("all", range(len(self.kinds)))] + ([(k, [i for i, v in enumerate(self.kinds) if v == k]) for k in dict.fromkeys(self.kinds)] if full else [])
+        for label, i in groups:
+            i = [j for j in i if j < m.shape[1]]
+            for n, r in enumerate(ROWS):
+                if label != "all" and n not in (1, len(ROWS) - 1):
+                    continue
+                v = m[n, i]
+                ok = v.isfinite()
+                mean = torch.where(ok, v, 0.0).sum(0) / ok.sum(0)
+                self.report(log, f"      {r + ('' if label == 'all' else ', ' + label):28s}"[:34].ljust(34) + "".join(f"{float(x):9.2f}" for x in mean))
+
+    def way(self, parts, least):
+        """How far from the plain gate of the start to the best possible odds, for the parts that judge odds, in percent."""
+        s = self.start
+        return {n: 100 * (s["parts"][i] - parts[i]) / max(1e-9, s["parts"][i] - least[i]) for i, n in enumerate(PARTS) if least[i] > 0}
 
     def run(self):
         a, log = self.a, open(self.dir / "log.txt", "a", encoding="utf-8")
-        weights, averages = list(self.net.parameters()), list(self.mean.parameters())
-        budget, v = 60 * a.minutes, self.check()
         if self.start is None:
-            self.start = v[0]
-        self.report(log, f"{count(self.net)} weights, {a.minutes:g} min; before training (a plain spectral gate): {v[0]:.4f}  " + " ".join(f"{n} {p:.4f}" for n, p in zip(PARTS, v[1])))
-        self.table(log, v[2])
+            t, p, least, m = self.check(self.show(self.weights))
+            self.start = {"loss": t, "parts": p, "least": least}
+            self.report(log, f"{count(self.net)} weights; before training (a plain spectral gate): {t:.4f}  " + " ".join(f"{n} {v:.4f}" for n, v in zip(PARTS, p)))
+            self.report(log, "      the best odds would give " + " ".join(f"{n} {v:.4f}" for n, v in zip(PARTS, least) if v > 0))
+            self.table(log, m)
         torch.cuda.synchronize()
         tick = checked = saved = time.time()
-        sums, n, audio = torch.zeros((), device="cuda"), 0, 0.0
-        while self.spent < budget:
-            long = self.spent > budget * (1 - 1 / 6)
-            batch, seconds = (max(1, a.batch // 4), 4 * a.seconds) if long else (a.batch, a.seconds)
+        sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
+        while self.progress() < 1:
+            long = self.progress() > 1 - 1 / 6
+            batch, seconds = (max(2, a.batch // 4), 4 * a.seconds) if long else (a.batch, a.seconds)
             self.judge.through = max(1, batch // 2)
             self.scenes.refresh()
-            loss, _ = self.judge(self.net, *self.scenes.make(batch, self.length(seconds), 2), self.rng)
-            for p in weights:
+            loss, _ = self.judge(self.net, *self.scenes.make(batch, self.length(seconds), 1), self.rng)
+            for p in self.weights:
                 p.grad = None
             (loss * self.opt.scale).backward()
             self.opt.step(self.rate())
             self.step += 1
-            with torch.no_grad():
-                torch._foreach_lerp_(averages, weights, 1 - min(a.average, self.step / (self.step + 9)))
-            sums += loss.detach()
+            self.mean.step()
+            if self.progress() - shot > 0.01:
+                self.mean.shoot()
+                shot = self.progress()
+            sums += torch.nan_to_num(loss.detach(), nan=1e3, posinf=1e3)
             n, audio = n + 1, audio + batch * seconds
-            if self.step % 25:
+            if self.step % 25 and self.progress() < 1:
                 continue
             torch.cuda.synchronize()
             now = time.time()
@@ -156,20 +203,25 @@ class Trainer:
                 time.sleep((now - tick) * (1 / a.share - 1))
             tick = time.time()
             stop = (RUNS / "stop").exists()
-            if tick - checked < 60 * a.every and self.spent < budget and not stop:
+            broken = float(sums) / n > 100 or int(self.opt.skipped) > 20 + 0.02 * self.step or int(self.opt.crooked) > 20 + 0.02 * self.step
+            if tick - checked < 60 * a.every and not stop and not broken:
                 continue
-            v = self.check()
-            star = v[0] < self.best
+            t, p, least, m = self.check(self.show(self.mean.sums[0]))
+            star = t < self.best
             if star:
-                self.best = v[0]
-                self.save("best.pt")
-            self.report(log, f"{self.spent / 60:5.1f} min step {self.step} train {float(sums) / n:.4f} check {v[0]:.4f}{' *' if star else ''}  " + " ".join(f"{k} {p:.4f}" for k, p in zip(PARTS, v[1]))
-                        + f"  ({audio / max(1e-9, now - checked):.0f} x real time, skipped {int(self.opt.skipped)}, {temperature()} C, {torch.cuda.max_memory_allocated() / 2 ** 30:.1f} GB)")
-            self.table(log, v[2])
+                self.best = t
+                self.save("best.pt", self.shown)
+            self.report(log, f"{self.spent / 60:5.1f} min step {self.step} ({100 * self.progress():.0f} %) train {float(sums) / n:.4f} check {t:.4f}{' *' if star else ''}  " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p))
+                        + f"  ({audio / max(1e-9, now - checked):.0f} x real time, skipped {int(self.opt.skipped)}+{int(self.opt.crooked)}, {temperature()} C, {torch.cuda.max_memory_allocated() / 2 ** 30:.1f} GB)")
+            self.report(log, "      way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
+            self.table(log, m)
             if stop:
                 self.report(log, "stopped by ML/runs/stop")
                 break
-            if self.spent > 0.2 * budget and v[0] > 0.97 * self.start and not a.stubborn:
+            if broken or not math.isfinite(t):
+                self.report(log, "numbers break: stopped")
+                break
+            if self.progress() > 0.25 and t > 0.95 * self.start["loss"] and not a.stubborn:
                 self.report(log, "it does not learn: stopped")
                 break
             if time.time() - saved > 150:
@@ -179,13 +231,45 @@ class Trainer:
             n, audio = 0, 0.0
             torch.cuda.synchronize()
             tick = checked = time.time()
+        self.mean.shoot()
         self.save("last.pt")
-        self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, best {self.best:.4f} (before training {self.start:.4f})")
+        if self.progress() >= 1:
+            self.finish(log)
+
+    @torch.no_grad()
+    def finish(self, log):
+        """The length of the average is chosen on every other scene of the mock exam and judged on the rest."""
+        times, flats = [t for t, _ in self.mean.shots], [v for _, v in self.mean.shots]
+        half = [list(range(k, len(self.kinds), 2)) for k in (0, 1)]
+        best = None
+        for reach in (0.0, 0.02, 0.035, 0.05, 0.075, 0.10, 0.14):
+            if reach == 0.0:
+                w = [p.detach() for p in self.weights]
+            else:
+                c = Averages.blend(times, gamma_of(reach))
+                flat = sum(float(c[i, j]) * flats[i][j].double() for i in range(len(times)) for j in range(2) if abs(float(c[i, j])) > 1e-6).float().cuda()
+                w, at = [], 0
+                for p in self.weights:
+                    w.append(flat[at: at + p.numel()].view_as(p))
+                    at += p.numel()
+            a = self.check(self.show(w), half[0])[0]
+            b = self.check(self.shown, half[1])[0]
+            self.report(log, f"      average over the last {100 * reach:4.1f} % of the run: {a:.4f} (other scenes {b:.4f})")
+            if best is None or a < best[0]:
+                best = (a, reach, [x.clone() for x in w])
+        t, p, least, m = self.check(self.show(best[2]))
+        self.best = t
+        self.save("best.pt", self.shown)
+        self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, check {t:.4f} (before training {self.start['loss']:.4f}), average over {100 * best[1]:.1f} %")
+        self.report(log, "      " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p)) + "; way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
+        self.table(log, m, True)
+        (self.dir / "result.json").write_text(json.dumps({"check": t, "parts": dict(zip(PARTS, p)), "way": self.way(p, least), "steps": self.step, "minutes": self.spent / 60, "reach": best[1], "weights": count(self.net), "measures": {r: dict(zip(MEASURES, m[n].nanmean(0).tolist())) for n, r in enumerate(ROWS)}}, indent=1))
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--minutes", type=float, required=True)
+    p.add_argument("--minutes", type=float, default=0.0)
+    p.add_argument("--steps", type=int, default=0, help="a fixed number of steps instead of minutes")
     p.add_argument("--name", default="gate")
     p.add_argument("--channels", type=int, default=64)
     p.add_argument("--blocks", type=int, default=3)
@@ -193,16 +277,25 @@ def main():
     p.add_argument("--seconds", type=float, default=8.0)
     p.add_argument("--rate", type=float, default=2e-3, help="AdamW: everything but the matrices of the blocks")
     p.add_argument("--turn", type=float, default=2e-2, help="Muon: the matrices of the blocks")
-    p.add_argument("--average", type=float, default=0.999)
+    p.add_argument("--studio", type=int, default=2, help="blocks for STUDIO alone")
+    p.add_argument("--late", type=int, default=0, help="steps between the last sound the thresholds of LIVE know and their use")
+    for n in ("volume", "near", "early", "muon"):
+        p.add_argument(f"--no-{n}", action="store_true")
+    p.add_argument("--term", action="append", default=[], help="weight of a part of the loss, e.g. gates=0.5")
+    p.add_argument("--small", action="store_true", help="little memory for recordings on the card (tests)")
     p.add_argument("--every", type=float, default=4.0, help="minutes between checks")
     p.add_argument("--share", type=float, default=1.0, help="part of the time the card may be busy")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--fresh", action="store_true")
     p.add_argument("--stubborn", action="store_true", help="go on even if it does not learn")
     p.add_argument("--wait", type=float, default=0.0, help="wait up to so many minutes until the card is free")
+    p.add_argument("--memory", type=float, default=0.75, help="part of the card's memory the run may take")
+    p.add_argument("--beside", action="store_true", help="run although another program computes on the card")
     a = p.parse_args()
-    wait_for_card(a.wait)
-    torch.cuda.set_per_process_memory_fraction(0.75)
+    assert (a.minutes > 0) != (a.steps > 0), "either --minutes or --steps"
+    if not a.beside:
+        wait_for_card(a.wait)
+    torch.cuda.set_per_process_memory_fraction(a.memory)
     Trainer(a).run()
 
 

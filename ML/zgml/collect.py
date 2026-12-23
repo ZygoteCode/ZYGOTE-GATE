@@ -48,6 +48,7 @@ BREATH = {"Breathing", "Sigh", "Gasp", "Respiratory_sounds"}
 MUSIC = {"Acoustic_guitar", "Bass_guitar", "Bowed_string_instrument", "Crash_cymbal", "Electric_guitar", "Gong", "Harp", "Organ", "Piano", "Rattle_(instrument)", "Snare_drum", "Trumpet",
          "Wind_chime", "Wind_instrument_and_woodwind_instrument"}
 LEFT_OUT = {"Scratching_(performance_technique)"}                                         # records with voices on them
+WRONG = {"72842", "72843", "219450", *map(str, range(180395, 180415))}                      # laughter among the noises, coughs that growl like a voice
 MOST = {"music": 160, "sound": 330, "Fart": 80, "Burping_and_eructation": 100}               # clips per class, so that 2252 woodwinds do not outweigh the rest
 WORDS = re.compile(r"\b(voices?|vocals?|vox|speech|speak(?:s|er|ers|ing)?|spoken|talk(?:s|ed|ing|er|ers)?|conversations?|sing(?:s|ing|er|ers)?|sung|lyrics?|choirs?|chant(?:s|ing)?|acapella|"
                    r"a cappella|rap|rapper|beat ?box(?:er|ing)?|narrat(?:or|ion|ing)|announce(?:r|rs|ment|ments)?|males?|females?|man|men|woman|women|girls?|boys?|child|children|childrens|kids?|toddler|"
@@ -396,6 +397,8 @@ def choose():
             why = "unreadable, silent or too short"
         elif r["twice"]:
             why = "already among the DNS noises"
+        elif k in WRONG and kind != "felt":
+            why = "sounds like a voice"
         elif kind in ("voice", "mixed", "breath") or c in LEFT_OUT:
             why = {"mixed": "a voice together with something else", "breath": "breaths"}.get(kind, "speech, singing, turntables")
         elif kind == "felt":

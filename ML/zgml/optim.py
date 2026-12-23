@@ -1,10 +1,16 @@
-"""Muon for the matrices inside the blocks, AdamW for everything else, in one step without a single question to the card.
+"""Muon for the matrices inside the blocks, AdamW for everything else, in one step without a single question to the card; and averages of the
+weights whose length is chosen after the run.
 
 Muon (Keller Jordan 2024) turns the averaged gradient of a matrix into the nearest orthogonal one: all directions learn equally fast. The
 version in PyTorch computes in bf16, which this generation of cards only emulates, and one matrix after the other; here equal shapes go
-through the iteration together, in 32 bit. A step whose gradients are not finite is skipped and halves the scale of the loss; the decision is
-taken on the card."""
+through the iteration together, in 32 bit. A step of a matrix that leads from a to b values is scaled by sqrt(b / a).
+
+What could ruin an hour is caught on the card, step by step: gradients that are not finite (the step is skipped, the scale of the loss
+halved), an orthogonalised matrix that is not finite or not orthogonal (that matrix waits for the next step), and gradients larger than most
+of the recent ones (scaled down to their tenth percentile: Seetharaman et al. 2020, speech separation, 8.3 to 10.4 dB)."""
 from __future__ import annotations
+
+import math
 
 import torch
 
@@ -20,9 +26,12 @@ def orthogonal(G, steps=5):
 
 
 class Optimizer:
-    def __init__(self, net, rate=2e-3, turn=2e-2, decay=0.01, betas=(0.9, 0.98), momentum=0.95, scale=2.0 ** 12, clip=1.0):
+    MEMORY = 500                                                    # so many past sizes of the gradient decide what is large
+
+    def __init__(self, net, rate=2e-3, turn=2e-2, decay=0.01, betas=(0.9, 0.99), momentum=0.95, scale=2.0 ** 12, clip=0.1, matrices=True):
+        """clip: the percentile (0.1: the tenth) of the recent sizes that a gradient may reach; 0: no limit. matrices=False: AdamW for all."""
         named = list(net.named_parameters())
-        inner = [(n, p) for n, p in named if n.startswith("blocks.") and p.dim() == 2]
+        inner = [(n, p) for n, p in named if n.startswith("blocks.") and p.dim() == 2] if matrices else []
         shapes: dict = {}
         for n, p in inner:
             shapes.setdefault((min(p.shape), max(p.shape)), []).append(p)
@@ -35,7 +44,8 @@ class Optimizer:
         self.m, self.v = [torch.zeros_like(p) for p in self.rest], [torch.zeros_like(p) for p in self.rest]
         d = named[0][1].device
         self.scale, self.count, self.calm = torch.tensor(scale, device=d), torch.zeros((), device=d), torch.zeros((), device=d)
-        self.skipped = torch.zeros((), device=d)
+        self.skipped, self.crooked = torch.zeros((), device=d), torch.zeros((), device=d)                                # steps; matrices
+        self.sizes, self.steps = torch.full((self.MEMORY,), float("nan"), device=d), 0
         self.rate, self.turn, self.decay, self.betas, self.momentum, self.clip = rate, turn, decay, betas, momentum, clip
         self.all = [p for _, p in named]
 
@@ -47,19 +57,25 @@ class Optimizer:
         size = torch.stack(torch._foreach_norm(grads)).norm()
         good = torch.isfinite(size)
         ok = good.float()
-        factor = torch.where(good, torch.clamp(self.clip / (size + 1e-12), max=1.0), torch.zeros_like(size))
+        self.sizes[self.steps % self.MEMORY] = torch.where(good, size, torch.full_like(size, float("nan")))
+        self.steps += 1
+        limit = torch.nanquantile(self.sizes, self.clip) if self.clip else size
+        factor = torch.where(good, torch.clamp(limit / (size + 1e-12), max=1.0), torch.zeros_like(size))
         torch._foreach_mul_(grads, factor)
-        if True:  # infinite times zero is not a number
-            for g in grads:
-                torch.nan_to_num_(g, nan=0.0, posinf=0.0, neginf=0.0)
+        for g in grads:                                             # infinite times zero is not a number
+            torch.nan_to_num_(g, nan=0.0, posinf=0.0, neginf=0.0)
         g = {id(p): q for p, q in zip(self.all, grads)}
         # matrices
         for group, buffer in zip(self.groups, self.momenta):
             G = torch.stack([g[id(p)] if p.shape[0] <= p.shape[1] else g[id(p)].T for p in group])
             buffer.lerp_(G, (1 - self.momentum) * ok)
-            U = orthogonal(torch.lerp(G, buffer, self.momentum)) * (ok * self.turn * share)
+            U = orthogonal(torch.lerp(G, buffer, self.momentum))
+            straight = (U.abs().amax((1, 2)) < 1.5).float()          # (false for anything that is not a number)
+            self.crooked += (1 - straight).sum()
+            buffer.copy_(torch.nan_to_num(buffer, nan=0.0, posinf=0.0, neginf=0.0))      # so that it learns on from the next step
+            U = torch.nan_to_num(U, nan=0.0, posinf=0.0, neginf=0.0) * (straight * ok * self.turn * share)[:, None, None]
             for p, u in zip(group, U.unbind()):
-                p.mul_(1 - self.turn * share * self.decay * 1.0).sub_(u if p.shape[0] <= p.shape[1] else u.T)
+                p.mul_(1 - self.turn * share * self.decay).sub_(u if p.shape[0] <= p.shape[1] else u.T, alpha=math.sqrt(p.shape[1] / p.shape[0]))
         # the rest
         self.count += ok
         b1, b2 = self.betas
@@ -82,12 +98,71 @@ class Optimizer:
         self.skipped += 1 - ok
         return size
 
+    KEEP = ("scale", "count", "calm", "skipped", "crooked", "sizes")
+
     def state_dict(self):
-        return {"momenta": self.momenta, "m": self.m, "v": self.v, "scale": self.scale, "count": self.count, "calm": self.calm, "skipped": self.skipped}
+        return {"momenta": self.momenta, "m": self.m, "v": self.v, "steps": self.steps, **{k: getattr(self, k) for k in self.KEEP}}
 
     def load_state_dict(self, s):
         for a, b in ((self.momenta, s["momenta"]), (self.m, s["m"]), (self.v, s["v"])):
             for p, q in zip(a, b):
                 p.copy_(q)
-        for k in ("scale", "count", "calm", "skipped"):
+        self.steps = s["steps"]
+        for k in self.KEEP:
             setattr(self, k, s[k].to(getattr(self, k).device))
+
+
+class Averages:
+    """Two averages of the weights whose memory grows with the run (Karras et al. 2024, power functions): the weight of step t in the average
+    at step T goes with (t / T)^gamma. From snapshots of both, any other length can be put together after the run, without training again."""
+    GAMMAS = (16.97, 6.94)                                            # the averages reach back 5 % and 10 % of the run
+
+    def __init__(self, weights):
+        self.weights = weights
+        self.sums = [[w.detach().clone() for w in weights] for _ in self.GAMMAS]
+        self.at, self.shots = 0, []
+
+    @torch.no_grad()
+    def step(self):
+        self.at += 1
+        for g, s in zip(self.GAMMAS, self.sums):
+            torch._foreach_lerp_(s, self.weights, 1 - (1 - 1 / self.at) ** (g + 1))
+
+    def shoot(self):
+        """Keeps the present averages in main memory."""
+        flat = lambda s: torch.cat([w.reshape(-1) for w in s]).half().cpu()
+        self.shots.append((self.at, [flat(s) for s in self.sums]))
+
+    @staticmethod
+    def _dot(ta, ga, tb, gb):
+        """Inner product of two power-function profiles (their appendix C), numerically safe for large times."""
+        r = ta / tb
+        t = torch.where(ta < tb, r ** gb, r ** -ga)
+        return (ga + 1) * (gb + 1) * t / ((ga + gb + 1) * torch.maximum(ta, tb))
+
+    @classmethod
+    def blend(cls, times, gamma, at=None):
+        """Coefficients (snapshots x averages) that come closest to an average with this gamma that ends at step `at`."""
+        t = torch.tensor([float(x) for x in times for _ in cls.GAMMAS], dtype=torch.float64)
+        g = torch.tensor([y for _ in times for y in cls.GAMMAS], dtype=torch.float64)
+        end, want = torch.tensor(float(at or times[-1]), dtype=torch.float64), torch.tensor(float(gamma), dtype=torch.float64)
+        A = cls._dot(t[:, None], g[:, None], t[None], g[None])
+        return torch.linalg.lstsq(A, cls._dot(t, g, end, want)[:, None], driver="gelsd").solution[:, 0].reshape(len(times), len(cls.GAMMAS))
+
+    def state_dict(self):
+        return {"sums": self.sums, "at": self.at, "shots": self.shots}
+
+    def load_state_dict(self, s):
+        for a, b in zip(self.sums, s["sums"]):
+            for p, q in zip(a, b):
+                p.copy_(q)
+        self.at, self.shots = s["at"], s["shots"]
+
+
+def gamma_of(reach):
+    """gamma of an average that reaches back this share of the run (the relative standard deviation of its profile)."""
+    lo, hi = 0.0, 1e4
+    for _ in range(80):
+        g = 0.5 * (lo + hi)
+        lo, hi = (g, hi) if math.sqrt((g + 1) / ((g + 2) ** 2 * (g + 3))) > reach else (lo, g)
+    return 0.5 * (lo + hi)

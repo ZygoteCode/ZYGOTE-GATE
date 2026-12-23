@@ -1,16 +1,19 @@
 """The network of ZYGOTE GATE (docs/NEURAL_DESIGN.md). It does not make sound: it sets the thresholds of a bank of gates.
 
-A gate with a soft knee is a logistic function of the level: gain = sigmoid(slope (level - threshold)). For a voice of power S over a
-noise of power N the best gain is S / (S + N) = sigmoid(ln S / N): the same curve, with the logarithm of the signal-to-noise ratio as its
-argument. So the network answers, per band, in the terms of a gate: where the threshold lies (relative to the levels that its trackers
-hold), how steep the curve is, how fast it closes. The gates themselves are signal processing and follow the sound every 2.7 ms.
+A gate with a soft knee is a logistic function of the level: sigmoid(slope (level - threshold)). For a voice of power S over a noise of power
+N the share of the voice, S / (S + N), is the same function of ln(S / N). So the network answers, per band, in the terms of a gate: where the
+threshold lies (relative to the levels that its trackers hold), how steep the curve is, how fast it closes. The gates themselves are signal
+processing and follow the sound every 2.7 ms.
 
   trackers    8 envelope detectors per band with learned rise and fall times; all later stages see only differences to them
-  trunk       one step every 5.3 ms: 32 band tokens + 4 for the whole spectrum, 3 blocks (blocks.py)
+  trunk       one step every 5.3 ms: 32 band tokens + 4 for the whole spectrum, 3 blocks (blocks.py). Between the blocks the 4 tokens of the
+              whole spectrum turn the channels of all bands up and down
   steering    after each block but the last: 4 more trackers per band whose speed the network controls (a noise floor that waits while
               somebody speaks)
   live heads  thresholds for 0, 1, 2, 4 hops of look-ahead (0 to 10.7 ms), all from the same step
-  fine stage  STUDIO: the same idea per spectral line, with 10.7 or 53 ms beyond the 32 ms of its transform
+  studio      more blocks on every second step, then the same idea per spectral line (Fine), with 10.7 or 53 ms beyond the 32 ms of its transform
+  power rule  the gain is a power of the share, sigmoid(odds) ^ p with a learned p per band. p = 1 is the gain of Wiener, which gives the smallest
+              error of the waveform; p = 1/2 gives the voice its level back. The odds stay what they are: an estimate of probabilities
 
 Before training the network is a plain spectral gate: a slow noise floor, 12 dB above it the gain is one half."""
 from __future__ import annotations
@@ -22,7 +25,7 @@ import torch.nn as nn
 
 from . import kernels as K
 from .blocks import Block
-from .front import BANDS, FS, HOP, LAGS, LINES, STEP, db, quick, shares, soft
+from .front import BANDS, FS, HOP, LAGS, LINES, LONG, STEP, centre, centres, db, shares, soft
 
 WIDE = 4                     # tokens for the whole spectrum
 TOKENS = BANDS + WIDE
@@ -34,6 +37,17 @@ FINE_SIZE, FINE_WINDOW, FINE_HOP = 2048, 1536, 512
 FINE_LINES = 342             # lines with their own gate (up to 8 kHz); above, the gates of the bands
 AHEAD = (512, 2560)          # samples the trunk hears beyond the end of the frame it answers
 AROUND = 5                   # lines on each side for the local mean
+
+
+NEAR = 8                     # lines of the long spectrum that a band token sees around its own centre
+
+
+def near_lines():
+    """bands x NEAR: numbers of the lines (0 is the line at 47 Hz) around the centre of each band, and 1 where they exist."""
+    c = torch.tensor(centres(), dtype=torch.float64)
+    first = torch.round(c / (FS / LONG)).long() - 1 - NEAR // 2
+    at = first[:, None] + torch.arange(NEAR)[None]
+    return at.clamp(0, LINES - 1), ((at >= 0) & (at < LINES)).float()
 
 
 def logit(share):
@@ -77,8 +91,8 @@ def unit(x):
 class Fine(nn.Module):
     """The gates of the spectral lines. The same small network for every line; what it knows about its surroundings comes from the trunk.
 
-    y = G x + 4 G (1 - G) sum_(3 frames x 3 lines) c x: the short filter restores what a gain cannot, and vanishes where the gate is open or
-    closed, so that a clean voice passes untouched."""
+    y = G x + 4 q (1 - q) sum_(3 frames x 3 lines) c x, with the share q and the gain G = q^p: the short filter restores what a gain cannot, and
+    vanishes where the gate is open or closed, so that a clean voice passes untouched."""
     TRACKS, CONTEXT, INNER = 4, 12, 32
 
     def __init__(self, channels):
@@ -88,7 +102,7 @@ class Fine(nn.Module):
         self.context = nn.Linear(channels, self.CONTEXT)
         step = FINE_HOP / FS
         self.g = nn.Parameter(torch.tensor([rate(0.4, step), rate(1.5, step), rate(0.1, step), rate(0.6, step)]).repeat(BANDS, 1))
-        self.kappa = nn.Parameter(torch.tensor([-0.3, -0.3, 0.3, 0.0]).repeat(BANDS, 1))
+        self.kappa = nn.Parameter(torch.tensor([-0.5, -0.5, 0.4, 0.0]).repeat(BANDS, 1))
         self.f1 = nn.Linear(k + 6 + self.CONTEXT, self.INNER)
         self.f2 = nn.Linear(self.INNER, self.INNER)
         self.f3 = nn.Linear(self.INNER, 1 + 18)
@@ -108,9 +122,10 @@ class Fine(nn.Module):
         """batch x samples -> batch x frames x lines (complex); frame j holds the samples from 512 j on."""
         return torch.fft.rfft(x.unfold(-1, FINE_WINDOW, FINE_HOP) * self.window, FINE_SIZE)
 
-    def forward(self, X, tokens, band):
+    def forward(self, X, tokens, band, power, floor=None):
         """X: batch x (frames + 2) x lines, complex (one frame more on each side); tokens: frames x batch x bands x channels;
-        band: log-odds of the bands, frames x batch x bands. Returns log-odds per line, and the output spectrum."""
+        band: log-odds of the bands, frames x batch x bands; power: exponent per band; floor: gain of a closed gate, per scene (none: 0).
+        Returns log-odds per line, and the output spectrum."""
         n = FINE_LINES
         low = X[..., : n + AROUND]
         L = db((low.real ** 2 + low.imag ** 2) * self.power).transpose(0, 1)             # time first
@@ -128,40 +143,59 @@ class Fine(nn.Module):
         o = lin(self.f3, torch.relu(lin(self.f2, torch.relu(lin(self.f1, f))))).to(L.dtype)
         odds = band @ self.spread
         odds = torch.cat([about + 4 * o[..., 0], odds[..., n:]], -1)
-        G = torch.sigmoid(odds).transpose(0, 1)
+        odds = odds.transpose(0, 1)
+        q = torch.sigmoid(odds[..., :n])
+        G = torch.exp(torch.nn.functional.logsigmoid(odds) * (power @ self.spread))
+        if floor is not None:
+            G = floor[:, None, None] + (1 - floor[:, None, None]) * G
         w = torch.tanh(o[..., 1:].transpose(0, 1))
         pad = torch.nn.functional.pad(X[..., : n + 1], (1, 0))
         t = 0
         for i in range(3):
             for j in range(3):
-                q = 2 * (3 * i + j)
-                t = t + torch.complex(w[..., q], w[..., q + 1]) * pad[:, i: i + G.shape[1], j: j + n]
-        a = G[..., :n]
+                k = 2 * (3 * i + j)
+                t = t + torch.complex(w[..., k], w[..., k + 1]) * pad[:, i: i + G.shape[1], j: j + n]
         y = X[:, 1:-1] * G
-        y = torch.cat([y[..., :n] + 4 * a * (1 - a) * t, y[..., n:]], -1)
-        return odds, y
+        y = torch.cat([y[..., :n] + 4 * q * (1 - q) * t, y[..., n:]], -1)
+        return odds.transpose(0, 1), y
 
 
 class Gate(nn.Module):
     TRACKS, STEERED = 8, 4
 
-    def __init__(self, channels=64, blocks=3, across=72, inner=128):
+    def __init__(self, channels=64, blocks=3, across=72, inner=0, studio=0, volume=True, near=True, late=0, early=True):
+        """inner: 0 means twice the channels. studio: blocks for STUDIO alone, on every second step. volume: the whole-spectrum tokens scale the
+        channels between the blocks. near: every band sees the spectral lines around its centre. late: steps between the last sound the
+        thresholds of LIVE know and their use (1 lets the plug-in spread its work evenly). early: training also judges the gates that
+        could be read after every block; the plug-in does not contain them."""
         super().__init__()
-        self.config = dict(channels=channels, blocks=blocks, across=across, inner=inner)
+        inner = inner or 2 * channels
+        self.config = dict(channels=channels, blocks=blocks, across=across, inner=inner, studio=studio, volume=volume, near=near, late=late, early=early)
         C, k = channels, self.TRACKS
         #                      averages: fast, middle, slow   peaks: fast, slow     floors: fast, slow, very slow
         g = torch.tensor([rate(0.02), rate(0.2), rate(2.0), rate(0.15), rate(3.0), rate(0.3), rate(1.5), rate(6.0)])
-        s = torch.tensor([0.0, 0.0, 0.0, 0.4, 0.3, -0.25, -0.25, -0.25])
+        s = torch.tensor([0.0, 0.0, 0.0, 0.4, 0.4, -0.5, -0.5, -0.5])
         self.g, self.kappa = nn.Parameter(g.repeat(BANDS + 1, 1)), nn.Parameter(s.repeat(BANDS + 1, 1))  # the last row: the whole spectrum
         self.enter = nn.Linear(k + 3, C, bias=False)
         self.place = nn.Parameter(0.3 * torch.randn(TOKENS, C))
+        if near:
+            self.near = nn.Parameter(torch.zeros(BANDS, NEAR, C))
+            at, there = near_lines()
+            self.register_buffer("near_at", at, persistent=False), self.register_buffer("near_there", there, persistent=False)
         self.side1, self.side2 = nn.Linear(LINES + LAGS + k + 1, 64), nn.Linear(64, WIDE * C)
-        self.blocks = nn.ModuleList(Block(C, TOKENS, across, inner, STEP / FS) for _ in range(blocks))
+        self.blocks = nn.ModuleList([Block(C, TOKENS, across, inner, STEP / FS) for _ in range(blocks)] + [Block(C, TOKENS, across, inner, 2 * STEP / FS) for _ in range(studio)])
+        self.depth, self.studio_blocks = blocks, studio
+        if volume:
+            self.volume = nn.ModuleList(nn.Linear(WIDE * C, C) for _ in range(blocks + studio - 1))
+            self.scale = nn.ParameterList(nn.Parameter(torch.ones(BANDS, C)) for _ in range(blocks + studio - 1))
+            self.shift = nn.ParameterList(nn.Parameter(torch.zeros(BANDS, C)) for _ in range(blocks + studio - 1))
+            for m in self.volume:
+                nn.init.zeros_(m.weight), nn.init.zeros_(m.bias)
         n = self.STEERED
         self.steer = nn.ModuleList(nn.Linear(C, n, bias=False) for _ in range(blocks - 1))
         self.back = nn.ModuleList(nn.Linear(n, C, bias=False) for _ in range(blocks - 1))
         self.sg = nn.ParameterList(nn.Parameter(torch.tensor([rate(0.4), rate(1.5), rate(0.1), rate(0.6)]).repeat(BANDS, 1)) for _ in range(blocks - 1))
-        self.sk = nn.ParameterList(nn.Parameter(torch.tensor([-0.25, -0.25, 0.3, 0.0]).repeat(BANDS, 1)) for _ in range(blocks - 1))
+        self.sk = nn.ParameterList(nn.Parameter(torch.tensor([-0.5, -0.5, 0.4, 0.0]).repeat(BANDS, 1)) for _ in range(blocks - 1))
         for m in self.steer:
             nn.init.normal_(m.weight, 0, 0.02)
         # heads: shares of the trackers in the reference level, then (shift, slope, release) for each look-ahead
@@ -179,14 +213,32 @@ class Gate(nn.Module):
             self.live0[:, j + len(LIVE):] = rate(0.05, HOP / FS)
             self.studio0[:, r: r + len(AHEAD)] = -12 * NEPER
         self.fall = nn.Parameter(torch.full((BANDS * len(LIVE), 1), 0.8))           # the gates open faster than they close
+        self.power = nn.Parameter(torch.zeros(BANDS, len(LIVE) + 1))                 # ln(2 p): exponents of the live gates, and of STUDIO
+        if early:                                                                    # reference shares, shift, slope after every block but the last
+            self.early = nn.ModuleList(nn.Linear(C, k + n * i + 2) for i in range(blocks - 1))
+            for m in self.early:
+                nn.init.zeros_(m.weight), nn.init.zeros_(m.bias)
+                with torch.no_grad():
+                    m.bias[6], m.bias[-2] = 4.0, -12 * NEPER
         self.presence = nn.Linear(WIDE * C, 2)                                      # voice, breath
         self.fine = Fine(C)
-        q = quick()
-        late = torch.tensor([[max(0, d - 1 - round(2 * (1 - float(v)))) for d in LIVE] for v in q])  # bands x look-aheads
+        late = torch.tensor([[max(0, d - 1 - c) for d in LIVE] for c in centre()])                  # bands x look-aheads
         self.register_buffer("late", late, persistent=False)
 
-    def trunk(self, heard):
-        """Everything that is common to all outputs: tokens (steps x batch x TOKENS x C) and the levels of all trackers of the bands."""
+    def exponent(self, i):
+        """bands: the power that turns the share of the voice into a gain; i: number of a look-ahead, -1: STUDIO."""
+        return 0.5 * torch.exp(torch.clamp(self.power[:, i], -1.5, 1.2))
+
+    def turned(self, i, x):
+        """Between two blocks: the whole-spectrum tokens set the volume of every channel, and every band has a gain and an offset of its own."""
+        if not self.config["volume"]:
+            return x
+        w = 2 * torch.sigmoid(lin(self.volume[i], x[:, :, BANDS:].flatten(2)))
+        return torch.cat([x[:, :, :BANDS] * (w[:, :, None] * self.scale[i].to(x.dtype)) + self.shift[i].to(x.dtype), x[:, :, BANDS:]], 2)
+
+    def trunk(self, heard, early=None):
+        """Everything that is common to all outputs: tokens (steps x batch x TOKENS x C), those of STUDIO (every second step), and the levels of
+        all trackers of the bands. early: a list that receives the log-odds of the bands (steps x batch x bands) after every block but the last."""
         level, total, side, fast = heard["level"], heard["total"], heard["side"], heard["quick"]
         T, B = total.shape
         n = narrow(level)
@@ -195,18 +247,28 @@ class Gate(nn.Module):
         # the two hops of this step (the newest one, and the one before it) against the long window, and the band against the whole
         own = torch.stack([fast[1::2] - level, fast[:-1:2] - level, level - total[..., None]], -1)
         x = lin(self.enter, torch.cat([d[:, :, :BANDS], soft(own)], -1).to(n))
+        if self.config["near"]:
+            lines = (side[..., :LINES][..., self.near_at] * self.near_there).to(n)                       # steps x batch x bands x NEAR
+            x = x + torch.einsum("tbfl,flc->tbfc", lines, self.near.to(n))
         rise = soft(total - torch.cat([total[:1], total[:-1]]))
         wide = lin(self.side2, torch.relu(lin(self.side1, torch.cat([side, d[:, :, BANDS], rise[..., None]], -1).to(n))))
         x = torch.cat([x, wide.view(T, B, WIDE, -1)], 2) + self.place.to(n)
         refs = [h[:, :, :BANDS]]
-        for i, block in enumerate(self.blocks):
-            x = block(x)
-            if i < len(self.steer):
+        for i in range(self.depth):
+            x = self.blocks[i](x)
+            if i < self.depth - 1:
+                if early is not None and self.config["early"]:
+                    o = lin(self.early[i], unit(x[:, :, :BANDS])).float()
+                    r = torch.cat(refs, -1)
+                    early.append(o[..., -2] + NEPER * 1.15 * torch.exp(torch.clamp(o[..., -1], -3, 3)) * (level - (torch.softmax(o[..., :-2], -1) * r).sum(-1)))
                 t = K.tracks(lin(self.steer[i], x[:, :, :BANDS]).to(level.dtype) + self.sg[i], level, self.sk[i])
                 refs.append(t)
                 e = lin(self.back[i], soft(level[..., None] - t).to(n))
-                x = torch.cat([x[:, :, :BANDS] + e, x[:, :, BANDS:]], 2)
-        return unit(x), torch.cat(refs, -1)
+                x = self.turned(i, torch.cat([x[:, :, :BANDS] + e, x[:, :, BANDS:]], 2))
+        z = x[::2]
+        for i in range(self.depth, self.depth + self.studio_blocks):
+            z = self.blocks[i](self.turned(i - 1, z) if self.config["volume"] else z.clone())
+        return unit(x), unit(z), torch.cat(refs, -1)
 
     def head(self, layer, bias, y, refs, options):
         """reference level, and the remaining outputs split by option."""
@@ -220,6 +282,9 @@ class Gate(nn.Module):
         look-ahead it is the gain of the sound d - 1 hops before that (d = 0: of the next hop, which nobody has heard yet)."""
         n = len(LIVE)
         level, o = self.head(self.live, self.live0, y, refs, n)
+        if self.config["late"]:                                                    # the thresholds are those of an earlier step, the sound is the newest
+            k = self.config["late"]
+            level, o = torch.cat([level[:1].expand(k, -1, -1), level[:-k]]), torch.cat([o[:1].expand(k, -1, -1, -1, -1), o[:-k]])
         level, o = level.repeat_interleave(2, 0), o.repeat_interleave(2, 0)
         m = level.shape[0]
         slope = NEPER * 1.15 * torch.exp(torch.clamp(o[..., 1, :], -3, 3))
@@ -229,7 +294,7 @@ class Gate(nn.Module):
         sound = past.permute(0, 2, 1)[at, band.expand_as(at)].permute(0, 3, 1, 2)                                     # hops x batch x bands x n
         odds = o[..., 0, :] + slope * (sound - level[..., None])
         B = odds.shape[1]
-        return K.tracks(o[..., 2, :].reshape(m, B, -1, 1), odds.reshape(m, B, -1), self.fall).view(m, B, BANDS, n)
+        return K.tracks(o[..., 2, :].reshape(m, B, -1, 1), odds.reshape(m, B, -1), self.fall, K.FALL).view(m, B, BANDS, n)
 
     def studio_odds(self, y, refs, X, option):
         """Log-odds of the bands for the frames X (batch x frames x lines) of the fine transform; y and refs at the steps that answer them."""

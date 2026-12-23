@@ -31,7 +31,7 @@ def check(name, value, limit):
 def shaken(dtype):
     """A network with random weights everywhere, also where training begins at zero."""
     torch.manual_seed(1)
-    net = M.Gate(channels=32)
+    net = M.Gate(channels=32, blocks=2, studio=1, late=1)
     with torch.no_grad():
         for n, p in net.named_parameters():
             if p.dim() > 1 and float(p.abs().max()) == 0:
@@ -43,14 +43,16 @@ def shaken(dtype):
 
 def answers(net, front, x, option=0):
     heard = front.listen(x)
-    y, refs = net.trunk(heard)
+    early = []
+    y, z, refs = net.trunk(heard, early)
     live = net.live_odds(y, refs, heard["quick"])
     J, at = M.fine_plan(y.shape[0], option)
     X = net.fine.transform(x[:, 128:])[:, : J + 2]
     at = at.to(x.device)
-    band = net.studio_odds(y[at], refs[at], X[:, 1:-1], option)
-    odds, out = net.fine(X, y[at][:, :, : F.BANDS], band)
-    return {"live": live, "studio bands": band, "studio lines": odds, "voice": net.voice(y), "sound": out}
+    t = z[at // 2]
+    band = net.studio_odds(t, refs[at], X[:, 1:-1], option)
+    odds, out = net.fine(X, t[:, :, : F.BANDS], band, net.exponent(-1))
+    return {"live": live, "studio bands": band, "studio lines": odds, "voice": net.voice(y), "sound": out, "early": torch.stack(early)}
 
 
 def sound(batch=2, seed=5):

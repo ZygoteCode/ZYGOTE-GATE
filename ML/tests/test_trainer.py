@@ -19,25 +19,26 @@ name = "rehearsal-of-the-test"
 folder = T.RUNS / name
 
 
-def run(minutes):
+def run(steps):
     torch.cuda.set_per_process_memory_fraction(0.16)
-    a = argparse.Namespace(minutes=minutes, name=name, channels=64, blocks=3, batch=1, seconds=2.0, rate=0.0, turn=0.0, average=0.999, every=0.04, share=1.0, seed=1, fresh=False, stubborn=True)
+    a = argparse.Namespace(minutes=0.0, steps=steps, name=name, channels=32, blocks=2, studio=1, late=1, no_volume=False, no_near=False, no_early=False, no_muon=False, batch=2, seconds=1.0, rate=0.0, turn=0.0,
+                           every=99.0, share=1.0, seed=1, fresh=False, stubborn=True, term=[], small=True)
     t = T.Trainer(a)
-    t.valid = [tuple(v[:1, : t.length(4.0)] for v in scene) for scene in t.valid[:2]]
+    t.kinds = t.kinds[:4] + t.kinds[-4:]
     t.run()
 
 
 if len(sys.argv) > 1:
-    run(float(sys.argv[1]))
+    run(int(sys.argv[1]))
     sys.exit(0)
 shutil.rmtree(folder, ignore_errors=True)
 try:
     states = []
-    for minutes in (0.10, 0.16):                       # the second program goes on where the first one ended
-        subprocess.run([sys.executable, "-u", "-W", "ignore", __file__, str(minutes)], check=True)
+    for steps in (25, 50):                             # the second program goes on where the first one ended
+        subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, str(steps)], check=True)
         states.append(torch.load(folder / "last.pt", map_location="cpu", weights_only=True))
     a, b = states
-    good = b["step"] > a["step"] and b["spent"] > a["spent"] and (folder / "best.pt").exists() and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
+    good = (a["step"], b["step"]) == (25, 50) and b["spent"] > a["spent"] and (folder / "best.pt").exists() and (folder / "result.json").exists() and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
     print(f"{'ok' if good else 'FAIL'}: {a['step']} steps, then on to {b['step']}; the weights never moved")
 finally:
     shutil.rmtree(folder, ignore_errors=True)

@@ -43,16 +43,10 @@ SIZE, HOP = 1024, 256
 WINDOW = np.sqrt(np.hanning(SIZE + 1)[:-1]).astype(np.float32)
 
 
-def purified(x):
-    """A voice without the background of its recording. Studios hiss, hum and rumble too, 20 to 70 dB below the voice; left in the voice, that
-    would teach the gate to stay open in the pauses. The background is
-      - everything below 45 to 75 Hz, where no voice has a tone;
-      - in every line of the spectrum, the median power of the pauses: moments of 43 ms or more that are 35 dB below the phrases or, in a noisy
-        recording, near its lowest level. A line opens at four times that power. The median, because weak consonants lie in the pauses too.
-    A recording without any pause: the level that a tenth of the frames do not reach, at least 30 dB below the loud ones, since nothing else
-    tells a held note from a hum."""
+def _lines(x):
+    """(sound without what lies below 45 to 75 Hz, its spectra, their smoothed power, power of 140 Hz to 9.4 kHz per frame)"""
     from scipy.fft import irfft, next_fast_len, rfft
-    from scipy.ndimage import minimum_filter1d, uniform_filter
+    from scipy.ndimage import uniform_filter
     n = next_fast_len(len(x) + 4096, real=True)
     f = np.linspace(0, FS / 2, n // 2 + 1, dtype=np.float32)
     y = irfft(rfft(x.astype(np.float32), n) * (0.5 - 0.5 * np.cos(np.pi * np.clip((f - 45) / 30, 0, 1))), n)[: len(x)].astype(np.float32)
@@ -60,19 +54,49 @@ def purified(x):
     k = (len(p) - SIZE) // HOP + 1
     X = rfft(np.lib.stride_tricks.sliding_window_view(p, SIZE)[::HOP][:k] * WINDOW, axis=1)
     P = X.real ** 2 + X.imag ** 2
-    e = P[:, 3:200].sum(1)                                                                   # 140 Hz to 9.4 kHz
+    e = P[:, 3:200].sum(1)
+    return y, X, uniform_filter(P, (5, 3), mode="nearest"), e
+
+
+def _pauses(e):
+    """Frames in the middle of 43 ms or more that lie 35 dB below the phrases or, in a noisy recording, near its lowest level."""
+    from scipy.ndimage import minimum_filter1d
+    loud = e[e > e.max() * 1e-3].mean()
+    return np.flatnonzero(minimum_filter1d((e <= np.clip(4 * np.quantile(e, 0.05), loud * 10 ** -3.5, loud * 10 ** -2.5)).astype(np.uint8), 9, mode="nearest"))
+
+
+def background(x):
+    """Median power of every line in the pauses of a recording, or None if it has less than a tenth of a second of them."""
+    _, _, P, e = _lines(x)
+    rest = _pauses(e) if e.max() > 0 else []
+    return np.median(P[rest[:: max(1, len(rest) // 1500)]], 0) if len(rest) >= 20 else None
+
+
+def purified(x, known=None):
+    """A voice without the background of its recording. Studios hiss, hum and rumble too, 20 to 70 dB below the voice; left in the voice, that
+    would teach the gate to stay open in the pauses. The background is
+      - everything below 45 to 75 Hz, where no voice has a tone;
+      - in every line of the spectrum, the median power of the pauses. A line opens at four times that power. The median, because weak
+        consonants lie in the pauses too;
+      - at least `known`, the background of other recordings of the same person at the same microphone: sentences that were cut out tightly
+        have no pauses of their own.
+    A recording without any pause and nothing known: the level that a tenth of the frames do not reach, at least 30 dB below the loud ones, since
+    nothing else tells a held note from a hum."""
+    from scipy.fft import irfft
+    y, X, P, e = _lines(x)
     if e.max() <= 0:
         return np.zeros_like(y)
-    P = uniform_filter(P, (5, 3), mode="nearest")
-    loud = e[e > e.max() * 1e-3].mean()
-    rest = minimum_filter1d((e <= np.clip(4 * np.quantile(e, 0.05), loud * 10 ** -3.5, loud * 10 ** -2.5)).astype(np.uint8), 9, mode="nearest")
-    rest = np.flatnonzero(rest)
+    k, rest = len(X), _pauses(e)
     if len(rest) >= 12:
-        floor = 1.15 * np.median(P[rest[:: max(1, len(rest) // 1500)]], 0)
-    else:
+        floor = np.median(P[rest[:: max(1, len(rest) // 1500)]], 0)
+    elif known is None:
         low, high = np.quantile(P[:: max(1, k // 1500)], [0.1, 0.95], axis=0)
         floor = np.minimum(low, high * 1e-3)
-    X *= np.sqrt(np.maximum(0, 1 - 4 * floor / np.maximum(P, 1e-20)))
+    else:
+        floor = known
+    if known is not None:
+        floor = np.maximum(floor, known)
+    X = X * np.sqrt(np.maximum(0, 1 - 4 * 1.15 * floor / np.maximum(P, 1e-20)))
     out = np.zeros(k * HOP + SIZE, np.float32)
     for j in range(4):
         part = (irfft(X[j::4], SIZE, axis=1).astype(np.float32) * WINDOW).ravel()
@@ -121,13 +145,32 @@ def tone(job):
     return np.clip(np.pad(x, (0, rest)) * 32768, -32767, 32767).astype(np.int16)
 
 
+_rooms: dict = {}
+
+
+def studio_of(where, speaker, readings):
+    """The background of a speaker of AVID, from the pauses of his long readings."""
+    from .collect import decode
+    from scipy.signal import resample_poly
+    if speaker not in _rooms:
+        found = []
+        for name in readings:
+            x, fs = decode(where, name)
+            g = np.gcd(fs, FS)
+            b = background(resample_poly(x[:, 0], FS // g, fs // g).astype(np.float32))
+            if b is not None:
+                found.append(b)
+        _rooms[speaker] = np.median(found, 0) if found else None
+    return _rooms[speaker]
+
+
 def spoken(job):
     """Recordings of one speaker of AVID, one after the other: silence at the ends cut, one gain for the speaker, so that soft and very loud
     phrases (18 dB apart) keep their distance: a gate that knows only level phrases closes on the soft ones."""
     from .collect import decode
     from scipy.signal import resample_poly
-    where, names, gain = job
-    out = []
+    where, names, gain, speaker, readings = job
+    room, out = studio_of(where, speaker, readings), []
     for name in names:
         x, fs = decode(where, name)
         g = np.gcd(fs, FS)
@@ -135,7 +178,7 @@ def spoken(job):
         ends = inside(x)
         if ends is None:
             continue
-        x = purified(x[ends[0]: ends[1]]) * gain
+        x = purified(x[ends[0]: ends[1]], room) * gain
         r = np.linspace(0, 1, 240, dtype=np.float32)
         x[:240] *= r
         x[-240:] *= r[::-1]
@@ -183,7 +226,8 @@ def pools():
             for p in sorted({r["speaker"] for r in rows.values() if r["split"] == split}, key=lambda p: mix(f"avid{p}")):
                 mine = sorted((n for n, r in rows.items() if r["speaker"] == p), key=mix)            # soft and loud in any order
                 gain = min(0.05 / float(np.median([rows[n]["loud"] for n in mine if rows[n]["force"] == "normal"])), 0.97 / max(rows[n]["peak"] for n in mine))
-                jobs += [(path, [rows[n]["where"] for n in mine[i: i + 16]], gain) for i in range(0, len(mine), 16)]
+                readings = sorted(rows[n]["where"] for n in mine if "para" in n and rows[n]["force"] in ("soft", "normal"))[:6]
+                jobs += [(path, [rows[n]["where"] for n in mine[i: i + 16]], gain, p, readings) for i in range(0, len(mine), 16)]
             yield f"avid.{split}", spoken, jobs, "AVID, Aalto Vocal Intensity Database (CC BY 4.0)"
     for name in ("speech", "singing", "books"):
         for split in ("train", "valid", "final"):
