@@ -161,7 +161,7 @@ class Trainer:
             assert k in TERMS, f"{k}: not one of {PARTS}"
             self.judge.terms[k] = float(v)
         self.step, self.spent, self.best, self.start, self.breaks = 0, 0.0, 1e9, None, 0
-        self.takes, self.before = 0.0, 0.0                                                        # seconds of a check; seconds before the first step
+        self.takes, self.before, self.crowded = 0.0, 0.0, 0                                       # seconds of a check; seconds before the first step; steps lost to a full card
         last = self.dir / "last.pt"
         if a.fresh:                                                                             # nothing of an earlier run in this folder may be taken for this one
             for n in ("last.pt", "best.pt", "result.json"):
@@ -282,10 +282,22 @@ class Trainer:
             batch, seconds = self.portion(long)
             self.judge.through = max(1, batch // 2)
             self.scenes.refresh()
-            loss, _ = self.judge(self.net, *self.scenes.make(batch, self.length(seconds), 1), self.rng)
-            for p in self.weights:
-                p.grad = None
-            (loss * self.opt.scale).backward()
+            loss, full = None, False
+            try:
+                loss, _ = self.judge(self.net, *self.scenes.make(batch, self.length(seconds), 1), self.rng)
+                for p in self.weights:
+                    p.grad = None
+                (loss * self.opt.scale).backward()
+            except torch.cuda.OutOfMemoryError:                                                  # somebody else has taken the rest of the card: one step less, not the end of the run
+                full = True
+            if full:                                                                             # (only here has the error let go of its numbers)
+                loss, self.crowded = None, self.crowded + 1
+                if self.crowded > 30:
+                    raise SystemExit("the memory of the card does not suffice: go on later with the same command, or with --lean 2")
+                for p in self.weights:
+                    p.grad = None
+                torch.cuda.empty_cache()
+                continue
             self.opt.step(self.rate())
             self.step += 1
             self.mean.step()
@@ -371,7 +383,7 @@ class Trainer:
         self.report(log, f"finished: {self.step} steps, {self.spent / 60:.1f} min, check {t:.4f} (before training {self.start['loss']:.4f}), average over {100 * best[1]:.1f} %")
         self.report(log, "      " + " ".join(f"{k} {v:.4f}" for k, v in zip(PARTS, p)) + "; way to the best odds: " + ", ".join(f"{k} {v:.0f} %" for k, v in self.way(p, least).items()))
         self.table(log, m, True)
-        (self.dir / "result.json").write_text(json.dumps({"check": t, "parts": dict(zip(PARTS, p)), "way": self.way(p, least), "steps": self.step, "minutes": self.spent / 60, "breaks": self.breaks, "reach": best[1], "weights": count(self.net), "measures": {r: dict(zip(MEASURES, m[n].nanmean(0).tolist())) for n, r in enumerate(ROWS)}}, indent=1))
+        (self.dir / "result.json").write_text(json.dumps({"check": t, "parts": dict(zip(PARTS, p)), "way": self.way(p, least), "steps": self.step, "minutes": self.spent / 60, "breaks": self.breaks, "crowded": self.crowded, "reach": best[1], "weights": count(self.net), "measures": {r: dict(zip(MEASURES, m[n].nanmean(0).tolist())) for n, r in enumerate(ROWS)}}, indent=1))
 
 
 def main():

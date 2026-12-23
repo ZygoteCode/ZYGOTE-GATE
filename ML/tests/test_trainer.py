@@ -1,11 +1,12 @@
 """Rehearsal of a whole training run in miniature: start, steps, long scenes at the end, checks, saving, going on after an interruption. The
 learning rate is zero and the folder is removed afterwards: nothing is trained. A last run is given one minute and has to end after one minute, all
-included. Needs about 1.3 GB on the card and two minutes.
+included. Needs about 1.3 GB on the card and three minutes.
 
     python ML/tests/test_trainer.py"""
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,14 @@ def run(steps, minutes=0.0):
                            every=99.0, share=1.0, seed=1, fresh=False, stubborn=True, term=[], small=True, lean=2)
     t = T.Trainer(a)
     t.kinds = t.kinds[:4] + t.kinds[-4:]
+    make, calls = t.scenes.make, []
+
+    def crowded(*x):                                   # the seventh step finds the card full: it is left out and the run goes on
+        calls.append(1)
+        if len(calls) == 7:
+            raise torch.cuda.OutOfMemoryError("as if")
+        return make(*x)
+    t.scenes.make = crowded
     t.run()
 
 
@@ -40,8 +49,8 @@ try:
         subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, str(steps)], check=True)
         states.append(torch.load(folder / "last.pt", map_location="cpu", weights_only=True))
     a, b = states
-    good = (a["step"], b["step"]) == (25, 50) and b["spent"] > a["spent"] and (folder / "best.pt").exists() and (folder / "result.json").exists() and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
-    print(f"{'ok' if good else 'FAIL'}: {a['step']} steps, then on to {b['step']}; the weights never moved")
+    good = (a["step"], b["step"]) == (25, 50) and b["spent"] > a["spent"] and (folder / "best.pt").exists() and json.loads((folder / "result.json").read_text(encoding="utf-8"))["crowded"] == 1 and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
+    print(f"{'ok' if good else 'FAIL'}: {a['step']} steps, then on to {b['step']}, with a full card in between; the weights never moved")
     shutil.rmtree(folder, ignore_errors=True)
     begun = time.time()
     subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, "0", "1.0"], check=True)

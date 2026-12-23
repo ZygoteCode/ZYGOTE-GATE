@@ -20,7 +20,7 @@ from .model import Gate, count
 from .optim import Optimizer
 from .scenes import Scenes
 from .shape import Shape
-from .train import GAVE_WAY, MEMORY, RUNS, SMALL, Company, others_on_card, temperature, wait_for_card
+from .train import GAVE_WAY, MEMORY, RUNS, SMALL, Company, card_memory, others_on_card, temperature, wait_for_card
 
 
 def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, warm=4, lean=2):
@@ -68,6 +68,7 @@ def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, 
 
 
 FILE = RUNS / "speed.json"
+CONTEXT = 0.25                                                                                   # GB that a program takes on the card besides its numbers (measured: 0.14)
 
 
 def known():
@@ -99,12 +100,17 @@ def main():
     for channels, blocks, studio, batch, lean in todo:
         key = name(channels, blocks, studio, batch, a.seconds, lean)
         alone = not others_on_card()
+        torch.cuda.empty_cache()
+        room = (card_memory()[1] + torch.cuda.memory_reserved() / 2 ** 20) / 1024                 # GB we could have
         try:
             t, gb = measure(scenes, batch, a.seconds, channels, blocks, studio, lean=lean)
             few = max(2, batch // 4)
             gb = max(gb, measure(scenes, few, batch * a.seconds / few, channels, blocks, studio, lean=lean, steps=3, warm=0)[1])      # the long scenes of the end: do they fit?
         except torch.cuda.OutOfMemoryError:
             print(f"{key}: NOT ENOUGH MEMORY on the card", flush=True)
+            continue
+        if gb + 0.1 > room and not alone:                                                       # Windows moved memory to and fro: such a time says nothing
+            print(f"   {key}: does not fit beside the other program ({gb:.2f} GB, there were {room:.2f}), not counted", flush=True)
             continue
         alone = alone and not others_on_card()
         if company.came or not (alone or a.need):                                                                   # this time is worth nothing

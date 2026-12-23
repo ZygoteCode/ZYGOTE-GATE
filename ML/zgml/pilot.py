@@ -33,7 +33,7 @@ import time
 import torch
 
 from . import train as T
-from .speed import known
+from .speed import CONTEXT, known
 
 BASE = dict(minutes=0.0, steps=1000, channels=64, blocks=3, studio=2, batch=8, seconds=8.0, rate=4.5e-3, turn=4.5e-2, late=0, no_volume=False, no_near=False, no_early=False, no_muon=False, term=[],
             every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True, polite=True, lean=2)
@@ -63,7 +63,6 @@ SERIES = {
     "size": {f"{c}": dict(channels=c, batch=b, minutes_like=8.0, keep=True) for c, b in ((64, 8), (128, 6))},
 }
 SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "128,3,2,6,2")                                             # channels, blocks, blocks of STUDIO, scenes per step, lean
-CONTEXT = 0.6                                                                                    # GB that a program takes on the card besides its numbers
 CHOSEN = {}                                                                                      # what `parts` has decided, for the size and for the long run
 RESULTS = T.RUNS / "pilots.json"
 
@@ -189,7 +188,7 @@ def main():
 
     for name in a.series or SERIES:
         if name == "speed":
-            if until_done("zgml.speed", *SPEEDS, "--missing", "--wait", str(a.wait), "--need", "4600", need=4600):
+            if until_done("zgml.speed", *SPEEDS, "--missing", "--wait", str(a.wait), "--need", "4200", need=4200):                        # (what the smallest setting takes)
                 raise SystemExit("the measurement failed: the queue ends here")
             continue
         for k in SERIES[name]:

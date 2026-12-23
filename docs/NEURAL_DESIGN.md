@@ -278,24 +278,25 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I 
 | Prove (`pilot.py parts`) | 8 corse brevi | un solo piano per sei domande: cinque parti nuove e tasso alto o basso; ogni risposta è quattro corse contro quattro, una colonna libera mostra quanto pesa il caso |
 | Larghezza (`pilot.py size`) | 2 corse | 64 e 128 canali a parità di tempo |
 | Esame della rete di prova | 2 min | le due reti nel motore del plug-in contro il nostro DSP: quanto aiuta davvero una rete |
-| Prova generale | 1 min | `python ML/tests/test_trainer.py` |
+| Prova generale | 3 min | `python ML/tests/test_trainer.py`: partenza, ripresa, scheda piena, scene lunghe, scelta finale, e una corsa da un minuto che deve durare un minuto |
 | Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |
 | Verifica | – | l'esame, con il motore C++ e i pesi veri |
 
-Le prove seguono i passi e non l'orologio, così ogni corsa finisce la sua discesa anche se la scheda è lenta. La scheda è di tutti i progetti di questo computer: una prova parte solo se nessun altro
-calcola da un minuto e mezzo, e se qualcuno arriva gli lascia il posto entro pochi secondi e si ripete più tardi.
+Le prove seguono i passi e non l'orologio, così ogni corsa finisce la sua discesa anche se la scheda è lenta. La scheda è di tutti i progetti di questo computer: una prova parte solo se nessun altro vi
+addestra, e se qualcuno arriva gli lascia il posto entro pochi secondi e riprende più tardi dallo stesso passo. Un programma altrui che occupa meno di 1 GB può restare: rallenta la prova, non ne cambia
+il risultato.
 
-Un tasso che vince una corsa di 1000 passi è troppo alto per 20 000: va diviso per la radice del rapporto delle lunghezze **[letteratura]**. I controlli durante la corsa sono un esame di
+Un tasso che vince una corsa breve è troppo alto per una lunga: va diviso per la radice del rapporto delle lunghezze **[letteratura]**. I controlli durante la corsa sono un esame di
 prova: 76 scene di persone, rumori e stanze che non stanno né nell'addestramento né nell'esame, con il risultato per tipo di voce e la strada percorsa fra il gate di partenza e le migliori probabilità
 possibili.
 
-**Il tempo è fissato dall'orologio**, quindi 60 minuti restano 60 minuti: ciò che dipende dalla scheda è quante scene si vedono. Il tronco, misurato a scheda libera, elabora
-64 s di audio in 67 ms (965 volte il tempo reale, avanti e indietro). Il passo intero, con scene, uscite e perdita, è **stimato** fra 150 e 220 ms: da 290 a 430 ore di
-scene nuove in un'ora. Va misurato a scheda libera (il 23 dicembre la usavano altri addestramenti). Per confronto, TF-Refiner dichiara 400 000 passi da 2 × 2 s, circa 440 ore di audio.
+**Quanto dura.** `--minutes N` è il tempo intero, dall'avvio del programma alla rete finita: caricamento, controlli ogni 4 minuti e scelta finale ne fanno parte (`test_trainer.py` lo verifica con una corsa
+di un minuto). Prima contavano solo i passi, e un'ora ne sarebbe durata di più. Fuori dal conto resta solo l'attesa che la scheda sia libera, almeno 40 secondi. Se un altro programma usa la scheda
+durante la corsa, il tempo non cambia ma i passi diminuiscono, e con loro il risultato.
 
 Che cosa farebbe fallire il piano, e come ce ne accorgiamo:
 
-- la rete non supera il gate DSP di partenza: il programma si ferma da solo a un quinto del tempo;
+- la rete non supera il gate DSP di partenza: il programma si ferma da solo a un quarto del tempo se i gate non hanno fatto almeno il 42 % della strada;
 - buona sulle scene di addestramento e non sul resto: i controlli usano solo voci, cantanti, rumori e stanze mai presenti;
 - rovina le voci pulite, il canto, i sussurri: scene apposite nella verifica;
 - peggiore di un concorrente in qualche misura: si riporta, non si nasconde. La rete entra come consigliata solo dove è migliore del DSP.
