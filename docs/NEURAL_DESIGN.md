@@ -273,11 +273,11 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I 
 
 | Fase | Tempo | Che cosa |
 |---|---|---|
-| Controllo | 1 min | `python -m zgml.speed`: tempo vero di un passo e memoria, per tre larghezze |
-| A memoria | 2 min | la rete deve imparare quattro scene fisse fino a poco dal meglio possibile; se non ci riesce c'è un errore, e nessun addestramento lo rimedia |
-| Prove, prima parte (`pilot.py`) | circa 30 min | 13 corse brevi: tassi di apprendimento, poi cinque parti nuove (piano bilanciato: ogni effetto è quattro corse contro quattro; due colonne del piano non sono di nessuna parte e mostrano quanto pesa il caso) |
-| Prove, seconda parte | circa 35 min | larghezze e profondità a parità di tempo (64 e 128 canali; 128 con meno blocchi), corte e tre volte più lunghe: una rete piccola vince sempre una corsa corta, conta come cambia il distacco con la durata |
-| Esame della rete di prova | 2 min | la migliore delle corse lunghe contro il nostro DSP: quanto aiuta davvero una rete |
+| Controllo | 2 min | `python -m zgml.speed`: tempo vero di un passo e memoria, per due larghezze |
+| A memoria | 5 min, senza scheda | `test_learning.py`: quattro scene fisse; se non le impara c'è un errore, e nessun addestramento lo rimedia |
+| Prove (`pilot.py parts`) | 8 corse brevi | un solo piano per sei domande: cinque parti nuove e tasso alto o basso; ogni risposta è quattro corse contro quattro, una colonna libera mostra quanto pesa il caso |
+| Larghezza (`pilot.py size`) | 2 corse | 64 e 128 canali a parità di tempo |
+| Esame della rete di prova | 2 min | le due reti nel motore del plug-in contro il nostro DSP: quanto aiuta davvero una rete |
 | Prova generale | 1 min | `python ML/tests/test_trainer.py` |
 | Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |
 | Verifica | – | l'esame, con il motore C++ e i pesi veri |
