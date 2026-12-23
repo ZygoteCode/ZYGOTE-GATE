@@ -23,9 +23,10 @@ namespace
         return { std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char>() };
     }
 
-    std::shared_ptr<const NeuralModel> testModel()
+    /** "test": every part of the network; "plain": none of the optional ones, and thresholds that come one step late. */
+    std::shared_ptr<const NeuralModel> testModel (const std::string& name = "test")
     {
-        const auto b = fileBytes ("neural_test.zgn");
+        const auto b = fileBytes ("neural_" + name + ".zgn");
         std::string error;
         auto m = NeuralModel::read (b.data(), b.size(), error);
         INFO (error);
@@ -36,9 +37,9 @@ namespace
     struct Expected
     {
         TensorFile file;
-        std::vector<char> bytes = fileBytes ("neural_test.zgt");
-        Expected()
+        explicit Expected (const std::string& name)
         {
+            const auto bytes = fileBytes ("neural_" + name + ".zgt");
             std::string error;
             const bool good = file.read (bytes.data(), bytes.size(), "ZGT1", error);
             INFO (error);
@@ -179,8 +180,10 @@ TEST_CASE ("Neural: damaged models are refused", "[neural]")
 
 TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural]")
 {
-    const Expected want;
-    const auto model = testModel();
+  for (const std::string name : { "test", "plain" })
+  {
+    const Expected want (name);
+    const auto model = testModel (name);
     const auto& x = want["sound"];
     const auto n = x.count();
     const int steps = want["level"].shape[0];
@@ -216,7 +219,7 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
         INFO ("look-ahead " << neural::kLiveHops[option] << " hops, " << steps << " steps");
         const double sound = distance (y.data() + from, live.data, std::min (live.count(), n - from));
         const double tokens = distance (stage.network().tokens(), want["tokens"].data, want["tokens"].count());
-        std::printf ("LIVE %d hops: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", neural::kLiveHops[option], level, side, tokens, odds, voice, sound);
+        std::printf ("%s, LIVE %d hops: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", name.c_str(), neural::kLiveHops[option], level, side, tokens, odds, voice, sound);
         CHECK (level < 1.0e-6);
         CHECK (side < 5.0e-5);
         CHECK (voice < 5.0e-5);
@@ -246,10 +249,39 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
         CHECK (latency == (option == 0 ? 2048u : 4096u));
         const double sound = distance (y.data() + begin + latency, s.data + 1024, count);
         const double odds = distance (stage.studioStage().lineOdds(), lines.data + (std::size_t) (lines.shape[0] - 1) * 342, 342);
-        std::printf ("STUDIO %d samples: odds of the lines %.1e sound %.1e\n", (int) latency, odds, sound);
+        const double deep = distance (stage.network().deepTokens(), want["deep"].data, want["deep"].count());
+        std::printf ("%s, STUDIO %d samples: deep tokens %.1e odds of the lines %.1e sound %.1e\n", name.c_str(), (int) latency, deep, odds, sound);
+        CHECK (deep < 1.0e-5);
         CHECK (sound < 5.0e-6);
         CHECK (odds < 1.0e-5);
     }
+  }
+}
+
+TEST_CASE ("Neural: the filter has the gains it was asked for, whatever its delay", "[neural]")
+{
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+        for (int option = 0; option < neural::kLiveOptions; ++option)
+        {
+            ShapeFilter filter;
+            filter.prepare (fs, 1);
+            filter.restart (option);
+            float g[neural::kBands];
+            const auto c = BandShares::centres();
+            for (int b = 0; b < neural::kBands; ++b) // a gentle curve: 0 to -12 dB
+                g[b] = (float) (-0.69 * (1.0 + std::sin (0.45 * b)));
+            filter.set (g);
+            double worst = 0.0;
+            for (int b = 3; b < 30; ++b)
+            {
+                std::complex<double> h = 0.0;
+                for (int i = 0; i < filter.length(); ++i)
+                    h += (double) filter.newest()[i] * std::polar (1.0, -2.0 * kPi * c[(std::size_t) b] * i / fs);
+                worst = std::max (worst, std::abs (20.0 * std::log10 (std::abs (h)) - 8.685889638 * g[b]));
+            }
+            INFO (fs << " Hz, option " << option << ", worst " << worst << " dB");
+            CHECK (worst < 0.35); // (between two lines of the transform the curve bends)
+        }
 }
 
 TEST_CASE ("Neural: open gates pass every sample unchanged, with exactly the reported latency", "[neural]")

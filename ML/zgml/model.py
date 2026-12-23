@@ -146,8 +146,10 @@ class Fine(nn.Module):
         odds = odds.transpose(0, 1)
         q = torch.sigmoid(odds[..., :n])
         G = torch.exp(torch.nn.functional.logsigmoid(odds) * (power @ self.spread))
-        if floor is not None:
-            G = floor[:, None, None] + (1 - floor[:, None, None]) * G
+        more = 4 * q * (1 - q)
+        if floor is not None:                                                       # floor x + (1 - floor) (what the network makes of x)
+            f = floor[:, None, None]
+            G, more = f + (1 - f) * G, (1 - f) * more
         w = torch.tanh(o[..., 1:].transpose(0, 1))
         pad = torch.nn.functional.pad(X[..., : n + 1], (1, 0))
         t = 0
@@ -156,7 +158,7 @@ class Fine(nn.Module):
                 k = 2 * (3 * i + j)
                 t = t + torch.complex(w[..., k], w[..., k + 1]) * pad[:, i: i + G.shape[1], j: j + n]
         y = X[:, 1:-1] * G
-        y = torch.cat([y[..., :n] + 4 * q * (1 - q) * t, y[..., n:]], -1)
+        y = torch.cat([y[..., :n] + more * t, y[..., n:]], -1)
         return odds.transpose(0, 1), y
 
 

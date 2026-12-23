@@ -1,7 +1,8 @@
 """Packs a network for the plug-in, and writes the sounds and answers that its C++ engine is tested with.      (run inside ML/)
 
     python -m zgml.export gate                 ML/runs/gate/best.pt -> ML/exports/gate.zgn
-    python -m zgml.export --test               Tests/Data/neural_test.zgn and .zgt: a small network with random weights
+    python -m zgml.export --test               Tests/Data/neural_test.zgn and .zgt: small networks with random weights; the first has every part,
+                                               `neural_plain` none of the optional ones and thresholds that come one step late
 
 .zgn: "ZGN2", a JSON header (length, text), then every tensor as 32-bit floats in the order of the header, then the FNV-1a hash of it all.
 .zgt: "ZGT1", the same layout, for a test sound and what the network and its filters make of it (computed here in 64 bit)."""
@@ -41,7 +42,7 @@ def write(path, magic, about, tensors):
 
 def pack(net, path, about):
     """The heads that only training needs stay out."""
-    config = {k: v for k, v in net.config.items() if k != "early"}
+    config = {k: int(v) for k, v in net.config.items() if k != "early"}
     write(path, b"ZGN2", {**about, **config, "tracks": net.TRACKS, "steered": net.STEERED, "bands": F.BANDS}, [(n, p) for n, p in net.named_parameters() if not n.startswith("early.")])
 
 
@@ -81,9 +82,9 @@ def answers(net, x):
     return out
 
 
-def random_network(channels=32, blocks=2, seed=7, **more):
+def random_network(channels=32, blocks=2, seed=7, studio=1, **more):
     torch.manual_seed(seed)
-    net = M.Gate(channels=channels, blocks=blocks, across=48, inner=64, studio=1, **more)
+    net = M.Gate(channels=channels, blocks=blocks, across=48, inner=64, studio=studio, **more)
     with torch.no_grad():
         for n, p in net.named_parameters():
             if p.dim() > 1 and float(p.abs().max()) == 0:
@@ -112,10 +113,11 @@ def main():
     p.add_argument("--test", action="store_true")
     a = p.parse_args()
     if a.test:
-        net, folder = random_network(), ROOT / "Tests" / "Data"
-        pack(net, folder / "neural_test.zgn", {"id": "random weights, for tests only"})
-        x = test_sound()
-        write(folder / "neural_test.zgt", b"ZGT1", {"sampleRate": F.FS}, [("sound", x), *answers(net.double(), x).items()])
+        folder = ROOT / "Tests" / "Data"
+        for name, net, seconds in (("test", random_network(blocks=3, studio=2), 0.75), ("plain", random_network(seed=8, studio=0, volume=False, near=False, late=1), 0.45)):
+            pack(net, folder / f"neural_{name}.zgn", {"id": "random weights, for tests only"})
+            x = test_sound(seconds)
+            write(folder / f"neural_{name}.zgt", b"ZGT1", {"sampleRate": F.FS}, [("sound", x), *answers(net.double(), x).items()])
         return
     s = torch.load(ROOT / "ML" / "runs" / a.name / "best.pt", map_location="cpu", weights_only=True)
     net = M.Gate(**s["config"])

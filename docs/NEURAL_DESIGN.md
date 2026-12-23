@@ -5,7 +5,8 @@ Documento di progetto della parte neurale (dalla v0.4). Codice: `ML/zgml/` (adde
 ogni campione è identico alla v0.3.0 e la CPU spesa è zero.
 
 Versione 2 (23 dicembre 2026): corretta prima di qualunque addestramento, dopo una revisione indipendente, un esame su materiale mai sentito e la misura di ciò che
-la struttura potrebbe fare al massimo (sezione 9). Il motore C++ parla ancora la versione 1: si aggiorna quando le prove pilota hanno scelto le parti.
+la struttura potrebbe fare al massimo (sezione 9). Il motore C++ della versione 2 esegue ogni combinazione di parti che le prove pilota possono scegliere, e dà lo stesso suono del codice di
+addestramento entro 2·10⁻⁷.
 
 Legenda: **[letteratura]** risultato pubblicato, con fonte in fondo; **[originale]** formulazione nostra, che non abbiamo
 trovato altrove nella ricerca di dicembre 2026 (non è una prova che non esista); **[misurato]** numero verificato qui.
@@ -221,7 +222,8 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Giudice | una rete finta che conosce la verità: il minimo di ogni perdita sta sul momento giusto, un hop prima o dopo costa di più |
 | Filtro | impulso esatto a gate aperti, modulo entro 0,006 dB, errore di un cantante −5,7 dB con 2,7 ms rispetto a latenza zero |
 
-(I due confronti con il motore C++ e i 504 render valgono per la versione 1.)
+(I 504 render valgono per la versione 1; con la rete spenta il codice eseguito è lo stesso. Il confronto con il motore C++ è stato rifatto per la versione 2 con due reti: una con tutte le parti,
+una senza le facoltative e con le soglie in ritardo di un passo.)
 
 ### L'esame (`exam.py`, `measures.py`, `ideal.py`)
 

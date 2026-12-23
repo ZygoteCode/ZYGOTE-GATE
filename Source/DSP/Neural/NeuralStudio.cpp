@@ -24,7 +24,14 @@ void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int
     const Spectrum empty { std::vector<float> ((std::size_t) lines, 0.0f), std::vector<float> ((std::size_t) lines, 0.0f) };
     work.assign ((std::size_t) size, 0.0f);
     odds.assign ((std::size_t) lines + 4, 0.0f);
-    gain = odds;
+    gain = share = odds;
+    exponent.assign (odds.size(), 1.0f);
+    for (int k = 0; model != nullptr && k < lines; ++k)
+    {
+        const auto p = [this] (int b) { return model->exponent[(std::size_t) (b * (kLiveOptions + 1) + kLiveOptions)]; };
+        const int b = shares.band[(std::size_t) k];
+        exponent[(std::size_t) k] = p (b) + shares.up[(std::size_t) k] * (p (b + 1) - p (b));
+    }
     mono.assign (kKept, empty);
     spectra.assign ((std::size_t) maxChannels, std::vector<Spectrum> (kKept, empty));
     level.assign (kKept, std::vector<float> ((std::size_t) (kFineLines + kFineAround + 8), 0.0f));
@@ -90,7 +97,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
 
     const auto& m = *model;
     const int now = slot (needed), before = slot (needed + 1), after = slot (needed - 1), n = kFineLines, C = m.channels, r = m.references;
-    const float* tokens = net.tokens();
+    const float* tokens = net.deepTokens();
 
     // gates of the bands
     alignas (16) float bandPower[kBands] {}, bandOdds[kBands], steer[kBands][8], context[kBands][16];
@@ -123,7 +130,8 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
             steer[b][k] += m.fineRate[(std::size_t) (b * kFineTracks + k)];
         m.fineContext.apply (t, context[b]);
     }
-    std::copy (bandOdds, bandOdds + kBands, bands.begin());
+    for (int b = 0; b < kBands; ++b)
+        bands[(std::size_t) b] = m.exponent[(std::size_t) (b * (kLiveOptions + 1) + kLiveOptions)] * logLogistic1 (bandOdds[b] + wish.shift);
     for (int k = 0; k < lines; ++k)
     {
         const int b = shares.band[(std::size_t) k];
@@ -151,7 +159,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
         }
         float* t = tracks.data() + (std::size_t) (k * kFineTracks);
         const __m128 v = _mm_set1_ps (l), x = begun ? _mm_loadu_ps (t) : v, e = _mm_sub_ps (v, x);
-        const __m128 z = logistic4 (_mm_add_ps (_mm_load_ps (g), _mm_mul_ps (_mm_load_ps (q), _mm_max_ps (_mm_set1_ps (-12.0f), _mm_min_ps (_mm_set1_ps (12.0f), e)))));
+        const __m128 z = logistic4 (_mm_add_ps (_mm_load_ps (g), _mm_mul_ps (_mm_load_ps (q), _mm_max_ps (_mm_set1_ps (-kReach), _mm_min_ps (_mm_set1_ps (kReach), e)))));
         const __m128 y = _mm_add_ps (x, _mm_mul_ps (z, e));
         _mm_storeu_ps (t, y);
         _mm_store_ps (in, soft4 (_mm_sub_ps (v, y)));
@@ -182,7 +190,11 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
     // the sound: gates, the short filter, back to samples
     const __m128 shift = _mm_set1_ps (wish.shift);
     for (int k = 0; k < lines; k += 4)
-        _mm_storeu_ps (gain.data() + k, logistic4 (_mm_add_ps (_mm_loadu_ps (odds.data() + k), shift)));
+    {
+        const __m128 o = _mm_add_ps (_mm_loadu_ps (odds.data() + k), shift);
+        _mm_storeu_ps (share.data() + k, logistic4 (o));
+        _mm_storeu_ps (gain.data() + k, exp4 (_mm_mul_ps (_mm_loadu_ps (exponent.data() + k), logLogistic4 (o))));
+    }
     const float open = wish.extra * (1.0f - wish.least), shut = wish.extra * wish.least;
     const int slots[3] = { before, now, after };
     for (int c = 0; c < count; ++c)
@@ -202,7 +214,7 @@ void NeuralStudio::tick (const float* sound, const float* const* channels, int c
                 const float *tr = taps.data() + (std::size_t) (2 * (3 * i + j) * n), *ti = tr + n;
                 for (int k = j == 0 ? 1 : 0; k < n; ++k)
                 {
-                    const float g = gain[(std::size_t) k], f = 4.0f * g * (1.0f - g) * open;
+                    const float g = share[(std::size_t) k], f = 4.0f * g * (1.0f - g) * open;
                     const float a = F.re[(std::size_t) (k + j - 1)], b = F.im[(std::size_t) (k + j - 1)];
                     yr[(std::size_t) k] += f * (tr[k] * a - ti[k] * b);
                     yi[(std::size_t) k] += f * (tr[k] * b + ti[k] * a);

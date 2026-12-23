@@ -30,6 +30,19 @@ namespace
         return s;
     }
 
+    /** Hops from the centre of the energy of a window to its end. */
+    double centreOf (const std::vector<float>& w, int hop)
+    {
+        double s = 0.0, t = 0.0;
+        for (std::size_t n = 0; n < w.size(); ++n)
+        {
+            const double e = (double) w[n] * w[n];
+            s += e;
+            t += e * ((double) n + 0.5);
+        }
+        return ((double) w.size() - t / s) / hop;
+    }
+
     /** Share of the energy of a window that lies in its newest k hops. */
     std::vector<float> tailOf (const std::vector<float>& w, int hop)
     {
@@ -54,7 +67,7 @@ namespace
     /** One step of the ballistic cells of a level (decibels): h += sigmoid (rate + kappa limited (v - h)) (v - h). n: a multiple of 4. */
     inline void follow (float* h, float v, const float* rate, const float* kappa, int n, bool start) noexcept
     {
-        const __m128 in = _mm_set1_ps (v), reach = _mm_set1_ps (12.0f), back = _mm_set1_ps (-12.0f);
+        const __m128 in = _mm_set1_ps (v), reach = _mm_set1_ps (kReach), back = _mm_set1_ps (-kReach);
         for (int k = 0; k < n; k += 4)
         {
             __m128 s = start ? in : _mm_loadu_ps (h + k);
@@ -106,6 +119,7 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
     const int N = kLong * R, S = kShort * R, hopSize = kHop * R;
     longFft.prepare (N);
     shortFft.prepare (S);
+    pitchFft.prepare (2 * N);
     longShares.prepare (N, fs);
     shortShares.prepare (S, fs);
     longWindow = slowFastWindow (N, kFall * R);
@@ -114,14 +128,18 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
     shortTail = tailOf (shortWindow, hopSize);
     longPower = (float) (2.0 / (N * energyOf (longWindow)));
     shortPower = (float) (2.0 / (S * energyOf (shortWindow)));
-    work.assign ((std::size_t) N, 0.0f);
+    work.assign ((std::size_t) (2 * N), 0.0f);
     re.assign ((std::size_t) (N / 2 + 1), 0.0f);
     im = power = re;
-    powerS.assign ((std::size_t) (S / 2 + 1), 0.0f);
-    correlation.assign ((std::size_t) N, 0.0f);
+    pitchRe.assign ((std::size_t) (N + 1), 0.0f);
+    pitchIm = pitchRe;
+    correlation.assign ((std::size_t) (2 * N), 0.0f);
 
+    // The filter of a hop is reached at the end of the hop, so the frame that tells about it is the one whose power window is centred there.
     const auto c = BandShares::centres();
+    const double longCentre = centreOf (longWindow, hopSize), shortCentre = centreOf (shortWindow, hopSize);
     late.assign ((std::size_t) (kBands * kLiveOptions), 0);
+    nearFirst.assign (kBands, 0);
     for (int b = 0; b < kBands; ++b)
     {
         const auto i = (std::size_t) b;
@@ -130,7 +148,8 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         quickShare[i] = (float) q;
         quickLong[i] = (float) (1.0 - q);
         for (int o = 0; o < kLiveOptions; ++o)
-            late[(std::size_t) (b * kLiveOptions + o)] = std::max (0, kLiveHops[o] - 1 - (int) std::lround (2.0 * (1.0 - q)));
+            late[(std::size_t) (b * kLiveOptions + o)] = std::max (0, kLiveHops[o] - 1 - (int) std::lround (longCentre * (1.0 - q) + shortCentre * q));
+        nearFirst[i] = (int) std::lround (c[i] / (48000.0 / kLong)) - 1 - kNear / 2;
     }
     lagEdge.clear();
     for (int i = 0; i <= kLags; ++i)
@@ -146,7 +165,8 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         C = model->channels;
         const auto n = (std::size_t) (kTokens * C);
         x.assign (n, 0.0f);
-        y = x;
+        y = trunkTokens = deepest = x;
+        loudness.assign ((std::size_t) C, 0.0f);
         gv.assign ((std::size_t) (2 * C), 0.0f);
         cell.assign (n * model->blocks.size(), 0.0f);
         hidden.assign ((std::size_t) (model->across * C), 0.0f);
@@ -155,9 +175,10 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         sideHidden.assign (64, 0.0f);
         wide.assign ((std::size_t) (kWide * C), 0.0f);
         tracks.assign ((std::size_t) ((kBands + 1) * kTracks), 0.0f);
-        steered.assign ((std::size_t) (std::max ((std::size_t) 1, model->blocks.size() - 1) * kBands * kSteered), 0.0f);
+        steered.assign ((std::size_t) (std::max (1, model->depth - 1) * kBands * kSteered), 0.0f);
         refs.assign ((std::size_t) (kBands * model->references), 0.0f);
-        out.assign ((std::size_t) (kBands * model->live.width), 0.0f);
+        for (auto& o : out)
+            o.assign ((std::size_t) (kBands * model->live.width), 0.0f);
     }
     gates.assign ((std::size_t) (kLiveOptions * kBands), 0.0f);
     reset();
@@ -165,13 +186,13 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
 
 void NeuralNet::reset() noexcept
 {
-    begun = trunkBegun = gatesBegun = false;
-    newest = 0;
+    begun = trunkBegun = gatesBegun = deepBegun = false;
+    newest = latest = inUse = 0;
     std::fill (gates.begin(), gates.end(), 0.0f);
     presence = {};
 }
 
-void NeuralNet::hop (const float* sound, int filled, bool trunk) noexcept
+void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noexcept
 {
     if (model == nullptr)
         return;
@@ -182,6 +203,11 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk) noexcept
     for (int i = 0; i < N; i += 4)
         _mm_storeu_ps (work.data() + i, _mm_mul_ps (_mm_loadu_ps (sound + i), _mm_loadu_ps (longWindow.data() + i)));
     longFft.forward (work.data(), re.data(), im.data());
+    if (trunk)
+    {
+        std::fill (work.begin() + N, work.end(), 0.0f);
+        pitchFft.forward (work.data(), pitchRe.data(), pitchIm.data());
+    }
     for (int k = 0; k <= N / 2; ++k)
         power[(std::size_t) k] = k <= top ? re[(std::size_t) k] * re[(std::size_t) k] + im[(std::size_t) k] * im[(std::size_t) k] : 0.0f;
     float bands[kBands] {}, fast[kBands] {};
@@ -248,36 +274,60 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk) noexcept
 
         // correlation of the compressed spectrum: the pitch
         const __m128 third = _mm_set1_ps (1.0f / 3.0f), least = _mm_set1_ps (1.0e-15f / longPower);
-        for (int k = 0; k + 4 <= N / 2; k += 4)
-            _mm_storeu_ps (power.data() + k, exp4 (_mm_mul_ps (third, log4 (_mm_add_ps (_mm_loadu_ps (power.data() + k), least)))));
-        power[(std::size_t) (N / 2)] = exp1 (first (_mm_mul_ps (third, log4 (_mm_set1_ps (power[(std::size_t) (N / 2)] + 1.0e-15f / longPower)))));
-        if (top < N / 2)
-            std::fill (power.begin() + top + 1, power.end(), 0.0f);
-        std::fill (im.begin(), im.end(), 0.0f);
-        longFft.inverse (power.data(), im.data(), correlation.data());
+        const int last = std::min (2 * top, N);                             // the number of the highest line the network was trained with
+        for (int k = 0; k + 4 <= last; k += 4)
+        {
+            const __m128 a = _mm_loadu_ps (pitchRe.data() + k), b = _mm_loadu_ps (pitchIm.data() + k);
+            _mm_storeu_ps (pitchRe.data() + k, exp4 (_mm_mul_ps (third, log4 (_mm_add_ps (_mm_add_ps (_mm_mul_ps (a, a), _mm_mul_ps (b, b)), least)))));
+        }
+        const float a = pitchRe[(std::size_t) last], b = pitchIm[(std::size_t) last];
+        pitchRe[(std::size_t) last] = exp1 (first (_mm_mul_ps (third, log4 (_mm_set1_ps (a * a + b * b + 1.0e-15f / longPower)))));
+        std::fill (pitchRe.begin() + last + 1, pitchRe.end(), 0.0f);
+        std::fill (pitchIm.begin(), pitchIm.end(), 0.0f);
+        pitchFft.inverse (pitchRe.data(), pitchIm.data(), correlation.data());
         const float scale = 1.0f / std::max (1.0e-20f, correlation[0]);
         for (int i = 0; i < kLags; ++i)
             side[(std::size_t) (kLines + i)] = scale * *std::max_element (correlation.begin() + lagEdge[(std::size_t) i], correlation.begin() + lagEdge[(std::size_t) i + 1]);
-        step (filled);
+        step (deep);
     }
     if (! trunkBegun)
         return;
 
-    // the gates of LIVE: threshold, slope and release from the last step of the trunk, the level of this very hop
-    const int r = model->references, w = model->live.width;
+    // the gates of LIVE: threshold, slope and release from the trunk, the level of this very hop
+    const int r = model->references, w = model->live.width, n = (int) quick.size();
+    const auto& head = out[(std::size_t) inUse];
+    const auto& middle = reference[(std::size_t) inUse];
     for (int o = 0; o < kLiveOptions; ++o)
         for (int b = 0; b < kBands; ++b)
         {
-            const float* h = out.data() + (std::size_t) (b * w + r);
-            const int back = late[(std::size_t) (b * kLiveOptions + o)], n = (int) quick.size();
-            const float v = h[o] + h[kLiveOptions + o] * (quick[(std::size_t) ((newest + n - back) % n)][(std::size_t) b] - reference[(std::size_t) b]);
+            const float* h = head.data() + (std::size_t) (b * w + r);
+            const int back = late[(std::size_t) (b * kLiveOptions + o)];
+            const float v = h[o] + h[kLiveOptions + o] * (quick[(std::size_t) ((newest + n - back) % n)][(std::size_t) b] - middle[(std::size_t) b]);
             float& s = gates[(std::size_t) (o * kBands + b)];
             if (! gatesBegun)
                 s = v;
             const float e = v - s;
-            s += logistic1 (h[2 * kLiveOptions + o] + model->fall[(std::size_t) (b * kLiveOptions + o)] * std::clamp (e, -12.0f, 12.0f)) * e;
+            s += logistic1 (h[2 * kLiveOptions + o] + model->fall[(std::size_t) (b * kLiveOptions + o)] * std::clamp (e, kFallLow, kFallHigh)) * e;
         }
     gatesBegun = true;
+}
+
+void NeuralNet::turn (std::size_t between) noexcept
+{
+    if (model->volume.empty())
+        return;
+    auto& w = loudness;
+    model->volume[between].apply (x.data() + (std::size_t) (kBands * C), w.data());
+    const __m128 two = _mm_set1_ps (2.0f);
+    for (int c = 0; c < C; c += 4)
+        _mm_storeu_ps (w.data() + c, _mm_mul_ps (two, logistic4 (_mm_loadu_ps (w.data() + c))));
+    const float *scale = model->scale[between].data(), *shift = model->shift[between].data();
+    for (int b = 0; b < kBands; ++b)
+        for (int c = 0; c < C; c += 4)
+        {
+            const auto at = (std::size_t) (b * C + c);
+            _mm_storeu_ps (x.data() + at, _mm_add_ps (_mm_mul_ps (_mm_loadu_ps (x.data() + at), _mm_mul_ps (_mm_loadu_ps (w.data() + c), _mm_loadu_ps (scale + at))), _mm_loadu_ps (shift + at)));
+        }
 }
 
 void NeuralNet::unitTokens() noexcept
@@ -346,7 +396,7 @@ void NeuralNet::block (const NeuralModel::Block& b, float* cells, bool start) no
     }
 }
 
-void NeuralNet::step (int) noexcept
+void NeuralNet::step (bool deep) noexcept
 {
     const auto& m = *model;
     const bool start = ! trunkBegun;
@@ -371,6 +421,17 @@ void NeuralNet::step (int) noexcept
         in[kTracks + 1] = soft1 (last[(std::size_t) b] - v);
         in[kTracks + 2] = soft1 (v - total);
         m.enter.apply (in, x.data() + (std::size_t) (b * C));
+        if (! m.near.empty())
+        {
+            float lines[kNear];                                                     // the detail of the spectrum around the centre of the band
+            for (int k = 0; k < kNear; ++k)
+            {
+                const int l = nearFirst[(std::size_t) b] + k;
+                lines[k] = l >= 0 && l < kLines ? side[(std::size_t) l] : 0.0f;
+            }
+            for (int c = 0; c < C; c += 32)
+                combine32 (lines, m.near.data() + (std::size_t) (b * kNear * C + c), C, kNear, x.data() + (std::size_t) (b * C + c));
+        }
     }
     m.side1.apply (side.data(), sideHidden.data());
     for (auto& v : sideHidden)
@@ -379,10 +440,11 @@ void NeuralNet::step (int) noexcept
     for (std::size_t i = 0; i < x.size(); i += 4)
         _mm_storeu_ps (x.data() + i, _mm_add_ps (_mm_loadu_ps (x.data() + i), _mm_loadu_ps (m.place.data() + i)));
 
-    for (std::size_t i = 0; i < m.blocks.size(); ++i)
+    const auto depth = (std::size_t) m.depth;
+    for (std::size_t i = 0; i < depth; ++i)
     {
         block (m.blocks[i], cell.data() + i * x.size(), start);
-        if (i + 1 == m.blocks.size())
+        if (i + 1 == depth)
             break;
         for (int b = 0; b < kBands; ++b)
         {
@@ -397,13 +459,19 @@ void NeuralNet::step (int) noexcept
             std::copy (t, t + kSteered, refs.begin() + b * m.references + kTracks + (int) i * kSteered);
             m.back[i].add (e, x.data() + (std::size_t) (b * C));
         }
+        turn (i);
     }
     unitTokens();
+    std::copy (y.begin(), y.end(), trunkTokens.begin());
 
+    // what the gates of LIVE are set to
+    latest = start ? 0 : 1 - latest;
+    inUse = m.late != 0 && ! start ? 1 - latest : latest;
+    auto& head = out[(std::size_t) latest];
     const int r = m.references, w = m.live.width;
     for (int b = 0; b < kBands; ++b)
     {
-        float* o = out.data() + (std::size_t) (b * w);
+        float* o = head.data() + (std::size_t) (b * w);
         m.live.apply (y.data() + (std::size_t) (b * C), o);
         const float* bias = m.liveBias.data() + (std::size_t) (b * m.live.outputs);
         for (int k = 0; k < m.live.outputs; ++k)
@@ -416,12 +484,23 @@ void NeuralNet::step (int) noexcept
             sum += p;
             mean += p * refs[(std::size_t) (b * r + k)];
         }
-        reference[(std::size_t) b] = mean / sum;
+        reference[(std::size_t) latest][(std::size_t) b] = mean / sum;
         for (int k = 0; k < kLiveOptions; ++k)
             o[r + kLiveOptions + k] = 1.15f * kNeper * exp1 (std::clamp (o[r + kLiveOptions + k], -3.0f, 3.0f));
     }
     m.presence.apply (y.data() + (std::size_t) (kBands * C), presence.data());
     trunkBegun = true;
+
+    if (! deep)
+        return;
+    for (std::size_t i = depth; i < m.blocks.size(); ++i)
+    {
+        turn (i - 1);
+        block (m.blocks[i], cell.data() + i * x.size(), ! deepBegun);
+    }
+    unitTokens();
+    std::copy (y.begin(), y.end(), deepest.begin());
+    deepBegun = true;
 }
 
 } // namespace zygote::dsp

@@ -19,7 +19,8 @@ struct BandShares
 };
 
 /** The network at work (docs/NEURAL_DESIGN.md): front end, trunk and the gates of LIVE. Call hop() every 128 samples (at 48 kHz) with the
-    newest samples; on every second call the trunk takes a step. All memory is allocated in prepare(). */
+    newest samples; on every second call the trunk takes a step, and on every fourth the blocks of STUDIO, if it runs. All memory is
+    allocated in prepare(). */
 class NeuralNet
 {
 public:
@@ -32,34 +33,39 @@ public:
     [[nodiscard]] static int factorFor (double sampleRate) noexcept { return std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4) == 3 ? 4 : std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4); }
 
     /** sound: the newest 1024 R samples, newest last. filled: how many of the newest ones follow a digital silence (or a start); the level of a
-        window that is not yet full is corrected for the part that is missing. trunk: whether the trunk takes a step now. */
-    void hop (const float* sound, int filled, bool trunk) noexcept;
+        window that is not yet full is corrected for the part that is missing. trunk: whether the trunk takes a step now; deep: whether the
+        blocks of STUDIO follow it. */
+    void hop (const float* sound, int filled, bool trunk, bool deep = false) noexcept;
+    /** STUDIO begins, or begins again: its blocks forget what they heard before. */
+    void restartDeep() noexcept { deepBegun = false; }
 
     /** Log-odds of the 32 gates of LIVE after the newest hop, for a look-ahead of neural::kLiveHops[option] hops. */
     [[nodiscard]] const float* odds (int option) const noexcept { return gates.data() + (std::size_t) (option * neural::kBands); }
     /** Log-odds of: a voice sounds; it is a breath. */
     [[nodiscard]] const std::array<float, 8>& voice() const noexcept { return presence; }
-    /** Trunk output (tokens x channels), levels of all trackers (bands x references). */
-    [[nodiscard]] const float* tokens() const noexcept { return y.data(); }
+    /** Trunk output (tokens x channels), that of the blocks of STUDIO, levels of all trackers (bands x references). */
+    [[nodiscard]] const float* tokens() const noexcept { return trunkTokens.data(); }
+    [[nodiscard]] const float* deepTokens() const noexcept { return deepest.data(); }
     [[nodiscard]] const float* levels() const noexcept { return refs.data(); }
     [[nodiscard]] const float* bandLevels() const noexcept { return level.data(); }
     [[nodiscard]] const float* sideInputs() const noexcept { return side.data(); }
 
 private:
-    void step (int filled) noexcept;
+    void step (bool deep) noexcept;
     void block (const NeuralModel::Block& b, float* cells, bool start) noexcept;
+    void turn (std::size_t between) noexcept; // the channels of the bands, scaled by the whole-spectrum tokens
     void unitTokens() noexcept; // y = x with every token at unit power
 
     std::shared_ptr<const NeuralModel> model;
     int R = 1, C = 0;
     double fs = 48000.0;
-    RealFft longFft, shortFft;
+    RealFft longFft, shortFft, pitchFft;                                            // pitch: twice the length, so that no lag folds back
     BandShares longShares, shortShares;
     std::vector<float> longWindow, shortWindow, longTail, shortTail; // tails: energy of the newest n samples of the windows, per hop
     std::array<float, neural::kBands> quickShare {}, quickLong {};
     float longPower = 1.0f, shortPower = 1.0f;
-    std::vector<float> work, re, im, power, powerS, correlation;
-    std::vector<int> lagEdge;
+    std::vector<float> work, re, im, power, pitchRe, pitchIm, correlation;
+    std::vector<int> lagEdge, nearFirst;
     std::vector<int> late;                                                          // bands x options
     std::array<std::array<float, neural::kBands>, 5> quick {};                      // levels of the last hops, newest at `newest`
     int newest = 0;
@@ -67,13 +73,15 @@ private:
     std::vector<float> side, sideHidden, wide;
     std::vector<float> tracks, steered;                                             // (bands + 1) x tracks; blocks x bands x steered
     float total = 0.0f;
-    std::vector<float> x, y, gv, cell, hidden, inner;
+    std::vector<float> x, y, gv, cell, hidden, inner, loudness;
+    std::vector<float> trunkTokens, deepest;
     std::vector<float> refs;
-    std::vector<float> out;                                                         // bands x outputs of the live head
-    std::array<float, neural::kBands> reference {};
+    std::array<std::vector<float>, 2> out;                                          // bands x outputs of the live head, of the last two steps
+    std::array<std::array<float, neural::kBands>, 2> reference {};
+    int latest = 0, inUse = 0;                                                      // which of them is the newest, and which one sets the gates
     std::vector<float> gates;
     std::array<float, 8> presence {};
-    bool begun = false, trunkBegun = false, gatesBegun = false;
+    bool begun = false, trunkBegun = false, gatesBegun = false, deepBegun = false;
 };
 
 } // namespace zygote::dsp

@@ -217,3 +217,5 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
 - **Scheda condivisa**: gli addestramenti sul processore di altri progetti sembravano occupare la scheda; e una nostra corsa avrebbe tolto memoria a chi arrivava dopo. La coda ora li distingue e cede il posto.
 - **Un gate per riga anche in LIVE?** Provato con guadagni perfetti: quasi nessun vantaggio, non adottato.
 - Nota di metodo: il rendering di otto prodotti altrui sull'esame intero è stato un errore di misura del lavoro (42 minuti); ne bastavano quattro, e sono stati fermati lì.
+- **Motore C++ portato alla versione 2** prima delle prove, non dopo: uguale al codice di addestramento entro 2·10⁻⁷ al primo confronto. Mettere le due versioni fianco a fianco ha trovato un
+  errore nell'addestramento: il filtro corto di STUDIO non si riduceva quando un gate lascia passare un fondo (nel plug-in sì).

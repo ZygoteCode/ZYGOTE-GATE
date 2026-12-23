@@ -12,9 +12,6 @@ void NeuralStage::prepare (double fs, int maxChannels)
     net.prepare (model, fs);
     studio.prepare (model, fs, maxChannels);
     filter.prepare (fs, maxChannels);
-    delay.resize ((std::size_t) maxChannels);
-    for (auto& d : delay)
-        d.prepare (kLiveHops[kLiveOptions - 1] * hopSize + 1);
     mono.assign ((std::size_t) (2 * window), 0.0f);
     sound.assign ((std::size_t) maxChannels, mono);
     pointers.assign ((std::size_t) maxChannels, nullptr);
@@ -41,12 +38,11 @@ void NeuralStage::reset() noexcept
 
 void NeuralStage::restart() noexcept
 {
-    for (auto& d : delay)
-        d.reset();
     for (auto& s : sound)
         std::fill (s.begin(), s.end(), 0.0f);
-    filter.reset();
+    filter.restart (settings.lookahead);
     studio.reset();
+    net.restartDeep();
     given = 0;
 }
 
@@ -67,9 +63,12 @@ int NeuralStage::latencyFor (const NeuralSettings& s) const noexcept
 void NeuralStage::set (const NeuralSettings& s) noexcept
 {
     const bool wasRunning = isRunning();
+    const int before = settings.lookahead;
     settings = s;
     settings.lookahead = std::clamp (s.lookahead, 0, kLiveOptions - 1);
     settings.quality = std::clamp (s.quality, 0, kStudioOptions - 1);
+    if (settings.lookahead != before) // the delay is part of the filter
+        filter.restart (settings.lookahead);
     wish.shift = (float) (std::clamp (s.sensitivityDb, -24.0, 24.0) * kNeper);
     if (! wasRunning && isRunning()) // what the network heard before it was switched off is old
     {
@@ -93,7 +92,7 @@ void NeuralStage::hop (int channels) noexcept
     const float* end = mono.data() + at + window;                       // one past the newest sample
     if (filled > 0)
     {
-        net.hop (end - kLong * R, filled, trunk);
+        net.hop (end - kLong * R, filled, trunk, settings.mode == NeuralMode::Studio && (hops & 3) == 1);
         ease = std::min (1.0, ease + easeStep);
     }
     const auto& p = net.voice();
@@ -116,9 +115,10 @@ void NeuralStage::hop (int channels) noexcept
         if (filled > 0)
         {
             const float* o = net.odds (settings.lookahead);
+            const float* power = model->exponent.data() + settings.lookahead;
             const float a = wish.least, extra = std::log (std::max (1.0e-6f, wish.extra));
             for (std::size_t b = 0; b < kBands; ++b)
-                logGain[b] = std::log (std::max (1.0e-6f, a + (1.0f - a) * logistic1 (o[b] + wish.shift))) + extra;
+                logGain[b] = std::log (std::max (1.0e-6f, a + (1.0f - a) * exp1 (power[b * (kLiveOptions + 1)] * logLogistic1 (o[b] + wish.shift)))) + extra;
         }
         filter.set (logGain.data());
     }
@@ -129,7 +129,7 @@ void NeuralStage::hop (int channels) noexcept
         studio.tick (mono.data() + at, pointers.data(), channels, net, settings.quality, wish);
         given = 0;
         for (std::size_t b = 0; b < kBands; ++b) // for the display
-            logGain[b] = std::log (std::max (1.0e-6f, wish.extra * (wish.least + (1.0f - wish.least) * logistic1 (studio.bandOdds()[b] + wish.shift))));
+            logGain[b] = std::log (std::max (1.0e-6f, wish.extra * (wish.least + (1.0f - wish.least) * exp1 (studio.bandGains()[b]))));
     }
 }
 
@@ -158,15 +158,7 @@ void NeuralStage::process (double* v, int channels) noexcept
     at = at + 1 == window ? 0 : at + 1;
 
     if (settings.mode == NeuralMode::Live)
-    {
-        const int d = kLiveHops[settings.lookahead] * hopSize;
-        for (int c = 0; c < channels && d > 0; ++c)
-        {
-            delay[(std::size_t) c].push (v[c]);
-            v[c] = delay[(std::size_t) c].read (d);
-        }
-        filter.process (v, channels);
-    }
+        filter.process (v, channels); // (the look-ahead is part of the filter)
     else
     {
         for (int c = 0; c < channels; ++c)

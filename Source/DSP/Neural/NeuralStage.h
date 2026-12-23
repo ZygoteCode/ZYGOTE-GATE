@@ -1,6 +1,5 @@
 #pragma once
 
-#include "DSP/Core/DelayLine.h"
 #include "DSP/Neural/NeuralStudio.h"
 #include "DSP/Neural/ShapeFilter.h"
 #include "DSP/ZSCA/ZscaParameters.h"
@@ -65,7 +64,6 @@ private:
     NeuralNet net;
     NeuralStudio studio;
     ShapeFilter filter;
-    std::vector<DelayLine> delay;                  // LIVE: the look-ahead
     std::vector<float> mono;                       // doubled ring: the newest `window` samples are contiguous
     std::vector<std::vector<float>> sound;         // the same for every channel (STUDIO)
     std::vector<const float*> pointers;

@@ -23,14 +23,14 @@ public:
     [[nodiscard]] int hop() const noexcept { return neural::kFineHop * R; }
     [[nodiscard]] int latency (int option) const noexcept { return (neural::kFineWindow + neural::kStudioAhead[option]) * R; }
 
-    /** Every 512 R samples, right after the trunk took a step. mono and channels: the newest 1536 R samples, newest last. The sound that is
+    /** Every 512 R samples, right after the trunk and the blocks of STUDIO took a step. mono and channels: the newest 1536 R samples, newest last. The sound that is
         finished by this call lies in output (channel), 512 R samples. */
     void tick (const float* mono, const float* const* channels, int count, const NeuralNet& net, int option, const GateWish& wish) noexcept;
     [[nodiscard]] const float* output (int channel) const noexcept { return done[(std::size_t) channel].data(); }
     /** Log-odds of the lines of the last answered frame (tests, display). */
     [[nodiscard]] const float* lineOdds() const noexcept { return odds.data(); }
-    /** Log-odds of the bands of that frame. */
-    [[nodiscard]] const std::array<float, neural::kBands>& bandOdds() const noexcept { return bands; }
+    /** Gains of the bands of that frame, natural logarithms, for gates that close completely (display). */
+    [[nodiscard]] const std::array<float, neural::kBands>& bandGains() const noexcept { return bands; }
 
 private:
     struct Spectrum
@@ -48,7 +48,7 @@ private:
     bool begun = false;
     RealFft fft;
     BandShares shares;
-    std::vector<float> window, work, odds, gain;
+    std::vector<float> window, work, odds, share, gain, exponent; // per line: log-odds, share of the voice, its power that is the gain
     std::array<float, neural::kBands> bands {};
     std::vector<Spectrum> mono;                    // kept
     std::vector<std::vector<Spectrum>> spectra;    // channels x kept

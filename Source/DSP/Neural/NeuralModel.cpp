@@ -1,5 +1,7 @@
 #include "DSP/Neural/NeuralModel.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
@@ -81,7 +83,7 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
     using namespace neural;
     const auto fail = [&error] (std::string why) { error = std::move (why); return std::shared_ptr<const NeuralModel>(); };
     TensorFile file;
-    if (! file.read (source, size, "ZGN1", error))
+    if (! file.read (source, size, "ZGN2", error))
         return {};
     const auto& head = file.head;
     const auto& all = file.tensors;
@@ -92,11 +94,14 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
     m->channels = numberAfter (head, "channels", 0);
     m->across = numberAfter (head, "across", 0);
     m->inner = numberAfter (head, "inner", 0);
-    const int C = m->channels, count = numberAfter (head, "blocks", 0);
-    if ((C != 32 && C != 64 && C != 128) || count < 1 || count > kMaxBlocks || m->inner % 8 != 0 || m->inner > 512 || m->across < 1 || m->across > 256
-        || numberAfter (head, "bands", 0) != kBands || numberAfter (head, "tracks", 0) != kTracks || numberAfter (head, "steered", 0) != kSteered)
+    m->depth = numberAfter (head, "blocks", 0);
+    m->late = numberAfter (head, "late", 0);
+    const int C = m->channels, depth = m->depth, deep = numberAfter (head, "studio", 0), count = depth + deep;
+    const bool volume = numberAfter (head, "volume", 0) != 0, near = numberAfter (head, "near", 0) != 0;
+    if (C < 32 || C > kMaxChannels || C % 32 != 0 || depth < 1 || deep < 0 || count > kMaxBlocks || m->inner < 8 || m->inner % 8 != 0 || m->inner > 512 || m->across < 1 || m->across > 256
+        || m->late < 0 || m->late > 1 || numberAfter (head, "bands", 0) != kBands || numberAfter (head, "tracks", 0) != kTracks || numberAfter (head, "steered", 0) != kSteered)
         return fail ("this version cannot run a network of this size");
-    m->references = kTracks + kSteered * (count - 1);
+    m->references = kTracks + kSteered * (depth - 1);
 
     std::string missing;
     const auto tensor = [&] (const std::string& name, std::vector<int> shape) -> const float*
@@ -141,6 +146,8 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
     layer (m->side1, "side1", kLines + kLags + kTracks + 1, 64, true);
     layer (m->side2, "side2", 64, kWide * C, true);
     m->place = numbers ("place", { kTokens, C });
+    if (near)
+        m->near = numbers ("near", { kBands, kNear, C });
     m->blocks.resize ((std::size_t) count);
     for (int i = 0; i < count; ++i)
     {
@@ -166,9 +173,17 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
         matrix (b.tokens, name + "M1", C, m->inner, name + "m");
         matrix (b.tokensOut, name + "M2", m->inner, C);
     }
-    m->steer.resize ((std::size_t) (count - 1));
-    m->back.resize ((std::size_t) (count - 1));
-    for (int i = 0; i + 1 < count; ++i)
+    m->volume.resize (volume ? (std::size_t) (count - 1) : 0);
+    for (int i = 0; volume && i + 1 < count; ++i)
+    {
+        const auto n = std::to_string (i);
+        layer (m->volume[(std::size_t) i], "volume." + n, kWide * C, C, true);
+        m->scale.push_back (numbers ("scale." + n, { kBands, C }));
+        m->shift.push_back (numbers ("shift." + n, { kBands, C }));
+    }
+    m->steer.resize ((std::size_t) (depth - 1));
+    m->back.resize ((std::size_t) (depth - 1));
+    for (int i = 0; i + 1 < depth; ++i)
     {
         const auto n = std::to_string (i);
         layer (m->steer[(std::size_t) i], "steer." + n, C, kSteered, false);
@@ -182,6 +197,9 @@ std::shared_ptr<const NeuralModel> NeuralModel::read (const void* source, std::s
     layer (m->studio, "studio", C, studio, false);
     m->studioBias = numbers ("studio0", { kBands, studio });
     m->fall = numbers ("fall", { kBands * kLiveOptions, 1 });
+    m->exponent = numbers ("power", { kBands, kLiveOptions + 1 });
+    for (float& p : m->exponent)
+        p = 0.5f * std::exp (std::clamp (p, -1.5f, 1.2f));
     layer (m->presence, "presence", kWide * C, 2, true);
     layer (m->fineSteer, "fine.steer", C, kFineTracks, true);
     layer (m->fineContext, "fine.context", C, kFineContext, true);

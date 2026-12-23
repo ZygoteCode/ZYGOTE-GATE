@@ -16,7 +16,10 @@ namespace neural
     inline constexpr int kHop = 128, kLong = 1024, kShort = 256, kFall = 64;
     inline constexpr int kBands = 32, kWide = 4, kTokens = kBands + kWide;
     inline constexpr int kLines = 128, kSmooth = 8, kLags = 48, kLagLow = 60, kLagHigh = 640;
-    inline constexpr int kTracks = 8, kSteered = 4, kMaxChannels = 128, kMaxBlocks = 6;
+    inline constexpr int kNear = 8;                                      // lines of the long spectrum that a band sees around its centre
+    inline constexpr int kTracks = 8, kSteered = 4, kMaxChannels = 128, kMaxBlocks = 8;
+    inline constexpr float kReach = 4.0f;                                // decibels: how far an innovation may turn the speed of a level tracker
+    inline constexpr float kFallLow = -1.0f, kFallHigh = 4.0f;           // the same for the gates, in log-odds: a gate with far to fall must not wait
     inline constexpr int kLiveOptions = 4;
     inline constexpr int kLiveHops[kLiveOptions] = { 0, 1, 2, 4 };       // look-ahead of the live gates in hops
     inline constexpr int kFineSize = 2048, kFineWindow = 1536, kFineHop = 512, kFineLines = 342, kFineAround = 5;
@@ -104,13 +107,19 @@ public:
     };
 
     int channels = 0, across = 0, inner = 0, references = 0;
+    int depth = 0;                                           // blocks of the trunk; those after them serve STUDIO alone, on every second step
+    int late = 0;                                            // 1: the thresholds of LIVE come from the step before the newest
     std::vector<float> trackRate, trackKappa;                // (bands + 1) x tracks
     neural::Dense enter, side1, side2, live, studio, presence;
     std::vector<float> place;                                // tokens x channels
+    std::vector<float> near;                                 // bands x kNear x channels, or empty
     std::vector<Block> blocks;
+    std::vector<neural::Dense> volume;                       // between two blocks: the whole-spectrum tokens scale the channels (or empty)
+    std::vector<std::vector<float>> scale, shift;            // bands x channels
     std::vector<neural::Dense> steer, back;
     std::vector<std::vector<float>> steerRate, steerKappa;   // bands x steered
     std::vector<float> liveBias, studioBias, fall;           // bands x outputs; bands x look-aheads
+    std::vector<float> exponent;                             // bands x (look-aheads + 1): gain = share of the voice ^ exponent; the last: STUDIO
     neural::Dense fineSteer, fineContext, fine1, fine2, fine3;
     std::vector<float> fineRate, fineKappa;                  // bands x fine tracks
     std::string id, about;                                   // name, and the whole header

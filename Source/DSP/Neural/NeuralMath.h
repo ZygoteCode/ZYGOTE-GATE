@@ -87,6 +87,12 @@ inline __m128 logistic4 (__m128 x) noexcept
     return _mm_div_ps (one, _mm_add_ps (one, exp4 (_mm_sub_ps (_mm_setzero_ps(), x))));
 }
 
+/** ln of the logistic function: 0 for an open gate, x for a closed one. */
+inline __m128 logLogistic4 (__m128 x) noexcept
+{
+    return _mm_sub_ps (_mm_setzero_ps(), log4 (_mm_add_ps (_mm_set1_ps (1.0f), exp4 (_mm_sub_ps (_mm_setzero_ps(), x)))));
+}
+
 /** sin and cos (absolute error below 1e-6 for |x| < 1000). */
 inline void sinCos4 (__m128 x, __m128& s, __m128& c) noexcept
 {
@@ -126,6 +132,7 @@ inline __m128 soft4 (__m128 d) noexcept
 inline float first (__m128 x) noexcept { return _mm_cvtss_f32 (x); }
 inline float exp1 (float x) noexcept { return first (exp4 (_mm_set1_ps (x))); }
 inline float logistic1 (float x) noexcept { return first (logistic4 (_mm_set1_ps (x))); }
+inline float logLogistic1 (float x) noexcept { return first (logLogistic4 (_mm_set1_ps (x))); }
 inline float db1 (float power) noexcept { return first (db4 (_mm_set1_ps (power))); }
 inline float soft1 (float d) noexcept { return first (soft4 (_mm_set1_ps (d))); }
 
