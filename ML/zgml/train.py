@@ -136,7 +136,7 @@ class Company:
 
 def temperature():
     try:
-        return int(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, creationflags=HIDDEN).stdout.split()[0])
+        return int(float(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=20, creationflags=HIDDEN).stdout.split()[0]))                      # (some drivers say 57, some 57.00)
     except Exception:
         return 0
 
