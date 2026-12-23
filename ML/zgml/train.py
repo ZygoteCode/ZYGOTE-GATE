@@ -190,8 +190,8 @@ class Trainer:
     def progress(self):
         if self.a.steps:
             return self.step / self.a.steps
-        # finish() makes seven comparisons of a whole check and one more for the figures
-        return self.spent / max(1.0, 60 * self.a.minutes - self.before - 8 * self.takes - 5)
+        # finish() makes seven comparisons of a whole check, one more for the figures, and puts six averages together
+        return self.spent / max(1.0, 60 * self.a.minutes - self.before - 8.5 * self.takes - 4 - 1.5e-6 * count(self.net))
 
     def rate(self):
         x = self.progress()
@@ -209,7 +209,7 @@ class Trainer:
     def check(self, net, rows=None, wide=4):
         """(loss, parts, smallest possible parts, outputs x scenes x MEASURES) on the scenes of the mock exam. The loss of a check is the sum of the
         parts in FAIR with their standard weights: comparable between networks, whatever they were trained with."""
-        begun = time.time()
+        begun = first = time.time()
         rng, self.judge.through = np.random.default_rng(5), 2                              # always the same choices
         rows = range(len(self.kinds)) if rows is None else rows
         out, m = [], []
@@ -220,10 +220,14 @@ class Trainer:
             _, p, least, _ = self.judge(net, x, s, torch.zeros_like(s), rng, True)
             out.append((sum(FAIR[n] * v for n, v in zip(PARTS, p) if n in FAIR), p, least))
             m.append(measures(self.judge.front, net, x, s))
+            if i == 0:
+                torch.cuda.synchronize()
+                first = time.time()
         self.judge.through = max(1, self.a.batch // 2)
         t, p, least = (torch.stack(v).mean(0) for v in zip(*out))
         r = float(t), p.tolist(), least.tolist(), torch.cat(m, 1).cpu()
-        self.takes = (time.time() - begun) * len(self.kinds) / max(1, len(rows))                  # (the last one counts: the first one also compiles kernels)
+        end, n = time.time(), len(out)                                                            # the first batch does not count: it compiles kernels and finds its memory
+        self.takes = ((end - first) / (n - 1) if n > 1 else end - begun) * len(self.kinds) / wide
         return r
 
     def save(self, name, net=None):

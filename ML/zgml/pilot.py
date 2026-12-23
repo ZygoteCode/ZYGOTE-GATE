@@ -38,14 +38,13 @@ from .speed import CONTEXT, known
 BASE = dict(minutes=0.0, steps=1000, channels=64, blocks=3, studio=2, batch=8, seconds=8.0, rate=4.5e-3, turn=4.5e-2, late=0, no_volume=False, no_near=False, no_early=False, no_muon=False, term=[],
             every=1e9, share=1.0, seed=1, fresh=True, stubborn=True, small=False, quick=True, polite=True, lean=2)
 SWITCHES = ("volume", "near", "early", "late", "loud", "fast")                                   # loud: the sound terms count six times; fast: 0.08 instead of 0.035
-STEPS = 600
 
 
 def switched(on):
     v = {k: k in on for k in SWITCHES}
     loud = [f"{n}={6 * T.TERMS[n]:g}" for n in ("live", "sound")] if v["loud"] else []
     turn = 0.08 if v["fast"] else 0.035
-    return dict(steps=STEPS, turn=turn, rate=turn / 10, no_volume=not v["volume"], no_near=not v["near"], no_early=not v["early"], late=int(v["late"]), term=loud)
+    return dict(turn=turn, rate=turn / 10, no_volume=not v["volume"], no_near=not v["near"], no_early=not v["early"], late=int(v["late"]), term=loud)
 
 
 def plan():
@@ -59,7 +58,7 @@ def plan():
 
 SERIES = {
     "speed": {},
-    "parts": {(" + ".join(on) or "none"): switched(on) for on in plan()},
+    "parts": {(" + ".join(on) or "none"): dict(switched(on), minutes_like=3.5) for on in plan()},
     "size": {f"{c}": dict(channels=c, batch=b, minutes_like=8.0, keep=True) for c, b in ((64, 8), (128, 6))},
 }
 SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "128,3,2,6,2")                                             # channels, blocks, blocks of STUDIO, scenes per step, lean
@@ -123,15 +122,15 @@ def one(key, resume=False):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(T.MEMORY)
     change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
-    like, kept = change.pop("minutes_like", 0), change.pop("keep", False)
+    like, kept = change.pop("minutes_like"), change.pop("keep", False)
     a = {**BASE, **change}
     of = a["channels"], a["blocks"], a["studio"], a["batch"]
     free = setting(*of)
     if free is None:
         raise SystemExit("no way to train this size fits the card, or its speed has not been measured")
     change["lean"], t = (setting(*of, T.card_memory()[1] / 1024) or free)[0], free[1]
-    if like:                                                                                     # so many steps as fit into this time on a free card
-        change["steps"] = 20 * round(like * 60 / t / 20)
+    change["steps"] = 20 * round(max(400, like * 60 / t) / 20)                                   # so many steps as fit into this time on a free card
+    if name == "size":
         f = min(1.0, (a["steps"] / change["steps"]) ** 0.5)                                      # the rates in CHOSEN are those of a run of so many steps
         change["turn"], change["rate"] = a["turn"] * f, a["rate"] * f
     t = T.Trainer(argparse.Namespace(**{**BASE, **change, "fresh": not resume, "name": "pilot" + (" " + k.replace(",", "") if kept else "")}))

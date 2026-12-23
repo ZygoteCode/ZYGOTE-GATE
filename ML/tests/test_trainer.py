@@ -2,7 +2,7 @@
 learning rate is zero and the folder is removed afterwards: nothing is trained. A last run is given one minute and has to end after one minute, all
 included. Needs about 1.3 GB on the card and three minutes.
 
-    python ML/tests/test_trainer.py"""
+    python ML/tests/test_trainer.py               both; --goes-on or --minute: one of them"""
 from __future__ import annotations
 
 import argparse
@@ -39,25 +39,44 @@ def run(steps, minutes=0.0):
     t.run()
 
 
-if len(sys.argv) > 1:
+if len(sys.argv) > 1 and not sys.argv[1].startswith("--"):
     run(int(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 0.0)
     sys.exit(0)
-shutil.rmtree(folder, ignore_errors=True)
-try:
+
+
+def program(*arguments):
+    subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, *arguments], check=True)
+
+
+def goes_on():
     states = []
-    for steps in (25, 50):                             # the second program goes on where the first one ended
-        subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, str(steps)], check=True)
+    for steps in ("25", "50"):                         # the second program goes on where the first one ended
+        program(steps)
         states.append(torch.load(folder / "last.pt", map_location="cpu", weights_only=True))
     a, b = states
-    good = (a["step"], b["step"]) == (25, 50) and b["spent"] > a["spent"] and (folder / "best.pt").exists() and json.loads((folder / "result.json").read_text(encoding="utf-8"))["crowded"] == 1 and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
-    print(f"{'ok' if good else 'FAIL'}: {a['step']} steps, then on to {b['step']}, with a full card in between; the weights never moved")
-    shutil.rmtree(folder, ignore_errors=True)
+    good = (a["step"], b["step"]) == (25, 50) and b["spent"] > a["spent"] and (folder / "best.pt").exists() and all(torch.equal(a["net"][k], v) for k, v in b["net"].items())
+    end = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    good = good and end["crowded"] == 1 and abs(end["check"] - b["start"]["loss"]) < 2e-3
+    print(f"{'ok' if good else 'FAIL'}: {a['step']} steps, then on to {b['step']}, with a full card in between; the weights never moved, the check says so too ({b['start']['loss']:.4f}, {end['check']:.4f})")
+    return good
+
+
+def minute():
     begun = time.time()
-    subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", __file__, "0", "1.0"], check=True)
+    program("0", "1.0")
     took = time.time() - begun
-    fine = abs(took - 60) < 7 and (folder / "result.json").exists()
-    good &= fine
-    print(f"{'ok' if fine else 'FAIL'}: a run of one minute took {took:.0f} s from its start to the finished network")
-finally:
+    good = abs(took - 60) < 7 and (folder / "result.json").exists()
+    print(f"{'ok' if good else 'FAIL'}: a run of one minute took {took:.0f} s from its start to the finished network")
+    return good
+
+
+good = True
+for part in (goes_on, minute):
+    if len(sys.argv) > 1 and sys.argv[1] != "--" + part.__name__.replace("_", "-"):
+        continue
     shutil.rmtree(folder, ignore_errors=True)
+    try:
+        good &= part()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 sys.exit(0 if good else 1)
