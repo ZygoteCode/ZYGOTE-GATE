@@ -18,7 +18,7 @@ from .model import Gate, count
 from .optim import Optimizer
 from .scenes import Scenes
 from .shape import Shape
-from .train import RUNS, temperature, wait_for_card
+from .train import GAVE_WAY, RUNS, Company, temperature, wait_for_card
 
 
 def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, warm=4):
@@ -76,17 +76,23 @@ def main():
     p.add_argument("--blocks", type=int, default=3)
     p.add_argument("--studio", type=int, default=2)
     p.add_argument("--batch", type=int, default=8)
+    p.add_argument("--missing", action="store_true", help="only what has not been measured yet")
     a = p.parse_args()
     wait_for_card(a.wait)
     torch.cuda.set_per_process_memory_fraction(0.8)
-    scenes, times = Scenes("train", "cuda", 3), known()
+    scenes, times, company = Scenes("train", "cuda", 3), known(), Company()
     for c in a.channels:
         for batch, seconds in ((a.batch, 8), (max(2, a.batch // 4), 32)):
+            if a.missing and f"{c} x {a.blocks}+{a.studio}, {batch} x {seconds} s" in times:
+                continue
             try:
                 t = measure(scenes, batch, seconds, c, a.blocks, a.studio)
             except torch.cuda.OutOfMemoryError:
                 print(f"{batch} x {seconds} s, {c} channels: not enough memory on the card", flush=True)
                 continue
+            if company.came:                                                       # this time is worth nothing
+                print("gave way to", "; ".join(company.came), flush=True)
+                raise SystemExit(GAVE_WAY)
             times[f"{c} x {a.blocks}+{a.studio}, {batch} x {seconds} s"] = t
             FILE.write_text(json.dumps(times, indent=1), encoding="utf-8")
         t = times.get(f"{c} x {a.blocks}+{a.studio}, {a.batch} x 8 s")

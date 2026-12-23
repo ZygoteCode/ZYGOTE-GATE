@@ -14,8 +14,8 @@ run is judged once, at its end, on averaged weights and on the same 76 scenes of
   size     widths at equal TIME, short and three times as long: a small network always wins a short run, so what counts is how the distance
            changes with the length. The networks of the long runs are kept for the exam
 
-Manners: the card belongs to all projects on this computer. A run begins only when nobody else has computed on it for a minute and a half, gives way
-within seconds when somebody comes, and is repeated later.
+Manners: the card belongs to all projects on this computer. A run begins only when nobody else has computed on it for a while, gives way within
+seconds when somebody comes, and goes on later from the same step.
 
 A rate that wins 1000 steps is too high for 20000: it is divided by the square root of the ratio of the lengths."""
 from __future__ import annotations
@@ -117,7 +117,7 @@ def learn(channels=64, steps=400):
     return {"way": way, "loss": float(loss), "steps": steps}
 
 
-def one(key):
+def one(key, resume=False):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(0.8)
     if name == "learn":
@@ -132,7 +132,7 @@ def one(key):
         change["steps"] = 20 * round(like * 60 / t / 20)
         change["turn"] = a["turn"] * min(1.0, (1000 / change["steps"]) ** 0.5)
         change["rate"] = a["rate"] * min(1.0, (1000 / change["steps"]) ** 0.5)
-    t = T.Trainer(argparse.Namespace(**{**BASE, **change, "name": "pilot" + (" " + k.replace(",", "") if keep else "")}))
+    t = T.Trainer(argparse.Namespace(**{**BASE, **change, "fresh": not resume, "name": "pilot" + (" " + k.replace(",", "") if keep else "")}))
     (t.dir / "result.json").unlink(missing_ok=True)
     t.run()
     r = json.loads((t.dir / "result.json").read_text(encoding="utf-8"))
@@ -148,17 +148,30 @@ def main():
     p.add_argument("--show", action="store_true")
     p.add_argument("--again", action="store_true", help="also runs that are done")
     p.add_argument("--one", help="internal: a single run")
+    p.add_argument("--resume", action="store_true", help="internal: go on with it")
     a = p.parse_args()
     if a.show:
         return show()
     if a.one:
-        return one(a.one)
-    alone = False
+        return one(a.one, a.resume)
+    calm = 40
+
+    def until_done(*command, again=()):
+        """Runs a program until it has not given way; returns its exit code."""
+        nonlocal calm
+        more = ()
+        while True:
+            T.wait_for_card(a.wait, calm)                                                  # this program itself never touches the card
+            print(f"\n===== {' '.join(command[2:] or command)}{' (goes on)' if more else ''}  {time.strftime('%H:%M')}", flush=True)
+            code = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", *command, *more]).returncode
+            calm = 3 if code == 0 else 40
+            if code != T.GAVE_WAY:
+                return code
+            more = again
+
     for name in a.series or SERIES:
         if name == "speed":
-            T.wait_for_card(a.wait)
-            subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", "zgml.speed", "64", "96", "128"])
-            alone = True
+            until_done("zgml.speed", "64", "96", "128", "--missing")
             continue
         for k in SERIES[name]:
             key = f"{name}/{k}"
@@ -167,12 +180,7 @@ def main():
             if (T.RUNS / "stop").exists():
                 print("stopped by ML/runs/stop")
                 return show()
-            code, calm = T.GAVE_WAY, 5 if alone else 90
-            while code == T.GAVE_WAY:                                                      # a run that gave way starts again from the beginning
-                T.wait_for_card(a.wait, calm)                                              # this program itself never touches the card
-                print(f"\n===== {key}  {time.strftime('%H:%M')}", flush=True)
-                code, calm = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", "zgml.pilot", "--one", key]).returncode, 90
-                alone = code == 0
+            code = until_done("zgml.pilot", "--one", key, again=() if name == "learn" else ("--resume",))
             if code:
                 print(f"{key} failed ({code}); going on with the next one", flush=True)
     show()

@@ -71,7 +71,7 @@ def others_on_card():
     return [f"{p} {command(p)[-150:]}" for p in sorted(pids) if "--device cpu" not in command(p)]
 
 
-def wait_for_card(minutes, calm=90):
+def wait_for_card(minutes, calm=40):
     """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes."""
     end, since, said = time.time() + 60 * minutes, None, ()
     while True:
@@ -218,8 +218,11 @@ class Trainer:
         sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
         company = Company() if getattr(a, "polite", False) else None
         while self.progress() < 1:
-            if company and company.came:
-                self.report(log, "gave way to " + "; ".join(company.came))
+            if company and company.came:                                                        # goes on from here when the card is free again
+                torch.cuda.synchronize()
+                self.spent += time.time() - tick
+                self.save("last.pt")
+                self.report(log, f"step {self.step}: gave way to " + "; ".join(company.came))
                 raise SystemExit(GAVE_WAY)
             long = self.progress() > 1 - 1 / 6
             batch, seconds = (max(2, a.batch // 4), 4 * a.seconds) if long else (a.batch, a.seconds)
