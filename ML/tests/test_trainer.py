@@ -21,7 +21,7 @@ folder = T.RUNS / name
 
 def run(steps):
     torch.cuda.set_per_process_memory_fraction(0.21)
-    a = argparse.Namespace(minutes=0.0, steps=steps, name=name, channels=32, blocks=2, studio=1, late=1, no_volume=False, no_near=False, no_early=False, no_muon=False, batch=2, seconds=1.0, rate=0.0, turn=0.0,
+    a = argparse.Namespace(minutes=0.0, steps=steps, name=name, channels=32, blocks=2, studio=1, late=1, no_volume=False, no_near=False, no_early=False, no_muon=False, batch=4, seconds=1.0, rate=0.0, turn=0.0,
                            every=99.0, share=1.0, seed=1, fresh=False, stubborn=True, term=[], small=True, lean=2)
     t = T.Trainer(a)
     t.kinds = t.kinds[:4] + t.kinds[-4:]

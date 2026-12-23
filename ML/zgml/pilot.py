@@ -1,6 +1,6 @@
 """Short trial runs that decide the settings of the long one.      (run inside ML/)
 
-    python -m zgml.pilot --wait 900 speed learn rates parts        one after the other, as soon as nobody else computes on the card
+    python -m zgml.pilot --wait 900 rehearse speed learn rates parts        one after the other, as soon as nobody else computes on the card
     python -m zgml.pilot size                                      after CHOSEN holds what the first series have decided
     python -m zgml.pilot --show                    the tables again
     python -m zgml.pilot --exam "pilot 64 long" ...                how much does a network help? These, in the engine of the plug-in, on a third of
@@ -10,6 +10,7 @@ Rules (docs/research/neural2_training_in_an_hour.md): the schedule follows the s
 run is judged once, at its end, on averaged weights and on the same 76 scenes of the mock exam, with the same weights for the same parts; the
 networks of the trials are thrown away.
 
+  rehearse the whole trainer with frozen weights, an interruption included (tests/test_trainer.py)
   speed    the time and the memory of a step (speed.py); the other series use the fastest setting that fits
   learn    can the network learn four scenes by heart? If not, something is wrong that no training will mend, and the queue ends here
   rates    how fast to learn: Muon's turn rate at 1000 steps (AdamW's stays a tenth of it), and AdamW alone
@@ -58,6 +59,7 @@ def halves():
 
 SIZES = {"64": dict(), "128": dict(channels=128), "128, 2+1 blocks": dict(channels=128, blocks=2, studio=1)}
 SERIES = {
+    "rehearse": {},
     "speed": {},
     "learn": {"four scenes": {}},
     "rates": {**{f"turn {t:g}": dict(turn=t, rate=t / 10) for t in (0.02, 0.045, 0.09)}, "AdamW alone, 0.004": dict(no_muon=True, rate=4e-3), "AdamW alone, 0.012": dict(no_muon=True, rate=1.2e-2)},
@@ -221,6 +223,13 @@ def main():
             more = again
 
     for name in a.series or SERIES:
+        if name == "rehearse":
+            T.wait_for_card(a.wait, calm)
+            print(f"\n===== the trainer with frozen weights  {time.strftime('%H:%M')}", flush=True)
+            if subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", str(T.RUNS.parent / "tests" / "test_trainer.py")]).returncode:
+                raise SystemExit("the rehearsal failed: the queue ends here")
+            calm = 3
+            continue
         if name == "speed":
             if until_done("zgml.speed", *SPEEDS, "--missing"):
                 raise SystemExit("the measurement failed: the queue ends here")
