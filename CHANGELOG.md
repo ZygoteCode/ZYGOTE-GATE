@@ -3,6 +3,30 @@
 All notable changes to ZYGOTE GATE are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+In preparation for 0.4.0. The network of the neural gate is not trained yet: a build from this branch holds no
+network, the strip says so, and the plug-in sounds exactly like 0.3.0.
+
+### Added
+- **Neural gate** (optional, off by default), a stage in front of the gate, the expander and the limiter. A small
+  recurrent network, running on the processor of the computer, sets the thresholds, slopes and release times of many
+  narrow gates; the gain itself is still that of a soft-knee gate.
+  - **LIVE**: 32 gates over the hearing range with 0, 1.3, 2.7, 5.3 or 10.7 ms of look-ahead. The gain curve is applied
+    by a filter whose magnitude is exact at every setting; more look-ahead buys less phase shift.
+  - **STUDIO**: a gate for every spectral line, with 43 or 85 ms of latency reported to the host.
+  - **Range**, **Sensitivity**, **Under voice** (how much noise is reduced while somebody speaks) and **Breaths**.
+  - Off costs nothing and leaves every sample untouched. Presets never change its mode or latency.
+- The whole training kit is part of the repository (`ML/`), with the origin and the licence of every recording
+  (`docs/NEURAL_DATA.md`). No recording is redistributed.
+
+### Fixed
+- **Stopping and starting the host** no longer plays what was left in the delay lines (up to 94 ms of old sound in the
+  longest mode): the plug-in empties them when the host resets it.
+- **Changing a latency mode** no longer clicks: the output stays silent until the new delay lines are filled. Before,
+  the fade could end earlier than that.
+- **The latency of a mode chosen while the host stands still** is now reported before playback starts.
+
 ## [0.3.0] - 2026-12-22
 
 Third release: the owner's v0.3 list (voice-aware gate, true peak in the low-latency mode, lower latency,
