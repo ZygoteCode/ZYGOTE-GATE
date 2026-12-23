@@ -2,7 +2,8 @@
 are thrown away.      (run inside ML/)
 
     python -m zgml.speed 64,3,2,8,2 ...         channels, blocks, blocks of STUDIO, scenes per step, lean -> ML/runs/speed.json; about 15 s each;
-                                                --wait MINUTES first waits until no other program computes on the card"""
+                                                --wait MINUTES first waits until no other program computes on the card, or, with --need MB, until
+                                                so much memory is free: a small program of somebody else may stay, and the time is marked as not alone"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,7 @@ from .model import Gate, count
 from .optim import Optimizer
 from .scenes import Scenes
 from .shape import Shape
-from .train import GAVE_WAY, MEMORY, RUNS, Company, others_on_card, temperature, wait_for_card
+from .train import GAVE_WAY, MEMORY, RUNS, SMALL, Company, others_on_card, temperature, wait_for_card
 
 
 def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, warm=4, lean=2):
@@ -63,14 +64,14 @@ def measure(scenes, batch, seconds, channels=128, blocks=3, studio=2, steps=12, 
     print(f"{batch} x {seconds:g} s, {channels} channels, {blocks}+{studio} blocks, {count(net)} weights, lean {lean}: scenes {p[0]:.0f} + forward and loss {p[1]:.0f} + backward {p[2]:.0f} + optimizer {p[3]:.0f} ms; "
           f"without pauses {1000 * whole:.0f} (to {1000 * slowest:.0f}) ms a step = {batch * seconds / whole:.0f} x real time; {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GB used, {torch.cuda.max_memory_reserved() / 2 ** 30:.2f} taken; loss {float(loss):.3f}, gradient {float(size):.2f}, "
           f"skipped {int(opt.skipped)}, {temperature()} C", flush=True)
-    return whole
+    return whole, torch.cuda.max_memory_reserved() / 2 ** 30
 
 
 FILE = RUNS / "speed.json"
 
 
 def known():
-    """{"128 x 3+2, 8 x 8 s, lean 2": seconds per step}"""
+    """{"128 x 3+2, 8 x 8 s, lean 2": [seconds per step, GB, whether the card was ours alone]}"""
     return json.loads(FILE.read_text(encoding="utf-8")) if FILE.exists() else {}
 
 
@@ -82,6 +83,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("settings", nargs="*", default=["64,3,2,8,2"], help="channels,blocks,studio blocks,scenes,lean (blocks.py: 2 needs the least memory)")
     p.add_argument("--wait", type=float, default=0.0)
+    p.add_argument("--need", type=int, default=0)
     p.add_argument("--seconds", type=float, default=8.0)
     p.add_argument("--missing", action="store_true", help="only what has not been measured yet")
     a = p.parse_args()
@@ -90,25 +92,26 @@ def main():
         todo = [t for t in todo if name(*t[:4], a.seconds, t[4]) not in known()]
     if not todo:
         return
-    wait_for_card(a.wait)
+    wait_for_card(a.wait, need=a.need)
     torch.cuda.set_per_process_memory_fraction(MEMORY)
-    scenes, company = Scenes("train", "cuda", 3), Company()
+    scenes, company = Scenes("train", "cuda", 3), Company(grown=SMALL if a.need else 0)
     print(f"the recordings on the card take {torch.cuda.memory_allocated() / 2 ** 30:.2f} GB", flush=True)
     for channels, blocks, studio, batch, lean in todo:
         key = name(channels, blocks, studio, batch, a.seconds, lean)
+        alone = not others_on_card()
         try:
-            t = measure(scenes, batch, a.seconds, channels, blocks, studio, lean=lean)
+            t, gb = measure(scenes, batch, a.seconds, channels, blocks, studio, lean=lean)
             few = max(2, batch // 4)
-            measure(scenes, few, batch * a.seconds / few, channels, blocks, studio, lean=lean, steps=3, warm=0)      # the long scenes of the end: do they fit?
+            gb = max(gb, measure(scenes, few, batch * a.seconds / few, channels, blocks, studio, lean=lean, steps=3, warm=0)[1])      # the long scenes of the end: do they fit?
         except torch.cuda.OutOfMemoryError:
             print(f"{key}: NOT ENOUGH MEMORY on the card", flush=True)
             continue
-        company.came = company.came or others_on_card()
-        if company.came:                                                                   # this time is worth nothing
-            print("gave way to", "; ".join(company.came), flush=True)
+        alone = alone and not others_on_card()
+        if company.came or not (alone or a.need):                                                                   # this time is worth nothing
+            print("gave way to", "; ".join(company.came or others_on_card()), flush=True)
             raise SystemExit(GAVE_WAY)
-        FILE.write_text(json.dumps({**known(), key: t}, indent=1), encoding="utf-8")
-        print(f"   {key}: in 60 minutes about {3600 / t:.0f} steps, {batch * a.seconds / t:.0f} hours of new scenes", flush=True)
+        FILE.write_text(json.dumps({**known(), key: [t, gb, alone]}, indent=1), encoding="utf-8")
+        print(f"   {key}: in 60 minutes about {3600 / t:.0f} steps, {batch * a.seconds / t:.0f} hours of new scenes{'' if alone else ' (not alone on the card: a lower bound)'}", flush=True)
 
 
 if __name__ == "__main__":

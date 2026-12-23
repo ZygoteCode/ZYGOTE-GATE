@@ -41,6 +41,7 @@ from .shape import Shape
 
 RUNS = Path(__file__).resolve().parents[1] / "runs"
 MEMORY = 0.8                                                                                    # part of the card's memory that any of our programs may take: 4.8 GB
+SMALL = 1000                                                                                    # MB: a program of somebody else that takes less may stay while we train
 GAVE_WAY = 75                                                                                   # exit code of a trial run that left the card to somebody else
 PARTS = tuple(TERMS)
 FAIR = {n: w for n, w in TERMS.items() if n != "early"}                                         # a check weighs the same parts in the same way for every network
@@ -78,13 +79,25 @@ def others_on_card():
     return [f"{p} {command(p)[-150:]}" for p in sorted(pids) if command(p) and "--device cpu" not in command(p)]    # (no command line: it has just ended)
 
 
-def wait_for_card(minutes, calm=40):
-    """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes, or when ML/runs/stop appears."""
+def card_memory():
+    """(used, free) MB of the card, everybody together."""
+    try:
+        u, f = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20, creationflags=HIDDEN).stdout.split(",")
+        return int(u), int(f)
+    except Exception:
+        return 0, 0
+
+
+def wait_for_card(minutes, calm=40, need=0):
+    """Returns when no other program has computed on the card for so many seconds; gives up after so many minutes, or when ML/runs/stop appears.
+    need: with so many MB free a small program of somebody else does not matter: both go on, slower."""
     end, since, said = time.time() + 60 * minutes, None, ()
     while True:
         if (RUNS / "stop").exists():
             raise SystemExit("stopped by ML/runs/stop")
         busy, now = others_on_card(), time.time()
+        if busy and need and card_memory()[1] >= need:
+            busy = []
         if busy and now > end:
             raise SystemExit("another program computes on the card, nothing started:\n  " + "\n  ".join(busy))
         if busy and tuple(busy) != said:
@@ -97,15 +110,27 @@ def wait_for_card(minutes, calm=40):
 
 
 class Company:
-    """Looks every few seconds whether another program has begun to compute on the card."""
+    """Looks every few seconds whether another program has begun to compute on the card. grown: only programs count that have taken more than so many
+    MB since we began: two trainings do not fit the memory, and then both would crawl; small ones may stay."""
 
-    def __init__(self, seconds=4.0):
-        self.came = []
+    def __init__(self, seconds=4.0, grown=0):
+        self.came, self.grown = [], grown
+        self.theirs = card_memory()[0] - self.ours()
         threading.Thread(target=self.look, args=(seconds,), daemon=True).start()
+
+    @staticmethod
+    def ours():
+        return torch.cuda.memory_reserved() / 2 ** 20
 
     def look(self, seconds):
         while not self.came:
-            self.came = others_on_card()
+            who = others_on_card()
+            if who and self.grown:
+                before = self.ours()
+                used = card_memory()[0]
+                if used - max(before, self.ours()) < self.theirs + self.grown:
+                    who = []
+            self.came = who
             time.sleep(seconds)
 
 
@@ -243,7 +268,7 @@ class Trainer:
         tick = checked = saved = time.time()
         self.before = tick - BORN
         sums, n, audio, shot, broken = torch.zeros((), device="cuda"), 0, 0.0, self.progress(), False
-        company, long = Company() if getattr(a, "polite", False) else None, False
+        company, long = Company(grown=SMALL) if getattr(a, "polite", False) else None, False
         while self.progress() < 1:
             if company and company.came:                                                        # goes on from here when the card is free again
                 torch.cuda.synchronize()
@@ -350,6 +375,7 @@ class Trainer:
 
 
 def main():
+    global BORN
     p = argparse.ArgumentParser()
     p.add_argument("--minutes", type=float, default=0.0)
     p.add_argument("--steps", type=int, default=0, help="a fixed number of steps instead of minutes")
@@ -378,7 +404,9 @@ def main():
     a = p.parse_args()
     assert (a.minutes > 0) != (a.steps > 0), "either --minutes or --steps"
     if not a.beside:
+        since = time.time()
         wait_for_card(a.wait)
+        BORN += time.time() - since                                                              # waiting for the card is no part of the time that was asked for
     torch.cuda.set_per_process_memory_fraction(a.memory)
     Trainer(a).run()
 

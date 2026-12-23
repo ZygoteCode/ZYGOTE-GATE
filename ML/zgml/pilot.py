@@ -17,8 +17,9 @@ networks of the trials are thrown away.
   size     64 and 128 channels at equal TIME. A small network has the advantage in a short run: a tie speaks for the large one. Both are kept
            for the exam
 
-Manners: the card belongs to all projects on this computer. A run begins only when nobody else has computed on it for a while, gives way within
-seconds when somebody comes, and goes on later from the same step.
+Manners: the card belongs to all projects on this computer. A run begins only when nobody else trains on it, gives way within seconds when somebody
+comes who needs much memory, and goes on later from the same step. Small programs of others may stay: the schedule follows the steps, so a slower
+run gives the same result.
 
 A rate that wins a short run is too high for a long one: it is divided by the square root of the ratio of their steps."""
 from __future__ import annotations
@@ -59,23 +60,30 @@ def plan():
 SERIES = {
     "speed": {},
     "parts": {(" + ".join(on) or "none"): switched(on) for on in plan()},
-    "size": {f"{c}": dict(channels=c, minutes_like=8.0, keep=True) for c in (64, 128)},
+    "size": {f"{c}": dict(channels=c, batch=b, minutes_like=8.0, keep=True) for c, b in ((64, 8), (128, 6))},
 }
-# channels, blocks, blocks of STUDIO, scenes per step, lean. What fits 4.8 GB, from 52 MB per second of sound (64 channels, lean 2) to 86 (128)
-SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "64,3,2,6,0", "128,3,2,6,2", "128,3,2,4,1")
+SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "128,3,2,6,2")                                             # channels, blocks, blocks of STUDIO, scenes per step, lean
+CONTEXT = 0.6                                                                                    # GB that a program takes on the card besides its numbers
 CHOSEN = {}                                                                                      # what `parts` has decided, for the size and for the long run
 RESULTS = T.RUNS / "pilots.json"
 
 
-def fastest(channels, blocks, studio):
-    """(batch, lean, seconds of a step) of the measured setting that gets through most sound; none if nothing has been measured."""
-    best = None
-    for key, t in known().items():
+def setting(channels, blocks, studio, batch, room=99.0):
+    """(lean, seconds of a step, GB) of the fastest measured way to train this network that needs no more than so many GB; none if there is none.
+    The way changes nothing but time and memory."""
+    of = []
+    for key, (t, gb, _) in known().items():
         net, scenes, lean = key.split(", ")
-        n, s = scenes.removesuffix(" s").split(" x ")
-        if net == f"{channels} x {blocks}+{studio}" and float(s) == BASE["seconds"] and (best is None or int(n) / t > best[0] / best[2]):
-            best = int(n), int(lean.split()[1]), t
-    return best
+        if net == f"{channels} x {blocks}+{studio}" and scenes == f"{batch} x {BASE['seconds']:g} s" and gb + CONTEXT <= room:
+            of.append((int(lean.split()[1]), t, gb))
+    return min(of, key=lambda o: o[1]) if of else None
+
+
+def need(change):
+    """MB that must be free for this run if somebody else is on the card."""
+    a = {**BASE, **change}
+    of = [gb for key, (_, gb, _) in known().items() if key.startswith(f"{a['channels']} x {a['blocks']}+{a['studio']}, {a['batch']} x ")]
+    return round(1024 * (min(of) + CONTEXT)) if of else 0
 
 
 def results():
@@ -118,10 +126,11 @@ def one(key, resume=False):
     change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
     like, kept = change.pop("minutes_like", 0), change.pop("keep", False)
     a = {**BASE, **change}
-    best = fastest(a["channels"], a["blocks"], a["studio"])
-    if best is None:
-        raise SystemExit("no setting of this size fits the card, or its speed has not been measured")
-    change["batch"], change["lean"], t = best
+    of = a["channels"], a["blocks"], a["studio"], a["batch"]
+    free = setting(*of)
+    if free is None:
+        raise SystemExit("no way to train this size fits the card, or its speed has not been measured")
+    change["lean"], t = (setting(*of, T.card_memory()[1] / 1024) or free)[0], free[1]
     if like:                                                                                     # so many steps as fit into this time on a free card
         change["steps"] = 20 * round(like * 60 / t / 20)
         f = min(1.0, (a["steps"] / change["steps"]) ** 0.5)                                      # the rates in CHOSEN are those of a run of so many steps
@@ -165,12 +174,12 @@ def main():
         return one(a.one, a.resume)
     calm = 40
 
-    def until_done(*command, again=()):
+    def until_done(*command, again=(), need=0):
         """Runs a program until it has not given way; returns its exit code."""
         nonlocal calm
         more = ()
         while True:
-            T.wait_for_card(a.wait, calm)                                                  # ends the queue if ML/runs/stop is there; never touches the card itself
+            T.wait_for_card(a.wait, calm, need)                                            # ends the queue if ML/runs/stop is there; never touches the card itself
             print(f"\n===== {' '.join(command[2:] or command)}{' (goes on)' if more else ''}  {time.strftime('%H:%M')}", flush=True)
             code = subprocess.run([sys.executable, "-u", "-B", "-W", "ignore", "-m", *command, *more]).returncode
             calm = 3 if code == 0 else 40
@@ -180,14 +189,14 @@ def main():
 
     for name in a.series or SERIES:
         if name == "speed":
-            if until_done("zgml.speed", *SPEEDS, "--missing", "--wait", str(a.wait)):
+            if until_done("zgml.speed", *SPEEDS, "--missing", "--wait", str(a.wait), "--need", "4600", need=4600):
                 raise SystemExit("the measurement failed: the queue ends here")
             continue
         for k in SERIES[name]:
             key = f"{name}/{k}"
             if key in results() and not a.again:
                 continue
-            code = until_done("zgml.pilot", "--one", key, again=("--resume",))
+            code = until_done("zgml.pilot", "--one", key, again=("--resume",), need=need(SERIES[name][k]))
             if code:
                 raise SystemExit(f"{key} failed ({code}): the queue ends here")
     show()
