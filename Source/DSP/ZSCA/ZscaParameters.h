@@ -240,7 +240,7 @@ struct LimiterParameters
 struct NeuralParameters
 {
     NeuralMode mode      = NeuralMode::Off;
-    int lookahead        = 0;     // LIVE: 0..4 = 0, 1.3, 2.7, 5.3, 10.7 ms
+    int lookahead        = 2;     // LIVE: 0..4 = 0, 1.3, 2.7, 5.3, 10.7 ms
     int quality          = 0;     // STUDIO: 0 = 42.7 ms, 1 = 85.3 ms
     double rangeDb       = 18.0;  // attenuation of a closed gate
     double sensitivityDb = 0.0;   // > 0: the gates open more easily (moves every threshold by so many decibels)
