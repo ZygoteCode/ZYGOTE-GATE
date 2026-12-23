@@ -67,7 +67,7 @@ private:
     std::vector<float> mono;                       // doubled ring: the newest `window` samples are contiguous
     std::vector<std::vector<float>> sound;         // the same for every channel (STUDIO)
     std::vector<const float*> pointers;
-    int at = 0, inHop = 0, hops = 0, filled = 0, given = 0, skip = 0, skipStudio = 0;
+    int at = 0, inHop = 0, hops = 0, filled = 0, given = 0, skip = 0, skipStudio = 0, sinceWork = 0;
     float loudest = 0.0f;
     double together = 0.0, apart = 0.0;            // energy of the mean, mean energy of the channels, during a hop
     bool firstOnly = false;                        // the channels cancel each other: listen to the first one

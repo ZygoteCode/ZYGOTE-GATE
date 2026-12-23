@@ -202,6 +202,9 @@ Su una scheda grafica le moltiplicazioni di una rete piccola costano poco; costa
 
 Il tempo complessivo di un passo e la durata proposta sono nella sezione 10.
 
+**Nel plug-in** conta anche *quando* si calcola: un passo del tronco vale 5,3 ms di audio, ma con un buffer da 64 campioni (1,3 ms) cadrebbe tutto in un solo buffer. Se le soglie sono quelle del passo
+precedente (`late = 1`), il motore spezza ogni blocco in 12 fette e le distribuisce sui campioni fino al passo dopo: il picco scende a circa un quarto. Quanto costa in qualità lo dicono le prove pilota.
+
 Regole di convivenza, dentro il programma: non parte se un altro programma sta calcolando sulla scheda; non usa più di tre quarti della
 memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interrompe da solo se a un quinto del tempo non ha imparato nulla.
 
@@ -215,6 +218,8 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Causalità | cambiare il futuro non cambia nulla di già risposto (differenza 0) |
 | Motore C++ contro Python a 64 bit | LIVE e STUDIO: suono ≤ 2·10⁻⁷, soglie ≤ 2·10⁻⁵ |
 | Latenza | esatta in ogni modalità; bypass allineato al campione |
+| Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto il rumore resta chiuso dal primo millisecondo; l'altezza cade nello stesso gruppo a cinque frequenze di campionamento |
+| Lavoro distribuito | stesse soglie, bit per bit, che calcolando tutto in un istante |
 | Rete spenta | processore identico bit per bit alla v0.3.0: 504 render su 504 (tutti i preset e tutte le modalità di latenza a 44,1, 48 e 96 kHz) |
 | La macchina impara | perdita −63 % in 15 passi su una scena sintetica minuscola, sul processore |
 | Prova generale | avvio, passi, scene lunghe, controlli, scelta della media, salvataggio e ripresa in un processo nuovo, con tasso di apprendimento zero |

@@ -209,7 +209,8 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
                 const auto t = (std::size_t) (hop / 2);
                 level = std::max (level, distance (net.bandLevels(), want["level"].data + t * 32, 32));
                 side = std::max (side, distance (net.sideInputs(), want["side"].data + t * 176, 176));
-                voice = std::max (voice, distance (net.voice().data(), want["voice"].data + t * 2, 2));
+                const auto known = model->late != 0 && t > 0 ? t - 1 : t; // LIVE spreads the work of such a network: a step is ready when the next one begins
+                voice = std::max (voice, distance (net.voice().data(), want["voice"].data + known * 2, 2));
             }
             for (int b = 0; b < 32; ++b)
                 for (int head = 0; head < neural::kLiveHeads; ++head)
@@ -220,6 +221,11 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
         const auto from = (std::size_t) (1024 + 6 * 128 + (delay + 127) / 128 * 128); // the filters change at multiples of a hop
         INFO ("look-ahead " << delay << " samples, " << steps << " steps");
         const double sound = distance (y.data() + from, live.data, std::min (live.count(), n - from));
+        for (int i = 0; i < 256 * model->late; ++i) // the last step is finished by the next one
+        {
+            double v = 0.001 * (i % 7);
+            stage.process (&v, 1);
+        }
         const double tokens = distance (stage.network().tokens(), want["tokens"].data, want["tokens"].count());
         std::printf ("%s, LIVE %d samples: level %.1e side %.1e tokens %.1e odds %.1e voice %.1e sound %.1e\n", name.c_str(), delay, level, side, tokens, odds, voice, sound);
         CHECK (level < 1.0e-6);
@@ -258,6 +264,39 @@ TEST_CASE ("Neural: the engine gives the answers of the training code", "[neural
         CHECK (odds < 1.0e-5);
     }
   }
+}
+
+TEST_CASE ("Neural: the work of a step is spread evenly between two steps", "[neural]")
+{
+    // A network whose gates use the thresholds of the step before: LIVE and the same network computed at once give the same gates.
+    const auto model = testModel ("plain");
+    REQUIRE (model->late == 1);
+    for (double fs : { 48000.0, 96000.0 })
+    {
+        NeuralNet whole, spread;
+        whole.prepare (model, fs);
+        spread.prepare (model, fs);
+        const int hop = neural::kHop * whole.factor(), window = neural::kLong * whole.factor();
+        const int slices = 12 * model->depth;
+        CHECK (slices * spread.pace() <= 2 * hop);          // ready in time
+        CHECK (slices * spread.pace() > hop);               // and not all at the beginning
+        const auto x = noise ((std::size_t) (window + 60 * hop), 0.05, 12);
+        std::vector<float> f (x.size());
+        std::transform (x.begin(), x.end(), f.begin(), [] (double v) { return (float) v; });
+        bool same = true;
+        for (int h = 0; h < 60; ++h)
+        {
+            const float* sound = f.data() + h * hop;
+            whole.hop (sound, window, h % 2 == 0);
+            spread.hop (sound, window, h % 2 == 0, false, true);
+            for (int o = 0; o < neural::kLiveHeads; ++o)
+                same = same && std::equal (whole.odds (o), whole.odds (o) + neural::kBands, spread.odds (o));
+            for (int i = 0; i < hop; i += spread.pace())
+                if (h % 5 != 3)                              // sometimes nobody helps: the step is finished when it is due
+                    spread.advance();
+        }
+        CHECK (same);
+    }
 }
 
 TEST_CASE ("Neural: the filter has the gains it was asked for, whatever its delay", "[neural]")

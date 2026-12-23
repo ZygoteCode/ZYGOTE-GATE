@@ -177,6 +177,7 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
         wide.assign ((std::size_t) (kWide * C), 0.0f);
         tracks.assign ((std::size_t) ((kBands + 1) * kTracks), 0.0f);
         steered.assign ((std::size_t) (std::max (1, model->depth - 1) * kBands * kSteered), 0.0f);
+        every = std::max (1, (2 * kHop - 16) / (kPhases * kParts * model->depth)) * R; // all slices within a step, with a little to spare
         refs.assign ((std::size_t) (kBands * model->references), 0.0f);
         for (auto& o : out)
             o.assign ((std::size_t) (kBands * model->live.width), 0.0f);
@@ -187,13 +188,13 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
 
 void NeuralNet::reset() noexcept
 {
-    begun = trunkBegun = settled = gatesBegun = deepBegun = false;
+    begun = trunkBegun = settled = gatesBegun = deepBegun = pending = done = false;
     newest = latest = inUse = 0;
     std::fill (gates.begin(), gates.end(), 0.0f);
     presence = {};
 }
 
-void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noexcept
+void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep, bool spread) noexcept
 {
     if (model == nullptr)
         return;
@@ -244,6 +245,13 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
 
     if (trunk)
     {
+        if (pending) // the step before is due now
+        {
+            while (! done)
+                done = slice();
+            finishStep();
+            pending = false;
+        }
         float sum = 0.0f;
         for (std::size_t b = 0; b < kBands; b += 4)
         {
@@ -289,7 +297,18 @@ void NeuralNet::hop (const float* sound, int filled, bool trunk, bool deep) noex
         const float scale = 1.0f / std::max (1.0e-20f, correlation[0]);
         for (int i = 0; i < kLags; ++i)
             side[(std::size_t) (kLines + i)] = scale * *std::max_element (correlation.begin() + lagEdge[(std::size_t) i], correlation.begin() + lagEdge[(std::size_t) i + 1]);
-        step (deep);
+        fresh = ! settled;
+        beginStep();
+        pending = spread && ! deep && ! fresh && model->late != 0;
+        done = false;
+        if (! pending)
+        {
+            while (! slice()) {}
+            finishStep();
+            if (deep)
+                deepStep();
+        }
+        inUse = model->late != 0 && ! fresh && ! pending ? 1 - latest : latest; // (while a step is under way the newest one is the one before)
         settled = settled || filled >= N;
     }
     if (! trunkBegun)
@@ -350,58 +369,60 @@ void NeuralNet::unitTokens() noexcept
     }
 }
 
-void NeuralNet::block (const NeuralModel::Block& b, float* cells, bool start) noexcept
+/** Rows `from` to `to` of one of the four phases of a block. 0: memory; 1, 2: exchange across the bands; 3: a small network per token. */
+void NeuralNet::part (const NeuralModel::Block& b, float* cells, bool start, int phase, int from, int to) noexcept
 {
     const __m128 zero = _mm_setzero_ps(), quarter = _mm_set1_ps (0.25f);
-    // time: every channel of every token is a ballistic cell
-    unitTokens();
-    for (int t = 0; t < kTokens; ++t, cells += C)
-    {
-        b.time.apply (y.data() + (std::size_t) (t * C), gv.data());
-        alignas (16) float shown[kMaxChannels];
-        for (int c = 0; c < C; c += 4)
-        {
-            const __m128 v = _mm_loadu_ps (gv.data() + C + c);
-            const __m128 h = start ? v : _mm_loadu_ps (cells + c);
-            const __m128 e = _mm_sub_ps (v, h);
-            const __m128 z = logistic4 (_mm_add_ps (_mm_add_ps (_mm_loadu_ps (gv.data() + c), _mm_loadu_ps (b.rate.data() + c)), _mm_mul_ps (_mm_loadu_ps (b.kappa.data() + c), e)));
-            const __m128 n = _mm_add_ps (h, _mm_mul_ps (z, e));
-            _mm_storeu_ps (cells + c, n);
-            const __m128 open = _mm_cmpgt_ps (n, zero);
-            _mm_store_ps (shown + c, _mm_or_ps (_mm_and_ps (open, n), _mm_andnot_ps (open, _mm_mul_ps (n, quarter))));
-        }
-        b.timeOut.add (shown, x.data() + (std::size_t) (t * C));
-    }
-    // bands: the same mixture for every channel, so rows of channels are combined
-    unitTokens();
     const int H = model->across;
-    for (int h = 0; h < H; ++h)
-    {
-        float* u = hidden.data() + (std::size_t) (h * C);
-        std::fill (u, u + C, b.acrossBias[(std::size_t) h]);
-        for (int c = 0; c < C; c += 32)
-            combine32 (b.across.data() + (std::size_t) (h * kTokens), y.data() + c, C, kTokens, u + c);
-        for (int c = 0; c < C; c += 4)
-            _mm_storeu_ps (u + c, _mm_max_ps (_mm_loadu_ps (u + c), zero));
-    }
-    for (int t = 0; t < kTokens; ++t)
-        for (int c = 0; c < C; c += 32)
-            combine32 (b.acrossOut.data() + (std::size_t) (t * H), hidden.data() + c, C, H, x.data() + (std::size_t) (t * C + c));
-    // tokens: the same small network for every token
-    unitTokens();
-    for (int t = 0; t < kTokens; ++t)
-    {
-        b.tokens.apply (y.data() + (std::size_t) (t * C), inner.data());
-        for (int c = 0; c < model->inner; c += 4)
-            _mm_storeu_ps (inner.data() + c, _mm_max_ps (_mm_loadu_ps (inner.data() + c), zero));
-        b.tokensOut.add (inner.data(), x.data() + (std::size_t) (t * C));
-    }
+    if (from == 0 && phase != 2)
+        unitTokens();
+    if (phase == 0) // time: every channel of every token is a ballistic cell
+        for (int t = from; t < to; ++t)
+        {
+            float* memory = cells + (std::size_t) (t * C);
+            b.time.apply (y.data() + (std::size_t) (t * C), gv.data());
+            alignas (16) float shown[kMaxChannels];
+            for (int c = 0; c < C; c += 4)
+            {
+                const __m128 v = _mm_loadu_ps (gv.data() + C + c);
+                const __m128 h = start ? v : _mm_loadu_ps (memory + c);
+                const __m128 e = _mm_sub_ps (v, h);
+                const __m128 z = logistic4 (_mm_add_ps (_mm_add_ps (_mm_loadu_ps (gv.data() + c), _mm_loadu_ps (b.rate.data() + c)), _mm_mul_ps (_mm_loadu_ps (b.kappa.data() + c), e)));
+                const __m128 n = _mm_add_ps (h, _mm_mul_ps (z, e));
+                _mm_storeu_ps (memory + c, n);
+                const __m128 open = _mm_cmpgt_ps (n, zero);
+                _mm_store_ps (shown + c, _mm_or_ps (_mm_and_ps (open, n), _mm_andnot_ps (open, _mm_mul_ps (n, quarter))));
+            }
+            b.timeOut.add (shown, x.data() + (std::size_t) (t * C));
+        }
+    else if (phase == 1) // bands: the same mixture for every channel, so rows of channels are combined
+        for (int h = from; h < to; ++h)
+        {
+            float* u = hidden.data() + (std::size_t) (h * C);
+            std::fill (u, u + C, b.acrossBias[(std::size_t) h]);
+            for (int c = 0; c < C; c += 32)
+                combine32 (b.across.data() + (std::size_t) (h * kTokens), y.data() + c, C, kTokens, u + c);
+            for (int c = 0; c < C; c += 4)
+                _mm_storeu_ps (u + c, _mm_max_ps (_mm_loadu_ps (u + c), zero));
+        }
+    else if (phase == 2)
+        for (int t = from; t < to; ++t)
+            for (int c = 0; c < C; c += 32)
+                combine32 (b.acrossOut.data() + (std::size_t) (t * H), hidden.data() + c, C, H, x.data() + (std::size_t) (t * C + c));
+    else // tokens: the same small network for every token
+        for (int t = from; t < to; ++t)
+        {
+            b.tokens.apply (y.data() + (std::size_t) (t * C), inner.data());
+            for (int c = 0; c < model->inner; c += 4)
+                _mm_storeu_ps (inner.data() + c, _mm_max_ps (_mm_loadu_ps (inner.data() + c), zero));
+            b.tokensOut.add (inner.data(), x.data() + (std::size_t) (t * C));
+        }
 }
 
-void NeuralNet::step (bool deep) noexcept
+void NeuralNet::beginStep() noexcept
 {
     const auto& m = *model;
-    const bool start = ! settled;
+    const bool start = fresh;
     const auto& now = quick[(std::size_t) newest];
     const auto& last = quick[(std::size_t) ((newest + (int) quick.size() - 1) % (int) quick.size())];
     // trackers of the bands and of the whole; everything after them sees differences only
@@ -442,33 +463,49 @@ void NeuralNet::step (bool deep) noexcept
     for (std::size_t i = 0; i < x.size(); i += 4)
         _mm_storeu_ps (x.data() + i, _mm_add_ps (_mm_loadu_ps (x.data() + i), _mm_loadu_ps (m.place.data() + i)));
 
-    const auto depth = (std::size_t) m.depth;
-    for (std::size_t i = 0; i < depth; ++i)
+    atBlock = atPhase = atPart = 0;
+}
+
+bool NeuralNet::slice() noexcept
+{
+    const auto& m = *model;
+    const auto i = (std::size_t) atBlock;
+    const int rows = atPhase == 1 ? m.across : kTokens, size = (rows + kParts - 1) / kParts;
+    part (m.blocks[i], cell.data() + i * x.size(), fresh, atPhase, std::min (rows, atPart * size), std::min (rows, (atPart + 1) * size));
+    if (++atPart < kParts)
+        return false;
+    atPart = 0;
+    if (++atPhase < kPhases)
+        return false;
+    atPhase = 0;
+    if (++atBlock == m.depth)
+        return true;
+    // between two blocks: trackers whose speed the network controls, and the volume of the channels
+    for (int b = 0; b < kBands; ++b)
     {
-        block (m.blocks[i], cell.data() + i * x.size(), start);
-        if (i + 1 == depth)
-            break;
-        for (int b = 0; b < kBands; ++b)
-        {
-            alignas (16) float g[8], e[8] {};
-            const float v = level[(std::size_t) b];
-            float* t = steered.data() + (std::size_t) (((int) i * kBands + b) * kSteered);
-            m.steer[i].apply (x.data() + (std::size_t) (b * C), g);
-            for (int k = 0; k < kSteered; ++k)
-                g[k] += m.steerRate[i][(std::size_t) (b * kSteered + k)];
-            follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, start);
-            _mm_store_ps (e, soft4 (_mm_sub_ps (_mm_set1_ps (v), _mm_loadu_ps (t))));
-            std::copy (t, t + kSteered, refs.begin() + b * m.references + kTracks + (int) i * kSteered);
-            m.back[i].add (e, x.data() + (std::size_t) (b * C));
-        }
-        turn (i);
+        alignas (16) float g[8], e[8] {};
+        const float v = level[(std::size_t) b];
+        float* t = steered.data() + (std::size_t) (((int) i * kBands + b) * kSteered);
+        m.steer[i].apply (x.data() + (std::size_t) (b * C), g);
+        for (int k = 0; k < kSteered; ++k)
+            g[k] += m.steerRate[i][(std::size_t) (b * kSteered + k)];
+        follow (t, v, g, m.steerKappa[i].data() + (std::size_t) (b * kSteered), kSteered, fresh);
+        _mm_store_ps (e, soft4 (_mm_sub_ps (_mm_set1_ps (v), _mm_loadu_ps (t))));
+        std::copy (t, t + kSteered, refs.begin() + b * m.references + kTracks + (int) i * kSteered);
+        m.back[i].add (e, x.data() + (std::size_t) (b * C));
     }
+    turn (i);
+    return false;
+}
+
+void NeuralNet::finishStep() noexcept
+{
+    const auto& m = *model;
     unitTokens();
     std::copy (y.begin(), y.end(), trunkTokens.begin());
 
     // what the gates of LIVE are set to
-    latest = start ? 0 : 1 - latest;
-    inUse = m.late != 0 && ! start ? 1 - latest : latest;
+    latest = 1 - latest;
     auto& head = out[(std::size_t) latest];
     const int r = m.references, w = m.live.width;
     for (int b = 0; b < kBands; ++b)
@@ -492,13 +529,16 @@ void NeuralNet::step (bool deep) noexcept
     }
     m.presence.apply (y.data() + (std::size_t) (kBands * C), presence.data());
     trunkBegun = true;
+}
 
-    if (! deep)
-        return;
-    for (std::size_t i = depth; i < m.blocks.size(); ++i)
+void NeuralNet::deepStep() noexcept
+{
+    const auto& m = *model;
+    for (auto i = (std::size_t) m.depth; i < m.blocks.size(); ++i)
     {
         turn (i - 1);
-        block (m.blocks[i], cell.data() + i * x.size(), start || ! deepBegun);
+        for (int phase = 0; phase < kPhases; ++phase)
+            part (m.blocks[i], cell.data() + i * x.size(), fresh || ! deepBegun, phase, 0, phase == 1 ? m.across : kTokens);
     }
     unitTokens();
     std::copy (y.begin(), y.end(), deepest.begin());

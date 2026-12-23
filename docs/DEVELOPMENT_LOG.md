@@ -226,3 +226,5 @@ la struttura con guadagni perfetti (`ideal.py`). Quella misura ha trovato il dif
   nella rete: si usa la media fra 0 e 2,7 ms. Cinque latenze LIVE, tutte uguali al codice di addestramento entro 2·10⁻⁷.
 - **44,1 kHz**: le otto righe intorno a ogni banda e i periodi dell'altezza erano contati come a 48 kHz, 8 % fuori posto. Corretto; una prova nuova trova l'altezza nello stesso gruppo a cinque
   frequenze di campionamento. **Clip separate da silenzio digitale**: provate con la rete non addestrata, il rumore resta chiuso dal primo millisecondo dopo il vuoto.
+- **Picco di calcolo dal vivo**: con le soglie del passo precedente il lavoro del tronco si distribuisce sui campioni fra un passo e l'altro (12 fette per blocco); soglie identiche bit per bit. Così una
+  rete più larga resta usabile con buffer da 32-64 campioni.

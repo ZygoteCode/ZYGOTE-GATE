@@ -29,7 +29,7 @@ void NeuralStage::reset() noexcept
     breaths.fill (0.0f);
     logGain.fill (0.0f);
     std::fill (mono.begin(), mono.end(), 0.0f);
-    at = inHop = hops = filled = skip = skipStudio = 0;
+    at = inHop = hops = filled = skip = skipStudio = sinceWork = 0;
     loudest = 0.0f;
     together = apart = 0.0;
     firstOnly = false;
@@ -92,7 +92,7 @@ void NeuralStage::hop (int channels) noexcept
     const float* end = mono.data() + at + window;                       // one past the newest sample
     if (filled > 0)
     {
-        net.hop (end - kLong * R, filled, trunk, settings.mode == NeuralMode::Studio && (hops & 3) == 1);
+        net.hop (end - kLong * R, filled, trunk, settings.mode == NeuralMode::Studio && (hops & 3) == 1, settings.mode == NeuralMode::Live);
         ease = std::min (1.0, ease + easeStep);
     }
     const auto& p = net.voice();
@@ -169,6 +169,11 @@ void NeuralStage::process (double* v, int channels) noexcept
         for (int c = 0; c < channels; ++c)
             v[c] = (double) studio.output (c)[given];
         given = std::min (given + 1, studio.hop() - 1);
+    }
+    if (++sinceWork >= net.pace())
+    {
+        sinceWork = 0;
+        net.advance();
     }
     if (++inHop == hopSize)
     {

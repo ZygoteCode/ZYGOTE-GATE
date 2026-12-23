@@ -34,9 +34,18 @@ public:
 
     /** sound: the newest 1024 R samples, newest last. filled: how many of the newest ones follow a digital silence (or a start); the level of a
         window that is not yet full is corrected for the part that is missing. At a start the network begins anew with every step until the first
-        window is full, as in training: a noise floor that begins with a bad guess takes many seconds to recover. trunk: whether the trunk takes a step now; deep: whether the
-        blocks of STUDIO follow it. */
-    void hop (const float* sound, int filled, bool trunk, bool deep = false) noexcept;
+        window is full, as in training: a noise floor that begins with a bad guess takes many seconds to recover. trunk: whether the trunk takes a
+        step now; deep: whether the blocks of STUDIO follow it. spread: a network whose gates use the thresholds of the step before
+        (NeuralModel::late) needs the new ones only at the next step; the caller then does the work in between with advance(). */
+    void hop (const float* sound, int filled, bool trunk, bool deep = false, bool spread = false) noexcept;
+    /** A small part of the step that is under way (nothing, if none is). Every pace() samples is often enough to be ready for the next one; what
+        should be missing then is done at once. */
+    void advance() noexcept
+    {
+        if (pending && ! done)
+            done = slice();
+    }
+    [[nodiscard]] int pace() const noexcept { return every; }
     /** STUDIO begins, or begins again: its blocks forget what they heard before. */
     void restartDeep() noexcept { deepBegun = false; }
 
@@ -52,8 +61,11 @@ public:
     [[nodiscard]] const float* sideInputs() const noexcept { return side.data(); }
 
 private:
-    void step (bool deep) noexcept;
-    void block (const NeuralModel::Block& b, float* cells, bool start) noexcept;
+    void beginStep() noexcept;                                                      // trackers, and what enters the blocks
+    bool slice() noexcept;                                                          // a twelfth of a block; true after the last one
+    void finishStep() noexcept;                                                     // the outputs
+    void deepStep() noexcept;                                                       // the blocks of STUDIO
+    void part (const NeuralModel::Block& b, float* cells, bool start, int phase, int from, int to) noexcept;
     void turn (std::size_t between) noexcept; // the channels of the bands, scaled by the whole-spectrum tokens
     void unitTokens() noexcept; // y = x with every token at unit power
 
@@ -80,6 +92,9 @@ private:
     std::array<std::vector<float>, 2> out;                                          // bands x outputs of the live head, of the last two steps
     std::array<std::array<float, neural::kBands>, 2> reference {};
     int latest = 0, inUse = 0;                                                      // which of them is the newest, and which one sets the gates
+    static constexpr int kPhases = 4, kParts = 3;                                   // of a block
+    int atBlock = 0, atPhase = 0, atPart = 0, every = 1;
+    bool pending = false, done = false, fresh = false;                              // a step is under way; its blocks are done; it is a start
     std::vector<float> gates;
     std::array<float, 8> presence {};
     bool begun = false, trunkBegun = false, settled = false, gatesBegun = false, deepBegun = false; // settled: began with a full window
