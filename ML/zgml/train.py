@@ -44,6 +44,18 @@ def others_on_card():
     return [line.strip() for line in ids.splitlines() if "python" in line.lower()]
 
 
+def wait_for_card(minutes):
+    """Returns when no other program has computed on the card for half a minute; gives up after so many minutes."""
+    end, calm = time.time() + 60 * minutes, 0
+    while calm < 3:
+        busy = others_on_card()
+        calm = 0 if busy else calm + 1
+        if busy and time.time() > end:
+            raise SystemExit("another program computes on the card, nothing started:\n  " + "\n  ".join(busy))
+        if calm < 3:
+            time.sleep(12)
+
+
 def temperature():
     try:
         return int(subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout.split()[0])
@@ -75,7 +87,7 @@ class Trainer:
         self.scenes = Scenes("train", "cuda", a.seed + self.step)
         # the same scenes at every check: voices, singers, noises and rooms that training never hears
         v = Scenes("valid", "cuda", 99)
-        self.valid = [tuple(t.half().cpu() for t in v.make(4, self.length(10.0))) for _ in range(6)]
+        self.valid = [tuple(t.cpu() for t in v.make(4, self.length(10.0))) for _ in range(6)]
         del v
         torch.cuda.empty_cache()
         (self.dir / "config.json").write_text(json.dumps({"net": self.net.config, "weights": count(self.net), "arguments": vars(a), "data": self.scenes.info(), "torch": torch.__version__}, indent=1))
@@ -91,11 +103,9 @@ class Trainer:
 
     @torch.no_grad()
     def check(self):
-        total, parts, rows, rng = 0.0, 0.0, 0.0, np.random.default_rng(5)
-        for x, s, b in self.valid:
-            t, p, r = self.judge(self.mean, *(v.cuda().float() for v in (x, s, b)), rng, True)
-            total, parts, rows = total + t / len(self.valid), parts + p / len(self.valid), rows + r / len(self.valid)
-        return float(total), parts.tolist(), rows.tolist()
+        rng, self.judge.through = np.random.default_rng(5), 2                              # always the same scenes, divided in the same way
+        t, p, r = zip(*(self.judge(self.mean, *(v.cuda() for v in scene), rng, True) for scene in self.valid))
+        return float(torch.stack(t).mean()), torch.stack(p).mean(0).tolist(), torch.stack(r).nanmean(0).tolist()
 
     def save(self, name):
         t = self.dir / (name + ".tmp")
@@ -133,7 +143,8 @@ class Trainer:
             (loss * self.opt.scale).backward()
             self.opt.step(self.rate())
             self.step += 1
-            torch._foreach_lerp_(averages, weights, 1 - min(a.average, self.step / (self.step + 9)))
+            with torch.no_grad():
+                torch._foreach_lerp_(averages, weights, 1 - min(a.average, self.step / (self.step + 9)))
             sums += loss.detach()
             n, audio = n + 1, audio + batch * seconds
             if self.step % 25:
@@ -188,10 +199,9 @@ def main():
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--fresh", action="store_true")
     p.add_argument("--stubborn", action="store_true", help="go on even if it does not learn")
+    p.add_argument("--wait", type=float, default=0.0, help="wait up to so many minutes until the card is free")
     a = p.parse_args()
-    busy = others_on_card()
-    if busy:
-        raise SystemExit("another program computes on the card, nothing started:\n  " + "\n  ".join(busy))
+    wait_for_card(a.wait)
     torch.cuda.set_per_process_memory_fraction(0.75)
     Trainer(a).run()
 

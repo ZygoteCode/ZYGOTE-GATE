@@ -32,6 +32,7 @@ enum TelemetryColumn : int
     kTelStationary,       // s, time the level has been stationary (floor tracker)
     kTelVoice,            // 0..1 voice evidence (Voice Focus)
     kTelVoicing,          // 0..1 fast periodicity of the mid band
+    kTelNeuralVoice,      // 0..1 probability of a voice (neural gate)
     kTelNumColumns
 };
 
@@ -39,7 +40,7 @@ inline constexpr std::array<const char*, kTelNumColumns> kTelemetryNames {
     "gate_gain", "expander_gain", "downward_gain", "limiter_gr", "gate_state", "floor", "floor_confidence",
     "activity", "tail", "open_level", "close_level", "expander_level", "limiter_demand", "transientness",
     "decay_slope", "band_snr", "breath_cue", "consonant_cue", "gate_threshold", "harmonicity", "stationary_s",
-    "voice", "voicing"
+    "voice", "voicing", "neural_voice"
 };
 
 /** Block summary for meters (filled by every process() call; plain data, no atomics). */
@@ -70,6 +71,10 @@ struct BlockTelemetry
     bool  active        = false;
     long  safetyClamps  = 0;       // cumulative limiter safety interventions
     long  ceilingOvers  = 0;       // cumulative output samples above the ceiling (verification)
+    bool  neuralActive  = false;    // the neural gate runs
+    float neuralVoice   = 0.0f;     // 0..1 probability of a voice in the sound that leaves it
+    float neuralBreath  = 0.0f;     // 0..1 probability of a breath
+    std::array<float, 32> neuralGainDb {}; // dB (<= 0), gains of its bands
 };
 
 } // namespace zygote::dsp

@@ -173,3 +173,14 @@ dal tag git e confrontato su ogni preset (`run_regression_vs_v020.py`).
   (niente Compact TP, guardia "da 0.475 fs") → aggiornati prima della build finale; nota di installazione con la
   latenza della v0.3.
 
+## 2026-12-23 — v0.4, gate neurale: tutto tranne l'addestramento
+
+- Ricerca su quattro filoni; formulazione in `NEURAL_DESIGN.md`. Idea guida: il guadagno di Wiener è la logistica del rapporto segnale/rumore, quindi una rete può limitarsi a
+  regolare soglia, pendenza e rilascio di 32 gate.
+- Addestramento: il collo di bottiglia non erano le moltiplicazioni ma il ciclo nel tempo e le passate sulla memoria. Kernel compilati a runtime, corsie da 16 byte, gradiente a mano:
+  da 1,3 a 4,4 TFLOP/s. Poi il collo si è spostato sulle scene (258 → 46 ms).
+- Errori trovati dai test, tutti prima di addestrare: un indice che faceva sentire alla rete l'hop successivo; una matrice trasposta passata a un kernel senza riordinarla (visibile solo
+  separando 16 e 32 bit); il fruscio delle voci "pulite" lasciato nel bersaglio; scene lunghe più grandi delle fette in memoria; un hop di latenza in più in STUDIO; la media dei pesi
+  aggiornata dentro il grafo.
+- Uno scarto di 10⁻³ fra C++ e Python sembrava arrotondamento e non lo era: partivano da un frame diverso. Allineati: 10⁻⁷.
+- La scheda grafica è condivisa con altri addestramenti: il trainer e il cronometro non partono se qualcun altro calcola, e i tempi misurati insieme ad altri non valgono.

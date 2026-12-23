@@ -25,7 +25,7 @@ SLICE = 1 << 20              # 21.8 s
 class Pool:
     """Pieces of recordings in video memory; every refresh() exchanges the oldest one."""
 
-    def __init__(self, names, slices, device, seed=0, hold=6):
+    def __init__(self, names, slices, device, seed=0, hold=6, renew=True):
         self.device, self.slices = device, slices
         self.files, self.info = [], []
         for n in names:
@@ -44,7 +44,7 @@ class Pool:
             self.data[i] = torch.from_numpy(self._piece()).to(device)
         self.turn, self.busy = 0, []
         self.free, self.ready = queue.Queue(), queue.Queue()
-        self.live = device.type == "cuda" and slices * SLICE < size.sum()
+        self.live = renew and device.type == "cuda" and slices * SLICE < size.sum()   # (its thread keeps the pool alive to the end of the program)
         if self.live:
             for _ in range(hold):
                 self.free.put(torch.empty(SLICE, dtype=torch.int16, pin_memory=True))
@@ -81,10 +81,14 @@ class Pool:
         return i * SLICE + torch.randint(0, SLICE - length, (b, 1), device=self.device, generator=g)
 
     def cut(self, b, n, g):
+        if n >= SLICE:                                       # longer than a slice: two pieces, one after the other
+            return torch.cat([self.cut(b, n // 2, g), self.cut(b, n - n // 2, g)], 1)
         return self.data.view(-1)[self.start(b, n, g) + torch.arange(n, device=self.device)].float() / 32768
 
     def varied(self, b, n, g, share=0.6, reach=0.27, taps=8):
         """A share of the pieces runs up to a fifth faster or slower: other pitches and vocal tracts than those recorded."""
+        if int(n * 2 ** reach) + 2 * taps + 2 >= SLICE:
+            return torch.cat([self.varied(b, n // 2, g, share, reach, taps), self.varied(b, n - n // 2, g, share, reach, taps)], 1)
         u = torch.rand(2, b, device=self.device, generator=g)
         r = torch.where(u[0] < share, 2 ** ((2 * u[1] - 1) * reach), torch.ones(b, device=self.device))
         s = self.start(b, int(n * 2 ** reach) + 2 * taps + 2, g)[:, 0] + taps
@@ -121,7 +125,7 @@ class Scenes:
         self.g = torch.Generator(self.device).manual_seed(seed)
         self.r = np.random.default_rng(seed + 1)
         k = 8 if small or split == "valid" else 48
-        pool = lambda names, n, s: Pool([f"{x}.{split}" for x in names], n, self.device, seed + s)
+        pool = lambda names, n, s: Pool([f"{x}.{split}" for x in names], n, self.device, seed + s, renew=split == "train")
         self.speech, self.singing, self.noise = pool(VOICES, k, 2), pool(SINGING, k // 2, 3), pool(NOISES, k, 4)
         cache = REPAIR / "cache"
         self.breaths = torch.from_numpy(np.load(cache / "breaths.train.npy", mmap_mode="r")[:: 8 if small else 2].copy()).to(self.device)

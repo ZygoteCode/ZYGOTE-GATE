@@ -2,8 +2,32 @@
 
 #include "PluginEditor/PluginEditor.h"
 
+#if ZYGOTE_HAS_NEURAL_MODEL
+ #include "ZygoteGateNeuralModel.h"
+#endif
+
 namespace zygote
 {
+namespace
+{
+    /** The network of the neural gate, read once per process and shared by all instances. Null in a build without one. */
+    std::shared_ptr<const dsp::NeuralModel> neuralModel()
+    {
+#if ZYGOTE_HAS_NEURAL_MODEL
+        static const auto model = []
+        {
+            std::string error;
+            auto m = dsp::NeuralModel::read (ZygoteGateNeuralModel::gate_zgn, (std::size_t) ZygoteGateNeuralModel::gate_zgnSize, error);
+            jassert (m != nullptr);
+            return m;
+        }();
+        return model;
+#else
+        return nullptr;
+#endif
+    }
+} // namespace
+
 ZygoteGateProcessor::ZygoteGateProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
@@ -14,6 +38,7 @@ ZygoteGateProcessor::ZygoteGateProcessor()
 {
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (state.getParameter (params::id::bypass));
     jassert (bypassParameter != nullptr);
+    zsca.setNeuralModel (neuralModel());
     zsca.setParameters (reader.read());
     zsca.setMeteringActive (false); // until an editor opens
     startTimerHz (4);
@@ -130,6 +155,14 @@ void ZygoteGateProcessor::publishMeters() noexcept
     MeterState::raise (meters.expanderBoost, t.expanderBoostMax);
     meters.gateThresholdDb.store (t.gateThresholdDb, relaxed);
     meters.floorLearning.store (t.floorLearning, relaxed);
+    meters.neuralActive.store (t.neuralActive, relaxed);
+    if (t.neuralActive)
+    {
+        meters.neuralVoice.store (t.neuralVoice, relaxed);
+        meters.neuralBreath.store (t.neuralBreath, relaxed);
+        for (std::size_t b = 0; b < t.neuralGainDb.size(); ++b)
+            meters.neuralGainDb[b].store (t.neuralGainDb[b], relaxed);
+    }
 }
 
 void ZygoteGateProcessor::timerCallback()

@@ -21,7 +21,7 @@ namespace
         return std::make_unique<juce::PropertiesFile> (file, o);
     }
 
-    constexpr float kBaseW = 1280.0f, kBaseH = 860.0f;
+    constexpr float kBaseW = 1280.0f, kBaseH = 930.0f; // 860 up to v0.3; the strip of the neural gate takes the difference
     constexpr float kTargets[] = { -23.0f, -16.0f, -14.0f };
     constexpr float kSpans[] = { 2.0f, 5.0f, 10.0f, 20.0f, 40.0f };
 } // namespace
@@ -32,6 +32,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
       modeSelector (p.getValueTreeState(), pid::mode,
                     [this] (int m) { params::applyModeDefaults (processor.getValueTreeState(), (dsp::ZscaMode) m); }),
       presetBar (p.getPresetManager(), p.getValueTreeState(), [this] { processor.resetToDefaults(); }),
+      neuralStrip (p.getValueTreeState()),
       gatePanel (p.getValueTreeState(), pid::gateOn, "Gate", Role::Gate,
                  "Switch the gate on or off (click-free). When off it is exactly neutral."),
       expanderPanel (p.getValueTreeState(), pid::expOn, "Expander", Role::Expander,
@@ -144,7 +145,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
 
     for (juce::Component* comp : std::initializer_list<juce::Component*> {
              &modeSelector, &presetBar, &inputMeter, &outputMeter, &grMeter, &loudnessView, &dynamicsView, &transferCurves,
-             &measurementPanel, &engineStatus, &gatePanel, &expanderPanel, &limiterPanel, &inputGain, &outputGain,
+             &measurementPanel, &engineStatus, &neuralStrip, &gatePanel, &expanderPanel, &limiterPanel, &inputGain, &outputGain,
              &scSourceStereo, &stereoLink, &scHpf, &scLpf, &scBellFreq, &scBellGain, &scBellQ, &scListen, &detectors, &lookahead,
              &floorCoord, &floorValue, &gateFloor, &expAdaptiveRelease, &latencyStack, &outputSafe, &autoAmountSlider,
              &autoAmountLabel, &bypass, &loudnessMatch, &deltaBox, &undoButton, &redoButton, &compareButton, &morphSlider, &autoButton,
@@ -323,7 +324,7 @@ ZygoteGateEditor::ZygoteGateEditor (ZygoteGateProcessor& p)
     setWantsKeyboardFocus (true);
     setFocusContainerType (juce::Component::FocusContainerType::keyboardFocusContainer);
     setResizable (true, true);
-    setResizeLimits (1160, 780, 2560, 1720);
+    setResizeLimits (1160, 780, 2560, 1860);
     setSize ((int) kBaseW, (int) kBaseH);
     startTimerHz (50);
 }
@@ -359,6 +360,8 @@ void ZygoteGateEditor::refreshAccents (juce::Component& root)
     {
         if (auto* k = dynamic_cast<ui::Knob*> (child))
             k->refreshAccent();
+        else if (auto* n = dynamic_cast<ui::NeuralStrip*> (child))
+            n->refreshAccent();
         refreshAccents (*child);
     }
 }
@@ -540,6 +543,8 @@ void ZygoteGateEditor::resized()
         limiterPanel.setBounds (modules.withTrimmedLeft (px (2.0f)));
     }
     r.removeFromBottom (px (8.0f));
+    neuralStrip.setBounds (r.removeFromBottom (px (62.0f)));
+    r.removeFromBottom (px (8.0f));
 
     // Meters left and right, centre view in the middle.
     auto left = r.removeFromLeft (px (82.0f));
@@ -672,6 +677,16 @@ void ZygoteGateEditor::refreshFromProcessor()
         transferCurves.setSettings (ts);
         transferCurves.repaint();
     }
+
+    ui::NeuralStrip::State ns;
+    ns.installed = processor.hasNeuralModel();
+    ns.running = m.neuralActive.load (relaxed);
+    ns.voice = m.neuralVoice.load (relaxed);
+    ns.breath = m.neuralBreath.load (relaxed);
+    ns.rangeDb = param (pid::neuralRange);
+    for (std::size_t b = 0; b < ns.gainDb.size(); ++b)
+        ns.gainDb[b] = m.neuralGainDb[b].load (relaxed);
+    neuralStrip.setState (ns);
 
     ui::EngineStatus::State s;
     s.gateState = f.gateState;

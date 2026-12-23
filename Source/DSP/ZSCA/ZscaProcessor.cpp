@@ -58,13 +58,18 @@ void ZscaProcessor::prepare (double sampleRate, int, int numChannels)
                                      limiter.latencyFor (LimiterEngine::kMaxLookaheadS, Oversampling::X8,
                                                          LimiterEngine::Topology::Standard, false, true));
     maxLatency = maxGate + maxLimiter;
+    neural.prepare (fs, preparedChannels);
+    const int front = neural.hasModel() ? neural.maxLatency() : 0;
     for (auto& c : ch)
     {
+        c.key.prepare (front + 2);
+        c.heard.prepare (front + 2);
+        c.removed.prepare (front > 0 ? maxLatency + 2 : 2);
         c.audio.prepare (maxLatency + 2);
         c.limBypass.prepare (maxLimiter + 2);
         c.gainAlign.prepare (maxLatency + 2);
         c.pad.prepare (maxLatency + 2);
-        c.dry.prepare (maxLatency + 2);
+        c.dry.prepare (maxLatency + front + 2);
         c.listen.prepare (maxLatency + 2);
         c.gate.prepare (fs);
         c.expander.prepare (fs);
@@ -100,6 +105,9 @@ void ZscaProcessor::resetLatencyState() noexcept
         c.deltaDelay.reset();
         c.dry.reset();
         c.listen.reset();
+        c.key.reset();
+        c.heard.reset();
+        c.removed.reset();
     }
     preGain.fill (1.0);
 }
@@ -124,6 +132,7 @@ void ZscaProcessor::reset() noexcept
     analysis.reset();
     memory.reset();
     limiter.reset();
+    neural.reset();
     updateFilters (true);
     gIn = gInTarget;
     gOut = gOutTarget;
@@ -186,7 +195,8 @@ ZscaProcessor::LatencyPlan ZscaProcessor::planFor (const ZscaParameters& p) cons
                                                l.fullBandTp);
         l.total = l.gateLookahead + l.limiterLatency;
     }
-    l.output = p.fixedLatency ? std::max (maxLatency, l.total) : l.total;
+    l.neural = neural.latencyFor (p.neural);
+    l.output = l.neural + (p.fixedLatency ? std::max (maxLatency, l.total) : l.total);
     return l;
 }
 
@@ -198,6 +208,9 @@ void ZscaProcessor::keepLatencyFields (ZscaParameters& dst, const ZscaParameters
     dst.limiter.lookaheadMs = src.limiter.lookaheadMs;
     dst.limiter.oversampling = src.limiter.oversampling;
     dst.limiter.tpGuard = src.limiter.tpGuard; // selects the true-peak interpolators above 44.1 kHz
+    dst.neural.mode = src.neural.mode;
+    dst.neural.lookahead = src.neural.lookahead;
+    dst.neural.quality = src.neural.quality;
 }
 
 void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
@@ -208,6 +221,11 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
     target.stereoLink = clamp01 (p.stereoLink);
     target.lookaheadMs = std::clamp (p.lookaheadMs, 0.0, kMaxLookaheadS * 1000.0);
     target.limiter.lookaheadMs = std::clamp (p.limiter.lookaheadMs, 0.0, LimiterEngine::kMaxLookaheadS * 1000.0);
+    if (static_cast<int> (p.neural.mode) >= static_cast<int> (NeuralMode::Count) || ! neural.hasModel())
+        target.neural.mode = NeuralMode::Off;
+    // settings that do not matter in the present mode must not cause a change of latency
+    target.neural.lookahead = target.neural.mode == NeuralMode::Live ? std::clamp (p.neural.lookahead, 0, neural::kLiveOptions - 1) : 0;
+    target.neural.quality = target.neural.mode == NeuralMode::Studio ? std::clamp (p.neural.quality, 0, neural::kStudioOptions - 1) : 0;
     gInTarget = dbToAmplitude (std::clamp (p.inputGainDb, -48.0, 48.0));
     gOutTarget = dbToAmplitude (std::clamp (p.outputGainDb, -48.0, 48.0));
 
@@ -220,7 +238,8 @@ void ZscaProcessor::setParameters (const ZscaParameters& p) noexcept
     const bool latencyChange = plan.gateLookahead != gateLookahead || plan.total != totalLatency || plan.output != outputLatency
                                || plan.compact != compact || plan.limiterLatency != limiterLatency
                                || plan.compactVerify != compactVerify || plan.fullBandTp != fullBandTp
-                               || plan.oversampling != planFor (active).oversampling;
+                               || plan.oversampling != planFor (active).oversampling || target.neural.mode != active.neural.mode
+                               || target.neural.lookahead != active.neural.lookahead || target.neural.quality != active.neural.quality;
     targetLatency = plan.output;
     if (latencyChange)
     {
@@ -314,9 +333,11 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
     lc.truePeakMarginDb = s.truePeakMarginDb;
     lc.releaseHoldS = s.releaseHoldMs * 1.0e-3;
     limiter.setConfig (lc);
+    neural.set (active.neural);
 
     if (latencyChange)
     {
+        neuralLatency = plan.neural;
         compact = plan.compact;
         gateLookahead = plan.gateLookahead;
         limiterLatency = plan.limiterLatency;
@@ -324,7 +345,7 @@ void ZscaProcessor::applyConfiguration (bool latencyChange) noexcept
         fullBandTp = plan.fullBandTp;
         totalLatency = plan.total;
         outputLatency = plan.output;
-        padDelay = std::max (0, outputLatency - totalLatency);
+        padDelay = std::max (0, outputLatency - neuralLatency - totalLatency);
         targetLatency = outputLatency;
     }
 }
@@ -426,6 +447,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 keepLatencyFields (active, target);
                 applyConfiguration (true);
                 limiter.reset();
+                neural.restart();
                 resetLatencyState();
                 safetyBase = limiter.status().safetyClamps;
                 reconfigurePending = false;
@@ -469,11 +491,25 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         //-- A. analysis ---------------------------------------------------------------------
         double u[kMaxChannels] {}, x[kMaxChannels] {}, s[kMaxChannels] {}, ext[kMaxChannels] {};
         double power = 0.0, mono = 0.0;
+        double cleaned[kMaxChannels] {}, taken[kMaxChannels] {};
         for (int c = 0; c < C; ++c)
+            cleaned[c] = u[c] = sanitise ((double) channels[c][n]);
+        //-- the neural gate, in front of everything (its latency is part of the reported one) ----------
+        const bool neuralRuns = neural.isRunning() && C <= preparedChannels;
+        if (neuralRuns)
         {
-            u[c] = sanitise ((double) channels[c][n]);
-            x[c] = u[c] * gIn;
+            neural.process (cleaned, C);
+            for (int c = 0; c < C; ++c)
+            {
+                auto& k = ch[(std::size_t) c];
+                k.heard.push (u[c]);
+                taken[c] = (k.heard.read (neuralLatency) - cleaned[c]) * gIn;
+            }
         }
+        for (int c = 0; c < C; ++c)
+            x[c] = cleaned[c] * gIn;
+        if (ms && neuralRuns)
+            encodeMidSide (taken);
         if (ms)
             encodeMidSide (x);
         if (useExternal)
@@ -494,6 +530,12 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 for (int c = 0; c < C; ++c)
                     ext[c] = (ms && c == 1) ? 0.0 : m;
             }
+            if (neuralLatency > 0) // the key waits as long as the neural gate keeps the main signal
+                for (int c = 0; c < C; ++c)
+                {
+                    ch[(std::size_t) c].key.push (ext[c]);
+                    ext[c] = ch[(std::size_t) c].key.read (neuralLatency);
+                }
         }
         for (int c = 0; c < C; ++c)
         {
@@ -539,7 +581,9 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 voiceFloor += aVoiceFloor * (f.voicing - voiceFloor);
             voice = smoothstep (f.voicing - voiceFloor, kVoiceLo, kVoiceHi)
                     * smoothstep (f.bandDb[1] - memory.bandFloor (1), 0.0, 6.0);
-            voiceContext = std::max (voice, voiceContext * aVoiceContext);
+            if (neuralRuns && ! useExternal) // the network knows better, and up to 85 ms in advance
+                voice = (double) neural.voice();
+            voiceContext = std::max (neuralRuns && ! useExternal ? (double) neural.voiceSoon() : voice, voiceContext * aVoiceContext);
         }
 
         //-- link-blended detector levels ----------------------------------------------------------
@@ -658,6 +702,11 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
                 z[c] = gD == 0.0 ? xa : xa * dbToAmplitude (gD);
                 dDown[c] = xa - z[c];
             }
+            if (neuralRuns)
+            {
+                k.removed.push (taken[c] * gPre);
+                dDown[c] += k.removed.read (compact ? limiterLatency : gateLookahead);
+            }
             if (c == 0)
             {
                 gateG0 = gateC;
@@ -763,7 +812,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         for (int c = 0; c < C; ++c)
         {
             ch[(std::size_t) c].listen.push (s[c]);
-            lis[c] = ch[(std::size_t) c].listen.read (outputLatency);
+            lis[c] = ch[(std::size_t) c].listen.read (outputLatency - neuralLatency);
         }
         if (ms)
             decodeMidSide (lis);
@@ -811,7 +860,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
         // Loudness: output meter; processed and dry for the loudness-matched bypass (both meters
         // complete their 100 ms sub-blocks on the same sample).
         outMeter.process (outFinal, C);
-        if (! gateRunning && ! expanderRunning && ! limiterRunning)
+        if (! gateRunning && ! expanderRunning && ! limiterRunning && ! neuralRuns)
         {
             // Nothing is processed: the processed signal is the input times the gains, so the match
             // gain is known exactly and the two matching meters are not needed.
@@ -860,6 +909,7 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
             r[kTelStationary]      = (float) memory.stationaryTime();
             r[kTelVoice]           = (float) voice;
             r[kTelVoicing]         = (float) f.voicing;
+            r[kTelNeuralVoice]     = neuralRuns ? neural.voice() : 0.0f;
         }
         block.gateOpenDb = (float) openL0;
         block.expanderLevelDb = (float) expL0;
@@ -878,6 +928,14 @@ void ZscaProcessor::process (float* const* channels, int numChannels, const floa
     block.active = memory.isActive();
     block.gateThresholdDb = (float) gateCfg.thresholdDb;
     block.safetyClamps = limiter.status().safetyClamps - safetyBase;
+    block.neuralActive = neural.isRunning();
+    if (block.neuralActive)
+    {
+        block.neuralVoice = neural.voice();
+        block.neuralBreath = neural.breath();
+        for (std::size_t b = 0; b < block.neuralGainDb.size(); ++b)
+            block.neuralGainDb[b] = neural.bandGains()[b] * 8.68588963806503655f; // 20 / ln 10
+    }
 }
 
 } // namespace zygote::dsp

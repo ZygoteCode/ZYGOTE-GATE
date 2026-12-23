@@ -1,6 +1,7 @@
 // The network's C++ engine: transforms and arithmetic, agreement with the training code (Tests/Data, written by
 // `python -m zgml.export --test` in 64 bit), latency, neutrality, real-time behaviour.
 #include "DSP/Neural/NeuralStage.h"
+#include "DSP/ZSCA/ZscaProcessor.h"
 #include "Support/AllocationCounter.h"
 
 #include <catch2/catch_approx.hpp>
@@ -315,4 +316,176 @@ TEST_CASE ("Neural: nothing is allocated while the network runs; other rates, si
             CHECK (finite);
             CHECK (loudest < 1.0);
         }
+}
+
+namespace
+{
+    /** Two channels of noise with a tone, through the whole processor in uneven blocks. */
+    struct Rendered
+    {
+        std::vector<float> left, right, telemetry;
+        int latency = 0;
+    };
+
+    Rendered renderWith (const ZscaParameters& p, std::shared_ptr<const NeuralModel> model, int n = 48000, const std::vector<float>* key = nullptr)
+    {
+        ZscaProcessor z;
+        z.setNeuralModel (std::move (model));
+        z.setParameters (p);
+        z.prepare (48000.0, 512, 2);
+        Rendered r;
+        const auto x = noise ((std::size_t) n, 0.02, 5);
+        for (int i = 0; i < n; ++i)
+        {
+            const double tone = (i / 9600) % 2 == 0 ? 0.2 * std::sin (2.0 * kPi * 220.0 * i / 48000.0) : 0.0;
+            r.left.push_back ((float) (x[(std::size_t) i] + tone));
+            r.right.push_back ((float) (0.5 * x[(std::size_t) i] - tone));
+        }
+        r.telemetry.assign ((std::size_t) (n * kTelNumColumns), 0.0f);
+        for (int at = 0, k = 0; at < n; ++k)
+        {
+            const int len = std::min (n - at, 1 + (k * 37) % 400);
+            float* ch[2] { r.left.data() + at, r.right.data() + at };
+            const float* side[1] { key != nullptr ? key->data() + at : nullptr };
+            z.process (ch, 2, key != nullptr ? side : nullptr, key != nullptr ? 1 : 0, len, r.telemetry.data() + (std::size_t) (at * kTelNumColumns));
+            at += len;
+        }
+        r.latency = z.getLatencySamples();
+        return r;
+    }
+
+    std::vector<float> inputOf (int n)
+    {
+        std::vector<float> l;
+        const auto x = noise ((std::size_t) n, 0.02, 5);
+        for (int i = 0; i < n; ++i)
+            l.push_back ((float) (x[(std::size_t) i] + ((i / 9600) % 2 == 0 ? 0.2 * std::sin (2.0 * kPi * 220.0 * i / 48000.0) : 0.0)));
+        return l;
+    }
+} // namespace
+
+TEST_CASE ("Neural: switched off, the processor is what it was", "[neural][zsca]")
+{
+    for (auto mode : { LatencyMode::Standard, LatencyMode::Compact, LatencyMode::CompactTp, LatencyMode::Zero })
+        for (bool fixed : { false, true })
+        {
+            ZscaParameters p;
+            p.latencyMode = mode;
+            p.fixedLatency = fixed;
+            p.expander.enabled = true;
+            p.gate.voiceFocus = 0.7;
+            const auto without = renderWith (p, nullptr, 20000), with = renderWith (p, testModel(), 20000);
+            CHECK (without.left == with.left);
+            CHECK (without.right == with.right);
+            CHECK (without.latency == with.latency);
+            p.neural.mode = NeuralMode::Live; // asked for, but no model is installed
+            const auto asked = renderWith (p, nullptr, 20000);
+            CHECK (asked.left == without.left);
+            CHECK (asked.latency == without.latency);
+        }
+}
+
+TEST_CASE ("Neural: latency of the processor, bypass and delta listen stay aligned", "[neural][zsca]")
+{
+    const auto model = testModel();
+    const int n = 40000;
+    const auto x = inputOf (n);
+    struct Case
+    {
+        NeuralMode mode;
+        int option, latency;
+    };
+    for (const auto& c : { Case { NeuralMode::Live, 0, 0 }, Case { NeuralMode::Live, 1, 128 }, Case { NeuralMode::Live, 3, 512 }, Case { NeuralMode::Studio, 0, 2048 }, Case { NeuralMode::Studio, 1, 4096 } })
+        for (bool fixed : { false, true })
+        {
+            INFO ("mode " << neuralModeName (c.mode) << ", option " << c.option << (fixed ? ", fixed latency" : ""));
+            ZscaParameters p;
+            p.fixedLatency = fixed;
+            const int plain = renderWith (p, model, 1000).latency;
+            p.neural.mode = c.mode;
+            p.neural.lookahead = p.neural.quality = c.option;
+            p.bypass = true;
+            const auto dry = renderWith (p, model, n);
+            CHECK (dry.latency == plain + c.latency);
+            bool same = true;
+            for (int i = dry.latency; i < n; ++i)
+                same = same && dry.left[(std::size_t) i] == x[(std::size_t) (i - dry.latency)];
+            CHECK (same);
+
+            // the gate alone: what comes out plus what it took away is what went in
+            p.bypass = false;
+            p.gate.enabled = p.expander.enabled = p.limiter.enabled = false;
+            const auto out = renderWith (p, model, n);
+            p.deltaListen = DeltaListen::Total;
+            const auto delta = renderWith (p, model, n);
+            double worst = 0.0, taken = 0.0;
+            for (int i = out.latency + 4800; i < n; ++i)
+            {
+                worst = std::max (worst, std::abs ((double) out.left[(std::size_t) i] + delta.left[(std::size_t) i] - x[(std::size_t) (i - out.latency)]));
+                taken = std::max (taken, (double) std::abs (delta.left[(std::size_t) i]));
+            }
+            CHECK (worst < 1.0e-6);
+            CHECK (taken > 1.0e-3);
+        }
+}
+
+TEST_CASE ("Neural: an external key waits for the neural gate", "[neural][zsca]")
+{
+    const int n = 40000;
+    std::vector<float> key ((std::size_t) n, 0.0f);
+    for (int i = 16000; i < 26000; ++i)
+        key[(std::size_t) i] = (float) (0.3 * std::sin (2.0 * kPi * 500.0 * i / 48000.0));
+    ZscaParameters p;
+    p.sidechain = SidechainSource::External;
+    p.gate.thresholdDb = -30.0;
+    const auto opened = [&] (const ZscaParameters& q)
+    {
+        const auto r = renderWith (q, testModel(), n, &key);
+        for (int i = 8000; i < n; ++i)
+            if (r.telemetry[(std::size_t) (i * kTelNumColumns + kTelGateGain)] > -3.0f)
+                return i;
+        return -1;
+    };
+    const int plain = opened (p);
+    p.neural.mode = NeuralMode::Studio;
+    REQUIRE (plain > 0);
+    CHECK (opened (p) - plain == 2048);
+}
+
+TEST_CASE ("Neural: modes may change while audio runs", "[neural][zsca]")
+{
+    ZscaProcessor z;
+    z.setNeuralModel (testModel());
+    ZscaParameters p;
+    z.setParameters (p);
+    z.prepare (48000.0, 256, 2);
+    const auto x = noise (256 * 400, 0.05, 8);
+    bool finite = true;
+    double loudest = 0.0;
+    std::size_t allocations = 0;
+    {
+        zygote::test::ScopedAllocationCounter counter;
+        for (int k = 0; k < 400; ++k)
+        {
+            p.neural.mode = (NeuralMode) ((k / 20) % 3);
+            p.neural.lookahead = (k / 7) % 4;
+            p.neural.quality = (k / 60) % 2;
+            p.neural.rangeDb = (k % 50);
+            z.setParameters (p);
+            float l[256], r[256];
+            for (int i = 0; i < 256; ++i)
+                l[i] = r[i] = (float) x[(std::size_t) (k * 256 + i)];
+            float* ch[2] { l, r };
+            z.process (ch, 2, nullptr, 0, 256);
+            for (float v : l)
+            {
+                finite = finite && std::isfinite (v);
+                loudest = std::max (loudest, (double) std::abs (v));
+            }
+        }
+        allocations = counter.allocations();
+    }
+    CHECK (allocations == 0);
+    CHECK (finite);
+    CHECK (loudest < 1.0);
 }

@@ -16,6 +16,21 @@ if (ZYGOTE_FACTORY_PRESET_FILES)
     target_link_libraries(zygate_plugin_shared INTERFACE zygate_factory_presets)
 endif()
 
+# The trained network of the neural gate (docs/NEURAL_DESIGN.md), embedded like the presets. A build without it
+# is complete: the neural gate then says that no model is installed.
+set(ZYGOTE_NEURAL_MODEL "${PROJECT_SOURCE_DIR}/Models/gate.zgn")
+if (EXISTS "${ZYGOTE_NEURAL_MODEL}")
+    juce_add_binary_data(zygate_neural_model
+        HEADER_NAME ZygoteGateNeuralModel.h
+        NAMESPACE ZygoteGateNeuralModel
+        SOURCES "${ZYGOTE_NEURAL_MODEL}")
+    set_target_properties(zygate_neural_model PROPERTIES FOLDER "ZYGOTE")
+    target_link_libraries(zygate_plugin_shared INTERFACE zygate_neural_model)
+    target_compile_definitions(zygate_plugin_shared INTERFACE ZYGOTE_HAS_NEURAL_MODEL=1)
+else()
+    target_compile_definitions(zygate_plugin_shared INTERFACE ZYGOTE_HAS_NEURAL_MODEL=0)
+endif()
+
 target_sources(zygate_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/PluginProcessor/PluginProcessor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/PluginEditor/PluginEditor.cpp"
@@ -25,6 +40,7 @@ target_sources(zygate_plugin_shared INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/PresetBar.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/ZygoteLookAndFeel.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Meters.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UI/NeuralStrip.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Controls.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/UI/Views.cpp"
 )

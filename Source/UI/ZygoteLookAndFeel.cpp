@@ -111,6 +111,26 @@ void ZygoteLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
     }
     const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
     const float cy = bounds.getCentreY();
+    if (slider.getProperties().contains ("slim"))
+    {
+        const float x0 = bounds.getX() + 6.0f, x1 = bounds.getRight() - 6.0f, at = juce::jlimit (x0, x1, pos);
+        const bool bipolar = slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
+        const float zero = bipolar ? x0 + (x1 - x0) * (float) slider.valueToProportionOfLength (0.0) : x0;
+        g.setColour (colours::panelRaised.brighter (0.1f));
+        g.fillRoundedRectangle ({ x0, cy - 2.0f, x1 - x0, 4.0f }, 2.0f);
+        const auto accent = slider.findColour (juce::Slider::trackColourId);
+        g.setColour (accent.withAlpha (slider.isEnabled() ? 0.9f : 0.3f));
+        g.fillRoundedRectangle ({ juce::jmin (zero, at), cy - 2.0f, std::abs (at - zero), 4.0f }, 2.0f);
+        const auto knob = juce::Rectangle<float> (11.0f, 11.0f).withCentre ({ at, cy });
+        g.setColour (slider.isEnabled() ? colours::textPrimary : colours::textMuted);
+        g.fillEllipse (knob);
+        if (slider.hasKeyboardFocus (true))
+        {
+            g.setColour (accent.withAlpha (0.7f));
+            g.drawEllipse (knob.expanded (3.0f), 1.0f);
+        }
+        return;
+    }
     const float trackX0 = bounds.getX() + 7.0f, trackX1 = bounds.getRight() - 7.0f;
     auto track = juce::Rectangle<float> (trackX0, cy - 2.0f, trackX1 - trackX0, 4.0f);
     g.setColour (colours::panelRaised.brighter (0.1f));
@@ -252,7 +272,7 @@ juce::Slider::SliderLayout ZygoteLookAndFeel::getSliderLayout (juce::Slider& s)
     auto r = s.getLocalBounds();
     if (s.getSliderStyle() == juce::Slider::LinearHorizontal)
     {
-        layout.sliderBounds = r.reduced (12, 0); // room for the "A" / "B" end labels
+        layout.sliderBounds = s.getProperties().contains ("slim") ? r : r.reduced (12, 0); // room for the "A" / "B" end labels
         return layout;
     }
     const int textH = juce::jlimit (14, 20, r.getHeight() / 6);

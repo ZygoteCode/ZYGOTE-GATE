@@ -33,6 +33,9 @@ struct MeterState
     std::atomic<float> chatter {}, gateThresholdDb { -50.0f }, expanderBoost {};
     std::atomic<bool> floorLearning { true };
     std::atomic<long> safetyClamps { 0 }, ceilingOvers { 0 };
+    std::atomic<bool> neuralActive { false };
+    std::atomic<float> neuralVoice {}, neuralBreath {};
+    std::array<std::atomic<float>, 32> neuralGainDb {};
 
     static void raise (std::atomic<float>& a, float v) noexcept
     {
@@ -102,6 +105,9 @@ public:
 
     /** Writes every parameter's default value (message thread). */
     void resetToDefaults();
+
+    /** True if this build carries a network for the neural gate. */
+    [[nodiscard]] bool hasNeuralModel() const noexcept { return zsca.hasNeuralModel(); }
 
     /** Restarts the integrated loudness measurement (any thread). */
     void resetLoudness() noexcept { zsca.requestLoudnessReset(); }

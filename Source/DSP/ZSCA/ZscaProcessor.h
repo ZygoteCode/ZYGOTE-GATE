@@ -8,6 +8,7 @@
 #include "DSP/Limiter/LimiterEngine.h"
 #include "DSP/Meters/Loudness.h"
 #include "DSP/Meters/Telemetry.h"
+#include "DSP/Neural/NeuralStage.h"
 #include "DSP/SignalAnalysis/SignalAnalysis.h"
 #include "DSP/SignalMemory/SignalMemory.h"
 #include "DSP/ZSCA/ZscaParameters.h"
@@ -22,6 +23,7 @@ namespace zygote::dsp
 /** ZYGOTE Signal Control Architecture - top-level processor (docs/ARCHITECTURE.md section 2,
     docs/DSP_MATHEMATICS.md). Default topology:
 
+      [neural gate, optional: a stage of its own in front of everything, with its own latency]
       input gain -> sidechain (internal or external key, HPF/LPF)
                  -> A Signal Analysis -> B Signal State Memory
                  -> C Gate + D Expander gains (dB) -> F Gain Coordination
@@ -37,8 +39,9 @@ namespace zygote::dsp
       Zero      no lookahead, sample peak, 1x: 0 samples;
       fixed     optionally the largest possible latency is always reported (the difference is a
                 pure delay at the output), so the host never has to re-align the session.
-    It changes only with the lookahead, oversampling and latency parameters (the output is muted
-    with 5 ms fades around such a change).
+    It changes only with the lookahead, oversampling and latency parameters and with the mode and the
+    latency of the neural gate (the output is muted with 5 ms fades around such a change). The latency of the
+    neural gate is added to all of them, also to the fixed one, which therefore stays what it was without it.
     Ceiling-safe output: the positive part of the output gain is applied before the limiter (the
     rest after it, compensated for the pipeline delay), so output gain can never push the output
     past the ceiling.
@@ -51,6 +54,10 @@ public:
     static constexpr int kMaxChannels = 8; // mono, stereo and surround up to 7.1
     static constexpr int kControlInterval = 16;
     static constexpr double kMaxLookaheadS = 0.010;
+
+    /** The network of the neural gate, or null. Call it before prepare(), never while audio runs. */
+    void setNeuralModel (std::shared_ptr<const NeuralModel> model) { neural.setModel (std::move (model)); }
+    [[nodiscard]] bool hasNeuralModel() const noexcept { return neural.hasModel(); }
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset() noexcept;
@@ -69,7 +76,7 @@ public:
     /** Latency the host should report for the current parameters (samples). */
     [[nodiscard]] int getLatencySamples() const noexcept { return targetLatency; }
     /** Largest latency any parameter combination can have at the prepared sample rate. */
-    [[nodiscard]] int getMaxLatencySamples() const noexcept { return maxLatency; }
+    [[nodiscard]] int getMaxLatencySamples() const noexcept { return maxLatency + (neural.hasModel() ? neural.maxLatency() : 0); }
 
     [[nodiscard]] const BlockTelemetry& getBlockTelemetry() const noexcept { return block; }
 
@@ -104,6 +111,9 @@ private:
         DelayLine deltaDelay;// delta listen: downward delta aligned to the limiter output
         DelayLine dry;       // bypass path (output latency)
         DelayLine listen;    // sidechain listen (output latency)
+        DelayLine key;       // external key, delayed by the neural gate in front of the main signal
+        DelayLine heard;     // delta listen of the neural gate: its input, delayed like its output
+        DelayLine removed;   // what it took away, aligned to the downward delta
         TruePeakEstimatorHB outputTp;
         // delta listen of the limiter: the limiter-free reference through the same band guard, so
         // the delta holds what the limiter does to the signal and not the guard's phase response
@@ -120,7 +130,8 @@ private:
         int compactVerify = 0;   // Compact TP: verification stage after the shared delay
         bool fullBandTp = false; // guard off above 44.1 kHz: full-band true-peak interpolators (more latency)
         int total = 0;           // processing latency
-        int output = 0;          // reported latency (total, or the maximum with fixed latency)
+        int neural = 0;          // latency of the neural gate, in front of everything else
+        int output = 0;          // reported latency (neural + total, or neural + the maximum with fixed latency)
         Oversampling oversampling = Oversampling::X1;
         double limiterLookaheadS = 0.0;
     };
@@ -143,6 +154,7 @@ private:
     SharedAnalysis analysis;
     SignalMemory memory;
     LimiterEngine limiter;
+    NeuralStage neural;
 
     GateEngine::Config gateCfg;
     ExpanderEngine::Config expCfg;
@@ -158,7 +170,7 @@ private:
 
     // Latency management.
     int gateLookahead = 0, limiterLatency = 0, totalLatency = 0, targetLatency = 0, compactVerify = 0;
-    int outputLatency = 0, padDelay = 0, maxLatency = 0;
+    int outputLatency = 0, padDelay = 0, maxLatency = 0, neuralLatency = 0;
     bool compact = false;
     bool fullBandTp = false;
     double fade = 1.0, fadeStep = 0.0;

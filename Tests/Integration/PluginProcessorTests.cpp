@@ -120,7 +120,7 @@ TEST_CASE ("Editor lays out and paints every view at the size limits and at 1x /
                              ZygoteGateEditor::CentreView::Engineering })
     {
         editor->setCentreView (view);
-        for (const auto& size : { juce::Point<int> (1160, 780), juce::Point<int> (1280, 860), juce::Point<int> (2560, 1720) })
+        for (const auto& size : { juce::Point<int> (1160, 780), juce::Point<int> (1280, 930), juce::Point<int> (2560, 1860) })
         {
             editor->setSize (size.x, size.y);
             editor->refreshFromProcessor();

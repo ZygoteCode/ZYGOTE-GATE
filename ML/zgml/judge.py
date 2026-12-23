@@ -136,6 +136,7 @@ class Judge:
                 quiet = es.sum(-1, keepdim=True) < 1e-6 * es.sum(-1, keepdim=True).amax(0, keepdim=True)
                 q = lambda a, c: 10 * torch.log10(a.sum((0, 2)) / c.sum((0, 2)).clamp(min=1e-20) + 1e-9)
                 has = es.sum((0, 2)) > 0
+                left, there_is = (g ** 2 * ev * quiet).sum(), (ev * quiet).sum()                       # (a batch without a pause says nothing about pauses)
                 rows.append(torch.stack([q((1 - g) ** 2 * es + g ** 2 * ev, es)[has].mean(), q(ev, es)[has].mean(), q((1 - g) ** 2 * es, es)[has].mean(),
-                                         (10 * torch.log10((g ** 2 * ev * quiet).sum() / (ev * quiet).sum().clamp(min=1e-20) + 1e-9))]))
+                                         torch.where(there_is > 0, 10 * torch.log10(left / there_is.clamp(min=1e-20) + 1e-9), torch.full_like(left, float("nan")))]))
         return total, parts.detach(), torch.stack(rows)                                                     # error after, before; voice lost; noise left in the pauses

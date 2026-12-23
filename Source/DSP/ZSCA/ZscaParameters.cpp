@@ -2,6 +2,18 @@
 
 namespace zygote::dsp
 {
+const char* neuralModeName (NeuralMode m) noexcept
+{
+    switch (m)
+    {
+        case NeuralMode::Off:    return "Off";
+        case NeuralMode::Live:   return "Live";
+        case NeuralMode::Studio: return "Studio";
+        case NeuralMode::Count:  break;
+    }
+    return "Off";
+}
+
 const char* modeName (ZscaMode m) noexcept
 {
     switch (m)

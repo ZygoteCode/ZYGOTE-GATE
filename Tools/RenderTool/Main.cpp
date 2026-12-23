@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <random>
 #include <sstream>
@@ -30,7 +31,7 @@ namespace
 {
 struct Options
 {
-    std::string in, out, proc = "zsca", telemetry, sidechain, telColumns;
+    std::string in, out, proc = "zsca", telemetry, sidechain, telColumns, neuralModel;
     std::vector<std::pair<std::string, std::string>> sets;
     int block = 512;
     bool randomBlocks = false;
@@ -43,7 +44,7 @@ void usage()
                   "zygate_render (DSP %s)\n"
                   "usage: zygate_render --in in.wav --out out.wav [--proc zsca|gate|expander|limiter-simple|limiter-lookahead]\n"
                   "                     [--set key=value ...] [--telemetry tel.npy] [--tel-columns a,b,...]\n"
-                  "                     [--sidechain key.wav] [--block N | --random-blocks SEED]\n",
+                  "                     [--neural-model net.zgn] [--sidechain key.wav] [--block N | --random-blocks SEED]\n",
                   dsp::DspInfo::versionString());
 }
 
@@ -59,6 +60,7 @@ bool parse (int argc, char** argv, Options& o)
         else if (a == "--telemetry") o.telemetry = next();
         else if (a == "--tel-columns") o.telColumns = next();
         else if (a == "--sidechain") o.sidechain = next();
+        else if (a == "--neural-model") o.neuralModel = next();
         else if (a == "--block") o.block = std::max (1, std::atoi (next().c_str()));
         else if (a == "--random-blocks") { o.randomBlocks = true; o.seed = (unsigned) std::strtoul (next().c_str(), nullptr, 10); }
         else if (a == "--set")
@@ -113,7 +115,9 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         { "exp.floorOffset", &p.expander.floorOffsetDb }, { "exp.adaptiveRelease", &p.expander.adaptiveRelease },
         { "lim.input", &p.limiter.inputDb }, { "lim.threshold", &p.limiter.thresholdDb }, { "lim.ceiling", &p.limiter.ceilingDb },
         { "lim.release", &p.limiter.releaseMs }, { "lim.lookahead", &p.limiter.lookaheadMs }, { "lim.softClip", &p.limiter.softClip },
-        { "lim.transient", &p.limiter.transient }, { "lim.link", &p.limiter.link } };
+        { "lim.transient", &p.limiter.transient }, { "lim.link", &p.limiter.link },
+        { "neural.range", &p.neural.rangeDb }, { "neural.sensitivity", &p.neural.sensitivityDb },
+        { "neural.underVoice", &p.neural.underVoice }, { "neural.breath", &p.neural.breath } };
     const std::map<std::string, bool*> flags {
         { "bypass", &p.bypass }, { "listen", &p.sidechainListen }, { "gate.on", &p.gate.enabled },
         { "exp.on", &p.expander.enabled }, { "lim.on", &p.limiter.enabled }, { "lim.truePeak", &p.limiter.truePeak },
@@ -142,6 +146,9 @@ bool configureZsca (const Options& o, dsp::ZscaParameters& p, std::string& error
         else if (k == "exp.mode") ok = parseChoice (v, ExpanderMode::Count, expanderModeName, p.expander.direction);
         else if (k == "gate.function") ok = parseChoice (v, GateFunction::Count, gateFunctionName, p.gate.function);
         else if (k == "gate.thresholdMode") ok = parseChoice (v, ThresholdMode::Count, thresholdModeName, p.gate.thresholdMode);
+        else if (k == "neural.mode") ok = parseChoice (v, NeuralMode::Count, neuralModeName, p.neural.mode);
+        else if (k == "neural.lookahead") p.neural.lookahead = std::atoi (v.c_str());
+        else if (k == "neural.quality") p.neural.quality = std::atoi (v.c_str());
         else { error = "unknown ZSCA setting " + k; return false; }
         if (! ok) { error = "bad value for " + k + ": " + v; return false; }
     }
@@ -218,6 +225,15 @@ int main (int argc, char** argv)
         if (! configureZsca (o, params, error))
             return fail (error);
         dsp::ZscaProcessor zsca;
+        if (! o.neuralModel.empty())
+        {
+            std::ifstream file (o.neuralModel, std::ios::binary);
+            const std::vector<char> bytes { std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>() };
+            auto model = dsp::NeuralModel::read (bytes.data(), bytes.size(), error);
+            if (model == nullptr)
+                return fail (o.neuralModel + ": " + error);
+            zsca.setNeuralModel (std::move (model));
+        }
         zsca.setParameters (params);
         zsca.prepare (audio.sampleRate, 4096, numCh);
         // Telemetry: all columns, or only those named by --tel-columns (long renders stay small).

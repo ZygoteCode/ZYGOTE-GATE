@@ -78,6 +78,14 @@ namespace id
     inline constexpr const char* limLink         = "limLink";
     inline constexpr const char* limTpGuard      = "limTpGuard";
     inline constexpr const char* limReleaseStyle = "limReleaseStyle";
+    // Neural gate (v0.4)
+    inline constexpr const char* neuralMode    = "neuralMode";
+    inline constexpr const char* neuralLook    = "neuralLook";
+    inline constexpr const char* neuralQuality = "neuralQuality";
+    inline constexpr const char* neuralRange   = "neuralRange";
+    inline constexpr const char* neuralSens    = "neuralSens";
+    inline constexpr const char* neuralUnder   = "neuralUnder";
+    inline constexpr const char* neuralBreath  = "neuralBreath";
 } // namespace id
 
 /** Index of every parameter in the reader (same order as kAllIds). */
@@ -91,6 +99,7 @@ enum class P : int
     expFloorOffset, expAdaptiveRelease, expMode,
     limOn, limInput, limThreshold, limCeiling, limRelease, limLookahead, limTruePeak, limOversampling, limSoftClip,
     limTransient, limLink, limTpGuard, limReleaseStyle,
+    neuralMode, neuralLook, neuralQuality, neuralRange, neuralSens, neuralUnder, neuralBreath,
     count
 };
 
@@ -107,7 +116,8 @@ inline constexpr std::array<const char*, kNumParameters> kAllIds {
     id::expOn, id::expThreshold, id::expRatio, id::expKnee, id::expAttack, id::expRelease, id::expRange,
     id::expDetector, id::expCharacter, id::expFloorOffset, id::expAdaptiveRelease, id::expMode,
     id::limOn, id::limInput, id::limThreshold, id::limCeiling, id::limRelease, id::limLookahead, id::limTruePeak,
-    id::limOversampling, id::limSoftClip, id::limTransient, id::limLink, id::limTpGuard, id::limReleaseStyle
+    id::limOversampling, id::limSoftClip, id::limTransient, id::limLink, id::limTpGuard, id::limReleaseStyle,
+    id::neuralMode, id::neuralLook, id::neuralQuality, id::neuralRange, id::neuralSens, id::neuralUnder, id::neuralBreath
 };
 
 /** Version of the saved state layout (stored as an attribute; used to migrate old sessions). */
@@ -118,12 +128,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 /** Parameters that describe the session, the workflow or monitoring rather than a sound, and are
     therefore never stored in or recalled from presets: bypass, sidechain source (routing), sidechain
     listen, delta listen, loudness-matched bypass and the latency settings (a preset must never
-    change the session's latency). */
+    change the session's latency; the mode of the neural gate is one of them, its other controls are not). */
 inline bool isExcludedFromPresets (const juce::String& parameterId)
 {
     return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen
            || parameterId == id::latencyMode || parameterId == id::fixedLatency || parameterId == id::deltaListen
-           || parameterId == id::loudnessMatch;
+           || parameterId == id::loudnessMatch || parameterId == id::neuralMode || parameterId == id::neuralLook || parameterId == id::neuralQuality;
 }
 
 /** Writes the user-parameter values suggested by a mode (dsp::modeDefaults) into the state, as

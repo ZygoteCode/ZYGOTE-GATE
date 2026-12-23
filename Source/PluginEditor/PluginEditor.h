@@ -4,6 +4,7 @@
 
 #include "UI/Controls.h"
 #include "UI/Meters.h"
+#include "UI/NeuralStrip.h"
 #include "UI/PresetBar.h"
 #include "UI/Views.h"
 #include "UI/ZygoteLookAndFeel.h"
@@ -15,8 +16,8 @@ class ZygoteGateProcessor;
 /** ZYGOTE GATE editor (visual language of ZYGOTE COMP): header with preset browser, undo/redo,
     A/B comparison and bypass; mode row with AUTO, loudness-matched bypass and delta listen;
     input / gain-reduction / output / loudness meters; a centre view with three tabs (history with
-    draggable thresholds, zoom and freeze; transfer curves; engineering measurements); three module
-    panels (GATE, EXPANDER, LIMITER) with their enable switches; a collapsible two-row advanced
+    draggable thresholds, zoom and freeze; transfer curves; engineering measurements); the strip of the
+    neural gate; three module panels (GATE, EXPANDER, LIMITER) with their enable switches; a collapsible two-row advanced
     strip. Reads meters lock-free at 50 Hz, scales with the window, supports keyboard navigation
     (Tab, arrows on controls, Ctrl+Z / Ctrl+Y) and a colour-blind-safe palette. */
 class ZygoteGateEditor final : public juce::AudioProcessorEditor, private juce::Timer
@@ -67,6 +68,7 @@ private:
     ui::MeasurementPanel measurementPanel;
     ui::EngineStatus engineStatus;
 
+    ui::NeuralStrip neuralStrip;
     ui::ModulePanel gatePanel, expanderPanel, limiterPanel;
     ui::Knob gateThreshold, gateRange, gateAttack, gateHold, gateRelease, gateHysteresis, gatePreserve, gateBreath, gateOffset, gateVoice;
     ui::ChoiceBox gateFunction, gateThreshMode;

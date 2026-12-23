@@ -49,6 +49,18 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | AVX con scelta automatica | Fatto, bit-identico a SSE2; la riduzione di CPU viene dalle ottimizzazioni misurate |
 | Confronto misurato con i concorrenti | Fatto (FabFilter, iZotope, Sonible, IK, Accentize; Waves non ospitabile) |
 
+## v0.4 (in corso: gate neurale facoltativo)
+| Voce | Stato |
+|---|---|
+| Ricerca: latenza e qualità, reti efficienti, addestramento veloce, perdite, dati, concorrenti | Fatto (fonti in `NEURAL_DESIGN.md`) |
+| Formulazione: la rete regola le soglie di un banco di gate logistici | Fatto |
+| Addestramento: kernel CUDA propri, blocco con gradiente a mano, scene sulla scheda, trainer a tempo fisso | Fatto e verificato, **nessuna rete addestrata** |
+| Motore C++ (SSE2/AVX, 44,1-192 kHz) | Fatto: uguale al codice di addestramento entro 2·10⁻⁷ |
+| Integrazione nel processore, 7 parametri, striscia NEURAL | Fatto: spenta, 504 render su 504 identici alla v0.3.0 |
+| Addestramento sulla scheda grafica | **Attende il consenso del proprietario** |
+| Valutazione su materiale mai sentito e contro i prodotti installati | Dopo l'addestramento |
+| Preset neurali, manuale, release | Dopo la valutazione |
+
 ## Aperti dopo v0.3.0
 - Waves: verificare in una DAW (la shell richiede WMIC.exe).
 - IMD: Sonible pure:limit misura −110 dB contro −99 dB (inudibili entrambi).

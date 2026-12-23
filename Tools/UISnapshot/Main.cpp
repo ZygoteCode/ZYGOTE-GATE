@@ -20,7 +20,7 @@ int main (int argc, char** argv)
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
     const int width = argc >= 4 ? std::atoi (argv[2]) : 1280;
-    const int height = argc >= 4 ? std::atoi (argv[3]) : 860;
+    const int height = argc >= 4 ? std::atoi (argv[3]) : 930;
     juce::String pageName = argc >= 5 ? juce::String (argv[4]) : juce::String ("main");
     const float scale = argc >= 6 ? (float) std::atof (argv[5]) : 1.0f;
     const bool colourBlind = pageName.endsWith ("-cb");
@@ -32,6 +32,8 @@ int main (int argc, char** argv)
     if (auto* mode = processor.getValueTreeState().getParameter (zygote::params::id::mode))
         mode->setValueNotifyingHost (mode->convertTo0to1 ((float) zygote::dsp::ZscaMode::Podcast));
     zygote::params::applyModeDefaults (processor.getValueTreeState(), zygote::dsp::ZscaMode::Podcast);
+    if (auto* neural = processor.getValueTreeState().getParameter (zygote::params::id::neuralMode); neural != nullptr && processor.hasNeuralModel())
+        neural->setValueNotifyingHost (neural->convertTo0to1 ((float) zygote::dsp::NeuralMode::Live));
     const double fs = 48000.0;
     const int block = 480; // 10 ms
     processor.setPlayConfigDetails (2, 2, fs, block);

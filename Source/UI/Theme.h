@@ -5,7 +5,7 @@
 namespace zygote::ui
 {
 /** Visual identity shared with ZYGOTE COMP: dark graphite, restrained metal, one accent colour per
-    ZSCA module (gate cyan, expander violet, limiter amber, floor green, tail yellow).
+    ZSCA module (gate cyan, expander violet, limiter amber, floor green, tail yellow, neural gate pink).
     Text colours keep at least ~7:1 contrast against the panels (WCAG AAA for body text).
     The module and meter colours can be switched to a colour-blind-safe palette (Okabe & Ito,
     "Color Universal Design", 2002, lightened for the dark background): applyPalette(). The values
@@ -27,6 +27,7 @@ namespace colours
     inline juce::Colour limiter      { 0xfff0aa3c };
     inline juce::Colour floorTrack   { 0xff5fd394 };
     inline juce::Colour tail         { 0xfff2d65e };
+    inline juce::Colour neural       { 0xfff086b0 };
     inline juce::Colour warning      { 0xffe8615a };
     inline juce::Colour meterLow     { 0xff4fbf8a };
     inline juce::Colour meterMid     { 0xffe2c24f };
@@ -41,6 +42,7 @@ enum class Role
     Limiter,
     Floor,
     Tail,
+    Neural,
     Neutral
 };
 
@@ -53,6 +55,7 @@ inline juce::Colour colourOf (Role r)
         case Role::Limiter:  return colours::limiter;
         case Role::Floor:    return colours::floorTrack;
         case Role::Tail:     return colours::tail;
+        case Role::Neural:   return colours::neural;
         case Role::Neutral:  break;
     }
     return colours::metalLight;
@@ -79,6 +82,7 @@ inline void applyPalette (bool colourBlind)
         limiter = juce::Colour (0xffe69f00);
         floorTrack = juce::Colour (0xff2ab38a);
         tail = juce::Colour (0xfff0e442);
+        neural = juce::Colour (0xff8f9cf2); // a light blue-violet: next to sky blue and reddish purple it differs in lightness and hue
         warning = juce::Colour (0xffe0702a);
         meterLow = juce::Colour (0xff4a9ad8);
         meterMid = juce::Colour (0xfff0e442);
@@ -91,6 +95,7 @@ inline void applyPalette (bool colourBlind)
         limiter = juce::Colour (0xfff0aa3c);
         floorTrack = juce::Colour (0xff5fd394);
         tail = juce::Colour (0xfff2d65e);
+        neural = juce::Colour (0xfff086b0);
         warning = juce::Colour (0xffe8615a);
         meterLow = juce::Colour (0xff4fbf8a);
         meterMid = juce::Colour (0xffe2c24f);

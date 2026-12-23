@@ -3,27 +3,11 @@
 #include "DSP/Core/DelayLine.h"
 #include "DSP/Neural/NeuralStudio.h"
 #include "DSP/Neural/ShapeFilter.h"
+#include "DSP/ZSCA/ZscaParameters.h"
 
 namespace zygote::dsp
 {
-enum class NeuralMode : int
-{
-    Off = 0, // the network does not run and the samples pass untouched
-    Live,    // zero to 10.7 ms: gates of 32 bands behind a minimum-phase filter
-    Studio,  // 42.7 or 85.3 ms: a gate for every line
-    Count
-};
-
-struct NeuralSettings
-{
-    NeuralMode mode = NeuralMode::Off;
-    int lookahead = 0;            // LIVE: 0..3 = 0, 2.7, 5.3, 10.7 ms
-    int quality = 0;              // STUDIO: 0 = 42.7 ms, 1 = 85.3 ms
-    double rangeDb = 24.0;        // attenuation of a closed gate
-    double sensitivityDb = 0.0;   // > 0: the gates open more easily (moves every threshold by so many decibels)
-    double underVoice = 1.0;      // 1: noise is reduced also while somebody speaks; 0: only in the pauses
-    double breath = 1.0;          // 1: breaths belong to the voice; 0: they are attenuated by the range
-};
+using NeuralSettings = NeuralParameters;
 
 /** The neural gate in front of the gate, the expander and the limiter: a stage of its own with its own latency (docs/NEURAL_DESIGN.md).
 

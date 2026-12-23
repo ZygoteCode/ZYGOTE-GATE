@@ -158,6 +158,16 @@ enum class DeltaListen : std::uint8_t
     Count
 };
 
+/** The neural gate in front of the other modules (docs/NEURAL_DESIGN.md); without an installed model it stays off. */
+enum class NeuralMode : std::uint8_t
+{
+    Off = 0, // the network does not run, every sample passes untouched
+    Live,    // gates of 32 bands behind a minimum-phase filter: no latency, or up to 10.7 ms of look-ahead
+    Studio,  // a gate for every spectral line: 42.7 or 85.3 ms
+    Count
+};
+
+const char* neuralModeName (NeuralMode) noexcept;
 const char* modeName (ZscaMode) noexcept;
 const char* detectorName (DetectorMode) noexcept;
 const char* expanderCharacterName (ExpanderCharacter) noexcept;
@@ -227,6 +237,17 @@ struct LimiterParameters
     ReleaseStyle releaseStyle = ReleaseStyle::Mode;
 };
 
+struct NeuralParameters
+{
+    NeuralMode mode      = NeuralMode::Off;
+    int lookahead        = 0;     // LIVE: 0..3 = 0, 2.7, 5.3, 10.7 ms
+    int quality          = 0;     // STUDIO: 0 = 42.7 ms, 1 = 85.3 ms
+    double rangeDb       = 18.0;  // attenuation of a closed gate
+    double sensitivityDb = 0.0;   // > 0: the gates open more easily (moves every threshold by so many decibels)
+    double underVoice    = 1.0;   // 1: noise is reduced also while somebody speaks; 0: only in the pauses
+    double breath        = 1.0;   // 1: breaths belong to the voice; 0: they are attenuated by the range
+};
+
 struct ZscaParameters
 {
     ZscaMode mode               = ZscaMode::VocalCleanup;
@@ -255,6 +276,7 @@ struct ZscaParameters
     GateParameters gate;
     ExpanderParameters expander;
     LimiterParameters limiter;
+    NeuralParameters neural;
 
     /** Measurement switches (offline renderer only, never exposed in the plugin): they turn new
         detectors off so that their effect can be measured against the previous behaviour. */

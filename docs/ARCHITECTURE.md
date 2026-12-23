@@ -20,6 +20,7 @@
 | E Limiter Engine | `DSP/Limiter/LimiterEngine.*` | soft clip sovracampionato con ADAA, band guard con banda della catena true peak per frequenza di campionamento, detection sample/true peak, due percorsi d'attacco sicuri, hold di release e stili, release a due stadi, verifica true peak con riuso della stima, topologie Standard e Compact (sample o true peak, verifica dopo i guadagni downward), conversioni in cache, clamp contato |
 | F Gain Coordination | `DSP/ZSCA/ZscaProcessor.cpp` | combinazione coordinata o seriale, boost upward, M/S, uscita sicura, topologie di latenza (Standard, Compact, Compact TP, Zero, fissa), commutatori senza click, neutralità esatta |
 | G Verifica e metering | `DSP/ZSCA/ZscaProcessor.cpp`, `DSP/Meters/Telemetry.h`, `DSP/Meters/Loudness.h` | true peak d'uscita (solo mentre l'editor è aperto), conteggio superamenti, loudness BS.1770, bypass a loudness allineata, delta listen (riferimento del limiter attraverso la band guard), telemetria per campione e per blocco |
+| N Gate neurale (v0.4, facoltativo) | `DSP/Neural/*` | stadio davanti a tutti gli altri, con latenza propria: front-end, tronco, 32 gate con filtro a fase minima (LIVE), gate per riga (STUDIO), presenza di voce e respiro; spento o senza modello non esegue nulla ([NEURAL_DESIGN](NEURAL_DESIGN.md)) |
 | Strategie dei modi | `DSP/ZSCA/ZscaStrategy.*` | costanti interne per modo, stili di release, impostazioni suggerite |
 | Primitive | `DSP/Core/*`, `DSP/Filters/*` | ritardi, massimo mobile (con percorso rapido), HoldAverage, filtri SVF (campana per la key EQ), Chebyshev II (ritardo di gruppo in continua), FIR Kaiser polifase (double e float SSE2/AVX), cascate halfband, stimatori true peak (con raffinamento saltato dove non serve) |
 | Dispatch SIMD | `DSP/Core/Simd.*`, `DSP/Core/SimdAvx.cpp` | rilevamento AVX (CPUID + XGETBV) all'avvio, kernel AVX in un'unica unità compilata con `/arch:AVX` (senza FMA) con la stessa disposizione delle corsie e lo stesso ordine delle operazioni dei kernel SSE2: risultati bit-identici su ogni CPU; `ZYGOTE_NO_AVX=1` forza SSE2 |
@@ -35,9 +36,9 @@ Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
   chattering e stato del floor), latenza riportata dal message thread (timer 4 Hz), undo/redo (`UndoManager`
   sull'albero dei parametri), confronto A/B con morphing (slot A e B intatti durante il morph), reset ai default,
   azzeramento del loudness integrato, target di loudness salvato con la sessione.
-- `Parameters/ParameterLayout.*` — 63 parametri con ID stabili (mai rinominare; v0.3: `gateVoice`), formattazione dei valori,
+- `Parameters/ParameterLayout.*` — 69 parametri con ID stabili (mai rinominare; v0.3: `gateVoice`, v0.4: `neural*`), formattazione dei valori,
   `applyModeDefaults`, esclusioni dai preset (bypass, sorgente sidechain, listen, delta listen, bypass a loudness
-  allineata, modalità di latenza e latenza fissa: un preset non deve mai cambiare la latenza della sessione).
+  allineata, modalità di latenza, latenza fissa, modalità e latenze del gate neurale: un preset non deve mai cambiare la latenza della sessione).
 - `Presets/PresetManager.*` — preset JSON versionati (`zygote-gate-preset` v1), di fabbrica incorporati nel binario,
   utente in `Documenti/ZYGOTE GATE/Presets/User`, preferiti, ricerca, operazioni utente (i preset di fabbrica non
   possono essere sovrascritti, rinominati o cancellati; la cancellazione usa il cestino), bundle `.zgbundle`
@@ -45,7 +46,7 @@ Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
 - `Utilities/AutoController.*` — modalità AUTO (message thread, 2 Hz): statistiche pubblicate dal DSP,
   raccomandazioni, isteresi, confidenza, override manuale.
 - `PluginEditor/`, `UI/` — interfaccia nello stile grafico di ZYGOTE COMP (stessi colori, knob, meter, preset bar),
-  ridimensionabile (1160×780 - 2560×1720, base 1280×860); vista centrale a schede (storico con soglie trascinabili,
+  ridimensionabile (1160×780 - 2560×1860, base 1280×930); striscia del gate neurale (`UI/NeuralStrip.*`); vista centrale a schede (storico con soglie trascinabili,
   zoom e freeze; curve di trasferimento; misure), misuratore LUFS, palette per daltonici a ruoli di colore
   (preferenza condivisa in `Documenti/ZYGOTE GATE/settings.xml`), navigazione da tastiera; legge i meter a 50 Hz.
 
