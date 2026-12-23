@@ -140,12 +140,15 @@ class Averages:
 
     @classmethod
     def blend(cls, times, gamma, at=None):
-        """Coefficients (snapshots x averages) that come closest to an average with this gamma that ends at step `at`."""
-        t = torch.tensor([float(x) for x in times for _ in cls.GAMMAS], dtype=torch.float64)
+        """Coefficients (snapshots x averages) that come closest to an average with this gamma that ends at step `at`. They add up to one, however
+        few the snapshots are: weights that never moved come out unchanged."""
+        end = float(at or times[-1])
+        t = torch.tensor([float(x) / end for x in times for _ in cls.GAMMAS], dtype=torch.float64)
         g = torch.tensor([y for _ in times for y in cls.GAMMAS], dtype=torch.float64)
-        end, want = torch.tensor(float(at or times[-1]), dtype=torch.float64), torch.tensor(float(gamma), dtype=torch.float64)
-        A = cls._dot(t[:, None], g[:, None], t[None], g[None])
-        return torch.linalg.lstsq(A, cls._dot(t, g, end, want)[:, None], driver="gelsd").solution[:, 0].reshape(len(times), len(cls.GAMMAS))
+        n, one, want = len(t), torch.ones((), dtype=torch.float64), torch.tensor(float(gamma), dtype=torch.float64)
+        K, r = torch.zeros(n + 1, n + 1, dtype=torch.float64), torch.ones(n + 1, 1, dtype=torch.float64)
+        K[:n, :n], K[:n, n], K[n, :n], r[:n, 0] = cls._dot(t[:, None], g[:, None], t[None], g[None]), 1.0, 1.0, cls._dot(t, g, one, want)
+        return torch.linalg.lstsq(K, r, driver="gelsd").solution[:n, 0].reshape(len(times), len(cls.GAMMAS))
 
     def state_dict(self):
         return {"sums": self.sums, "at": self.at, "shots": self.shots}

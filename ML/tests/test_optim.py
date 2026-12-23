@@ -77,5 +77,7 @@ for reach in (0.03, 0.06, 0.15):
     c = Averages.blend([s[0] for s in a.shots], g)
     got = float(sum(c[i, j] * v[j].double()[0] for i, (_, v) in enumerate(a.shots) for j in range(2)))
     check(f"average that reaches back {100 * reach:.0f} %: {got:.4f}, directly {want:.4f}", abs(got - want) < 0.02 * float(path.std()) + 2e-3)
+few = [float((Averages.blend(times, gamma_of(r)).sum() - 1).abs()) for times in ([25, 25], [10, 20], [600]) for r in (0.02, 0.05, 0.14)]
+check(f"weights that never moved stay what they are, however few the snapshots (largest error {max(few):.0e})", max(few) < 1e-9)
 print("the optimizer is sound" if good else "THE OPTIMIZER IS WRONG")
 sys.exit(0 if good else 1)

@@ -306,7 +306,7 @@ class Trainer:
                 shot = self.progress()
             sums += torch.nan_to_num(loss.detach(), nan=1e3, posinf=1e3)
             n, audio = n + 1, audio + batch * seconds
-            if self.step % 25 and self.progress() < 1:
+            if self.step % 10 and self.progress() < 1:                                          # (with --minutes the progress moves only here)
                 continue
             torch.cuda.synchronize()
             now = time.time()
@@ -316,7 +316,7 @@ class Trainer:
             tick = time.time()
             stop = (RUNS / "stop").exists()
             broken = float(sums) / n > 100 or int(self.opt.skipped) > 20 + 0.02 * self.step or int(self.opt.crooked) > 20 + 0.02 * self.step
-            if tick - checked < 60 * a.every and not stop and not broken:
+            if (tick - checked < 60 * a.every or self.progress() >= 1) and not stop and not broken:          # (at the end finish() makes the checks)
                 continue
             t, p, least, m = self.check(self.show(self.mean.sums[0]))
             star = t < self.best
