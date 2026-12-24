@@ -291,3 +291,19 @@ ZYGOTE REPAIR ha scoperto a training finito che la sua rete, addestrata a 48 kHz
 - `run_neural_exam.py --rate 44100` ripete l'esame in una sessione a 44,1 kHz: lo scarto dai 48 kHz si misurerà con la prima rete addestrata.
 - L'altro avviso di REPAIR (un tasso di apprendimento pieno rovina una rete che parte da pesi già buoni) non riguarda GATE: si parte da zero con una salita dal 5 %, e una corsa interrotta riprende rete,
   ottimizzatore e punto del programma.
+
+### Le prove: regole di scelta, scritte prima dei risultati (24 dicembre, 21:14)
+
+Otto corse da circa 600 passi, un solo seme. Ogni effetto è la media di quattro corse contro quattro; la colonna `chance` non appartiene a nessuna domanda e dice quanto pesa il caso. Con un solo valore di
+confronto nessun effetto si può dire dimostrato: le regole servono a non scegliere guardando i numeri.
+
+| Domanda | Regola |
+|---|---|
+| Voto (`check`) | La stessa somma, con gli stessi pesi, per ogni corsa. Un effetto più piccolo di `chance` vale come un pareggio. |
+| `volume`, `near` | Restano, salvo che peggiorino il voto più di `chance`. In pareggio restano: costano poco al plug-in, e una corsa breve sottovaluta ciò che aggiunge capacità. |
+| `early` | Resta solo se migliora il voto più di `chance`: aiuta soprattutto la partenza, che in una corsa breve pesa troppo. |
+| `late` | Alleggerisce i picchi di calcolo ma invecchia le soglie di 2,7 ms. Entra solo se il voto e gli inizi di frase in LIVE peggiorano meno di `chance`. |
+| `loud` | Il voto la svantaggia per costruzione. Entra solo se in LIVE 2,7 ms e in STUDIO toglie almeno 1 dB in più di rumore, nelle pause o sotto la voce, senza tagliare più voce (al massimo 0,5 punti). |
+| `fast` | Il tasso con il voto migliore. In pareggio la media geometrica dei due (0,053): se due tassi valgono uguale, il migliore sta in mezzo. |
+| Larghezza | A pari tempo; in pareggio 128 canali, perché una corsa breve favorisce la rete piccola. |
+| Durata | Dai voti a 600 e a circa 1380 passi della stessa ricetta si ricava quanto rende ogni raddoppio del tempo. |
