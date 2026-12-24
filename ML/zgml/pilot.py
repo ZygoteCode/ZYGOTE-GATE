@@ -1,7 +1,8 @@
 """One round of short trial runs that decides the settings of the long one.      (run inside ML/)
 
     python -m zgml.pilot --wait 900 speed parts    one after the other, as soon as nobody else computes on the card
-    python -m zgml.pilot --wait 900 size           after CHOSEN holds what `parts` has decided
+    python -m zgml.pilot --wait 900 rate           after CHOSEN holds what `parts` has decided
+    python -m zgml.pilot --wait 900 size           after CHOSEN holds the best rate, too
     python -m zgml.pilot --show                    the tables again
     python -m zgml.pilot --exam "pilot 64" ...     how much does a network help? These, in the engine of the plug-in, on a third of the exam,
                                                    beside our gate without a network and the best that perfect gains could do
@@ -14,6 +15,8 @@ networks of the trials are thrown away.
   parts    8 runs answer six questions at once: is each of five new parts worth its place, and does it learn better at a high or at a low rate?
            (a 2^(6-3) plan: every answer is the mean of four runs against the other four). The seventh column of the plan belongs to no question:
            its "effect" is nothing but chance and pairs of switches, and shows how much to believe
+  rate     the recipe that has won, with the lower rate of `parts` and with half of it: the lower one had won by far, and a best value at the edge of
+           what was tried is no answer
   size     64 and 128 channels at equal TIME. A small network has the advantage in a short run: a tie speaks for the large one. Both are kept
            for the exam
 
@@ -59,10 +62,11 @@ def plan():
 SERIES = {
     "speed": {},
     "parts": {(" + ".join(on) or "none"): dict(switched(on), minutes_like=3.5) for on in plan()},
+    "rate": {f"{t:g}": dict(turn=t, rate=t / 10, minutes_like=3.5) for t in (0.035, 0.0175)},
     "size": {f"{c}": dict(channels=c, batch=b, minutes_like=8.0, keep=True) for c, b in ((64, 8), (128, 6))},
 }
 SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "128,3,2,6,2")                                             # channels, blocks, blocks of STUDIO, scenes per step, lean
-CHOSEN = {}                                                                                      # what `parts` has decided, for the size and for the long run
+CHOSEN = dict(steps=600, turn=0.035, rate=0.0035, no_volume=True, no_early=True)                 # what the trials have decided (docs/DEVELOPMENT_LOG.md), for the later ones and for the long run
 RESULTS = T.RUNS / "pilots.json"
 
 
@@ -121,7 +125,7 @@ def show():
 def one(key, resume=False):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(T.MEMORY)
-    change = {**(CHOSEN if name == "size" else {}), **SERIES[name][k]}
+    change = {**(CHOSEN if name in ("rate", "size") else {}), **SERIES[name][k]}
     like, kept = change.pop("minutes_like"), change.pop("keep", False)
     a = {**BASE, **change}
     of = a["channels"], a["blocks"], a["studio"], a["batch"]

@@ -307,3 +307,23 @@ confronto nessun effetto si può dire dimostrato: le regole servono a non scegli
 | `fast` | Il tasso con il voto migliore. In pareggio la media geometrica dei due (0,053): se due tassi valgono uguale, il migliore sta in mezzo. |
 | Larghezza | A pari tempo; in pareggio 128 canali, perché una corsa breve favorisce la rete piccola. |
 | Durata | Dai voti a 600 e a circa 1380 passi della stessa ricetta si ricava quanto rende ogni raddoppio del tempo. |
+
+### Le otto prove brevi: che cosa hanno deciso (24 dicembre, 21:12-21:45)
+
+600 passi, 3,5 minuti di apprendimento ciascuna, scheda libera, nessuna interruzione. Prima dell'addestramento il voto era 1,57-1,60; dopo sta fra 0,689 e 0,736, cioè il 57-60 % della strada verso le migliori
+probabilità possibili per i gate, il 60-66 % per STUDIO e per le righe.
+
+| Parte | Effetto sul voto (meno è meglio) | In volte il caso | LIVE 2,7 ms: pause / sotto la voce / voce tagliata / inizi | Decisione |
+|---|---|---|---|---|
+| `volume` | +0,0099 | 2,5 | 0,0 dB / −0,1 dB / +0,5 punti / 0,0 dB | **fuori**: peggiora, e pesa 82.000 numeri |
+| `near` | −0,0027 | 0,7 | +0,5 / 0,0 / 0,0 / 0,0 | resta (pareggio) |
+| `early` | +0,0038 | 1,0 | +0,3 / 0,0 / −0,3 / +0,1 | **fuori**: nessun guadagno |
+| `late` | +0,0048 | 1,2 | +0,8 / +0,3 / 0,0 / −0,4 | **fuori**: inizi di frase più rovinati, voto peggiore |
+| `loud` | −0,0001 | 0,0 | −0,9 / −0,2 / +0,2 / −0,2 | **fuori**: non arriva a 1 dB |
+| `fast` (0,08 contro 0,035) | +0,0280 | 7,1 | −1,6 / −0,7 / **+2,0** / −0,1 | tasso basso |
+| `chance` | +0,0040 | 1 | +0,1 / 0,0 / +0,3 / +0,1 | misura del caso |
+
+- La risposta più forte è il tasso: quello alto toglie più rumore ma taglia due punti di voce in più. Il migliore dei due sta però al bordo di ciò che è stato provato, e un ottimo al bordo non è una risposta: serie
+  `rate`, la ricetta scelta con 0,035 e con la metà.
+- Il taglio medio del canto (circa 10 %) viene da una scena sola su nove, con un rumore costante 3 dB sotto la voce: lì è del 55 %; nelle altre otto fra 0 e 7 %. Grida e risate: tre scene su cinque oltre il 20 %. Sono i due
+  punti da guardare nelle reti più lunghe.
