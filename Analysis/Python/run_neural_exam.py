@@ -5,7 +5,10 @@
 
 Every preset for noisy voices is rendered with the limiter off; the threshold is what the preset does by itself (relative to the noise floor it finds).
 Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`. --quick: only the scenes of exam.QUICK (score with --quick).
---rate 44100: the same scenes in a session of 44.1 kHz (converted to it, and the result back); the name of the output ends with the rate."""
+Three questions that scenes of 17 s at one level do not answer; the name of the output ends with the answer's condition:
+--rate 44100    the same scenes in a session of 44.1 kHz (converted to it, and the result back)
+--gain -30      the same scenes so many dB louder or softer (undone in the output)
+--joined        all scenes one after the other in a single recording: does a long session wear the network out?"""
 from __future__ import annotations
 
 import argparse
@@ -36,6 +39,8 @@ def main():
     p.add_argument("--quick", action="store_true")
     p.add_argument("--only", nargs="*", default=list(NEURAL), help="modes of the network: " + ", ".join(NEURAL))
     p.add_argument("--rate", type=int, default=FS, help="sample rate of the session")
+    p.add_argument("--gain", type=float, default=0.0, help="dB")
+    p.add_argument("--joined", action="store_true")
     a = p.parse_args()
     if a.model:
         jobs = {f"net_{a.model.stem}_{k}": {**ALONE, **s} for k, s in NEURAL.items() if k in a.only}
@@ -45,17 +50,24 @@ def main():
     x = np.load(EXAM / "mix.npy", mmap_mode="r")
     g = np.gcd(a.rate, FS)
     converted = lambda v, up, down: resample_poly(v, up, down).astype(np.float32) if up != down else v
-    if a.rate != FS:
-        jobs = {f"{name}_{a.rate}": s for name, s in jobs.items()}
+    ending = (f"_{a.rate}" if a.rate != FS else "") + (f"_{a.gain:+g}dB" if a.gain else "") + ("_joined" if a.joined else "")
+    scenes, louder = QUICK if a.quick else list(range(len(x))), 10 ** (a.gain / 20)
     for name, settings in jobs.items():
-        out = np.lib.format.open_memmap(EXAM / "out" / f"{name}.npy", "w+", np.float32, x.shape)
+        out = np.lib.format.open_memmap(EXAM / "out" / f"{name + ending}.npy", "w+", np.float32, x.shape)
+
+        def heard(v):
+            """What the plug-in makes of the sound v (48 kHz) in such a session."""
+            y = render.render("zsca", converted(v * np.float32(louder), a.rate // g, FS // g)[None], a.rate, settings, columns=["gate_gain"], neural_model=a.model).output[0]
+            return converted(y, FS // g, a.rate // g)[: len(v)] / np.float32(louder)
 
         def one(i):
-            y = render.render("zsca", converted(np.array(x[i]), a.rate // g, FS // g)[None], a.rate, settings, columns=["gate_gain"], neural_model=a.model).output[0]
-            out[i] = converted(y, FS // g, a.rate // g)[: x.shape[1]]
-        with ThreadPoolExecutor(3) as pool:
-            list(pool.map(one, QUICK if a.quick else range(len(x))))
-        print(name, "done", flush=True)
+            out[i] = heard(np.array(x[i]))
+        if a.joined:
+            out[scenes] = heard(np.concatenate([x[i] for i in scenes])).reshape(len(scenes), -1)
+        else:
+            with ThreadPoolExecutor(3) as pool:
+                list(pool.map(one, scenes))
+        print(name + ending, "done", flush=True)
 
 
 if __name__ == "__main__":
