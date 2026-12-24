@@ -25,7 +25,7 @@ public:
         most = kLongest * R;
         const int size = kSize * R, half = size / 2;
         fft.prepare (size);
-        shares.prepare (size, fs);
+        shares.prepare (size, NeuralNet::nominalRate (fs));     // where the network heard the bands
         re.assign ((std::size_t) (half + 1), 0.0f);
         im = re;
         time.assign ((std::size_t) size, 0.0f);

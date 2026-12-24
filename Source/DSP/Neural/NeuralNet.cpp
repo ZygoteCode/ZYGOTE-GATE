@@ -123,8 +123,8 @@ void BandShares::prepare (int size, double fs)
 
 void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate)
 {
-    fs = sampleRate;
-    R = factorFor (fs);
+    R = factorFor (sampleRate);
+    const double fs = nominalRate (sampleRate);
     model = std::move (m);
     const int N = kLong * R, S = kShort * R, hopSize = kHop * R;
     longFft.prepare (N);
@@ -164,11 +164,8 @@ void NeuralNet::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate
     lagEdge.clear();
     for (int i = 0; i <= kLags; ++i)
     {
-        // whole samples at 48 kHz, as in training, and the same periods at any other rate
-        int e = (int) std::lround (std::lround (kLagLow * std::pow ((double) kLagHigh / kLagLow, (double) i / kLags)) * fs / 48000.0);
-        if (i > 0)
-            e = std::max (e, lagEdge.back() + 1);
-        lagEdge.push_back (e);
+        const int e = (int) std::lround (kLagLow * std::pow ((double) kLagHigh / kLagLow, (double) i / kLags)) * R;
+        lagEdge.push_back (i > 0 ? std::max (e, lagEdge.back() + R) : e);
     }
 
     if (model != nullptr)

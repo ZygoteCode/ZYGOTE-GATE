@@ -272,8 +272,22 @@ Sul codice di addestramento: nulla di sbagliato in rete, perdita e scene; sei di
 
 - **Memoria**: le quattro scene fisse si imparano anche sul codice finale: gate 99 % della strada, STUDIO 99 %, righe 96 % (con sole costanti 49, 65 e 62 %).
 - **Durata**: `--minutes` contava solo i passi. Ora è il tempo intero, dall'avvio alla rete finita; l'attesa della scheda non ne fa parte. La stima dei controlli finali non si basa più sul primo lotto, che
-  compila anche i kernel. Una corsa di un minuto la verifica (`test_trainer.py --minute`): da ripetere a scheda libera, le prime due versioni avevano dato 48 e 28 secondi.
+  compila anche i kernel. Una corsa di un minuto la verifica (`test_trainer.py --minute`): a scheda libera 55 secondi (le prime due versioni avevano dato 48 e 28).
 - **Media finale**: con due sole istantanee i coefficienti sommavano a 0,72-1,04 e i pesi uscivano riscalati. Con le cento di una corsa vera la somma era già 1,0000; ora lo è per costruzione.
 - **Scheda piena**: un passo che non trova memoria viene saltato, la corsa continua (provato con un errore finto).
 - **Lavoro del processore**: un passo chiede circa 870 operazioni in avanti, 450 all'indietro, 550 per le scene e 245 per l'ottimizzatore. Sono poche: a regime decide la scheda.
 - **Scheda condivisa**: un programma altrui sotto 1 GB può restare accanto a una prova; con uno più grande la prova si ferma e riprende dopo.
+
+### 44,1 kHz, prima delle prove (24 dicembre)
+
+ZYGOTE REPAIR ha scoperto a training finito che la sua rete, addestrata a 48 kHz, perdeva qualità a 44,1. Controllato qui prima di addestrare: **il difetto c'era**.
+
+- La correzione di ieri aveva riportato in hertz le bande, le otto righe vicine e i periodi dell'altezza. Le 128 righe delle armoniche però si contano in linee della trasformata e in hertz non possono
+  stare: a 44,1 kHz il pettine di una voce sarebbe stato fuori posto rispetto all'altezza dell'8,8 % per armonica, mezza armonica alla sesta. In addestramento le due cose vanno sempre d'accordo.
+- Ora ogni tabella usa la frequenza nominale (`NeuralNet::nominalRate`): 44,1 kHz è un 48 kHz che corre l'8,8 % più in fretta, dentro le varianti di velocità dell'addestramento (0,83-1,2). Vale per la
+  rete, per STUDIO e per il filtro che applica i gate. A 48, 96 e 192 kHz non cambia nulla: motore e codice di addestramento coincidono come prima (≤ 2·10⁻⁷).
+- Prova nuova: gli stessi campioni a 44,1 e a 48 kHz (e 88,2/96, 176,4/192), in LIVE e in STUDIO, con un silenzio digitale nel mezzo, danno lo stesso suono bit per bit. Con le tabelle vecchie falliva in
+  tutti e sei i casi.
+- `run_neural_exam.py --rate 44100` ripete l'esame in una sessione a 44,1 kHz: lo scarto dai 48 kHz si misurerà con la prima rete addestrata.
+- L'altro avviso di REPAIR (un tasso di apprendimento pieno rovina una rete che parte da pesi già buoni) non riguarda GATE: si parte da zero con una salita dal 5 %, e una corsa interrotta riprende rete,
+  ottimizzatore e punto del programma.

@@ -98,7 +98,9 @@ lunga) e 1 hop dopo per le alte. La versione 1 metteva 0 per le alte: ogni gate 
 degli ultimi due hop contro la finestra lunga; banda contro totale; 128 righe sotto i 6 kHz contro la media delle vicine (le armoniche); correlazione ai
 periodi di 75-800 Hz (l'altezza), calcolata su 2048 punti: su 1024 si ripiegava e le voci sotto i 94 Hz apparivano a 97.
 
-Frequenze diverse: a 88,2-192 kHz le lunghezze si moltiplicano per 2 o 4, le bande restano in hertz. Dopo un silenzio digitale il livello delle
+Frequenze diverse: a 88,2-192 kHz le lunghezze si moltiplicano per 2 o 4. **44,1 kHz (e 88,2, 176,4) è sentito come un 48 kHz che corre l'8,8 % più in fretta**: stessi campioni, stessi gate, bit per bit.
+In addestramento sei brani di voce su dieci corrono fra 0,83 e 1,2 volte la velocità vera, quindi la rete conosce già quel suono. Bande in hertz veri contraddirebbero le righe, che si contano: alla sesta
+armonica di una voce lo scarto è mezza armonica, un caso mai visto in addestramento. Dopo un silenzio digitale il livello delle
 finestre non ancora piene viene corretto per la parte mancante, e durante il silenzio la rete dorme e conserva ciò che sa.
 
 ## 4. Il tronco (`blocks.py`, `NeuralNet::part`)
@@ -227,7 +229,7 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Causalità | cambiare il futuro non cambia nulla di già risposto (differenza 0) |
 | Motore C++ contro Python a 64 bit | LIVE e STUDIO: suono ≤ 2·10⁻⁷, soglie ≤ 2·10⁻⁵ |
 | Latenza | esatta in ogni modalità; bypass allineato al campione |
-| Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto, con o senza dissolvenze fino a 1 s, il fondo è quello di prima entro 3 dB; l'altezza cade nello stesso gruppo a cinque frequenze di campionamento |
+| Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto, con o senza dissolvenze fino a 1 s, il fondo è quello di prima entro 3 dB; l'altezza cade nello stesso gruppo a 48, 96 e 192 kHz; a 44,1, 88,2 e 176,4 kHz gli stessi campioni danno lo stesso suono di 48, 96 e 192, bit per bit |
 | Sessioni vere | cambi di modalità senza click, nulla di una posizione vecchia dopo uno stop, un campione assurdo non lascia tracce, file di modello rovinati rifiutati |
 | Lavoro distribuito | stesse soglie, bit per bit, che calcolando tutto in un istante |
 | Rete spenta | processore identico bit per bit alla v0.3.0: 504 render su 504 (tutti i preset e tutte le modalità di latenza a 44,1, 48 e 96 kHz) |

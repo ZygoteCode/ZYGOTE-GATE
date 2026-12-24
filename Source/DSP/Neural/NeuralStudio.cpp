@@ -4,10 +4,11 @@ namespace zygote::dsp
 {
 using namespace neural;
 
-void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double fs, int maxChannels)
+void NeuralStudio::prepare (std::shared_ptr<const NeuralModel> m, double sampleRate, int maxChannels)
 {
     model = std::move (m);
-    R = NeuralNet::factorFor (fs);
+    R = NeuralNet::factorFor (sampleRate);
+    const double fs = NeuralNet::nominalRate (sampleRate);
     const int size = kFineSize * R, length = kFineWindow * R;
     lines = size / 2 + 1;
     fft.prepare (size);

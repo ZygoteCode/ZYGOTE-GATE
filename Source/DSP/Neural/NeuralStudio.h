@@ -21,7 +21,7 @@ struct GateWish
 class NeuralStudio
 {
 public:
-    void prepare (std::shared_ptr<const NeuralModel> m, double fs, int maxChannels);
+    void prepare (std::shared_ptr<const NeuralModel> m, double sampleRate, int maxChannels);
     void reset() noexcept;
     [[nodiscard]] int hop() const noexcept { return neural::kFineHop * R; }
     [[nodiscard]] int latency (int option) const noexcept { return (neural::kFineWindow + neural::kStudioAhead[option]) * R; }

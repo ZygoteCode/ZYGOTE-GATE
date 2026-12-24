@@ -92,6 +92,10 @@ public:
     /** Lengths are those of 48 kHz times this (1, 2 or 4). */
     [[nodiscard]] int factor() const noexcept { return R; }
     [[nodiscard]] static int factorFor (double sampleRate) noexcept { return std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4) == 3 ? 4 : std::clamp ((int) std::lround (sampleRate / 48000.0), 1, 4); }
+    /** The rate that every table of the network is made for: 48 kHz times the factor, whatever the true one is. A sound of 44.1 kHz is heard as one of
+        48 kHz that runs 8.8 % faster, as many voices did in training (scenes.py, varied()), and gets the very same gates. Bands and periods in true
+        hertz would contradict the lines, which are counted: at the sixth harmonic of a voice by half a harmonic, which no training has shown. */
+    [[nodiscard]] static double nominalRate (double sampleRate) noexcept { return 48000.0 * factorFor (sampleRate); }
 
     /** sound: the newest 1024 R samples, newest last. filled: how many of the newest ones follow a digital silence (or a start); the level of a
         window that is not yet full is corrected for the part that is missing. At a start the network begins anew with every step until the first
@@ -132,7 +136,6 @@ private:
 
     std::shared_ptr<const NeuralModel> model;
     int R = 1, C = 0;
-    double fs = 48000.0;
     RealFft longFft, shortFft, pitchFft;                                            // pitch: twice the length, so that no lag folds back
     BandShares longShares, shortShares;
     std::vector<float> longWindow, shortWindow, longTail, shortTail; // tails: energy of the newest n samples of the windows, per hop

@@ -353,7 +353,7 @@ TEST_CASE ("Neural: the filter has the gains it was asked for, whatever its dela
             {
                 std::complex<double> h = 0.0;
                 for (int i = 0; i < filter.length(); ++i)
-                    h += (double) filter.newest()[i] * std::polar (1.0, -2.0 * kPi * c[(std::size_t) b] * i / fs);
+                    h += (double) filter.newest()[i] * std::polar (1.0, -2.0 * kPi * c[(std::size_t) b] * i / NeuralNet::nominalRate (fs));
                 worst = std::max (worst, std::abs (20.0 * std::log10 (std::abs (h)) - 8.685889638 * g[b]));
             }
             INFO (fs << " Hz, option " << option << ", worst " << worst << " dB");
@@ -389,11 +389,11 @@ TEST_CASE ("Neural: a start in the middle of a noise is as good as a start with 
     CHECK (worst < 0.05); // (only the level one hop before the start is known in one case and not in the other)
 }
 
-TEST_CASE ("Neural: the pitch is found at the same place at every rate", "[neural]")
+TEST_CASE ("Neural: the pitch is found at the same place at 48, 96 and 192 kHz", "[neural]")
 {
     const auto model = testModel();
-    std::array<int, 5> peak {};
-    const std::array<double, 5> rates { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 };
+    std::array<int, 3> peak {};
+    const std::array<double, 3> rates { 48000.0, 96000.0, 192000.0 };
     for (std::size_t k = 0; k < rates.size(); ++k)
     {
         NeuralStage stage;
@@ -412,7 +412,44 @@ TEST_CASE ("Neural: the pitch is found at the same place at every rate", "[neura
     }
     CAPTURE (peak);
     for (int p : peak)
-        CHECK (p == peak[1]);
+        CHECK (p == peak[0]);
+}
+
+TEST_CASE ("Neural: 44.1 kHz is heard as a faster 48 kHz: the same samples get the same gates, bit for bit", "[neural]")
+{
+    // Everything that the network relates to each other (bands, lines, periods, steps) is then as in training. The test holds for the memory of
+    // the floors as well: there is a digital silence between two clips.
+    const auto model = testModel();
+    for (double fs : { 48000.0, 96000.0, 192000.0 })
+        for (auto mode : { NeuralMode::Live, NeuralMode::Studio })
+        {
+            std::array<NeuralStage, 2> stages;
+            for (std::size_t k = 0; k < 2; ++k)
+            {
+                stages[k].setModel (model);
+                stages[k].prepare (k == 0 ? fs : fs * 0.91875, 1);
+                auto s = settingsFor (mode, 1);
+                s.underVoice = 1.0; // (what depends on the smoothed probability of a voice is timed in seconds)
+                stages[k].set (s);
+            }
+            const auto n = (std::size_t) (1.5 * fs), settled = (std::size_t) (0.4 * fs); // the range comes in within 0.2 s, in seconds as well
+            const auto x = noise (n, 0.01, 21);
+            std::size_t different = 0;
+            double loudest = 0.0;
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                const bool cut = i > (std::size_t) (0.9 * fs) && i < (std::size_t) (1.1 * fs);
+                const double q = cut ? 0.0 : x[i] + 0.2 * std::sin (2.0 * kPi * 171.0 * (double) i / fs) * (i % (std::size_t) (0.3 * fs) < (std::size_t) (0.1 * fs) ? 1.0 : 0.0);
+                double a = q, b = q;
+                stages[0].process (&a, 1);
+                stages[1].process (&b, 1);
+                different += i > settled && a != b ? 1u : 0u;
+                loudest = std::max (loudest, std::abs (a));
+            }
+            INFO (fs << " Hz, mode " << (int) mode << ", different samples " << different << ", loudest " << loudest);
+            CHECK (different == 0);
+            CHECK (loudest > 0.01); // (the gates are not simply shut)
+        }
 }
 
 TEST_CASE ("Neural: noise floors survive clips with fades and digital silence between them", "[neural]")
