@@ -118,7 +118,7 @@ Condividere i pesi fra le bande è ciò che rende bastante una rete piccola: ogn
 3,7 GB con 64 canali.
 
 **Volume dei canali.** Fra un blocco e l'altro i 4 gettoni dello spettro intero alzano e abbassano ogni canale di tutte le bande, e ogni banda ha un guadagno e uno scostamento propri. In reti simili vale
-da +0,04 a +0,10 PESQ per l'1,5 % di calcolo **[letteratura]** (GTCRN, UL-UNAS). All'inizio non cambia nulla.
+da +0,04 a +0,10 PESQ per l'1,5 % di calcolo **[letteratura]** (GTCRN, UL-UNAS). **Le prove l'hanno tolto**: qui peggiora il voto di 0,010, due volte e mezzo il caso. Il motore lo sa ancora eseguire.
 
 Fra un blocco e l'altro 4 tracciatori per banda **comandati dalla rete**: il loro $g_t$ dipende da ciò che i blocchi precedenti hanno capito.
 È l'algoritmo EM ricorsivo della riduzione del rumore, srotolato: stima di chi parla (E), aggiornamento dei livelli di voce e rumore (M), di nuovo.
@@ -179,7 +179,7 @@ L'addestramento passa **attraverso questo stesso filtro**, dissolvenze comprese:
 |---|---|---|
 | gate | perdita logistica sulla quota di voce, pesata con la loudness (potenza 0,3) | punteggio *proprio*; con la voce che pesa 1,42 il minimo sta 1,5 dB dalla parte della voce |
 | suono | spettro compresso, esponente 0,3; voce mancante contata doppia; da 2,7 ms in su conta anche la fase | la migliore delle perdite semplici in due studi |
-| primi blocchi | gate leggibili dopo ogni blocco, solo in addestramento | +0,04-0,11 PESQ a costo zero nel plug-in **[letteratura]** |
+| primi blocchi | gate leggibili dopo ogni blocco, solo in addestramento | +0,04-0,11 PESQ a costo zero nel plug-in **[letteratura]**; nelle nostre prove nessun guadagno, quindi fuori dalla ricetta |
 | presenza | logistica | |
 
 Il danno alla voce conta 1,42 volte il rumore residuo: è il rapporto dei pesi nei voti ITU-T P.835 (0,644 / 0,452). **Mai il PESQ**, né come perdita né per scegliere i
@@ -214,7 +214,8 @@ Su una scheda grafica le moltiplicazioni di una rete piccola costano poco; costa
 Il tempo complessivo di un passo e la durata proposta sono nella sezione 10.
 
 **Nel plug-in** conta anche *quando* si calcola: un passo del tronco vale 5,3 ms di audio, ma con un buffer da 64 campioni (1,3 ms) cadrebbe tutto in un solo buffer. Se le soglie sono quelle del passo
-precedente (`late = 1`), il motore spezza ogni blocco in 12 fette e le distribuisce sui campioni fino al passo dopo: il picco scende a circa un quarto. Quanto costa in qualità lo dicono le prove pilota.
+precedente (`late = 1`), il motore spezza ogni blocco in 12 fette e le distribuisce sui campioni fino al passo dopo: il picco scende a circa un quarto. Le prove: voto peggiore di 0,005 e inizi di frase
+rovinati di 0,4 dB in più. Con 64 canali le soglie si calcolano quindi subito.
 
 Regole di convivenza, dentro il programma: l'addestramento vero non parte se un altro programma sta calcolando sulla scheda; non usa più di quattro quinti della
 memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interrompe da solo se a un quarto del tempo non ha imparato abbastanza (sezione 10).

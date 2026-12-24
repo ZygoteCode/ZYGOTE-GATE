@@ -310,6 +310,9 @@ confronto nessun effetto si può dire dimostrato: le regole servono a non scegli
 
 ### Le otto prove brevi: che cosa hanno deciso (24 dicembre, 21:12-21:45)
 
+`volume`: i 4 gettoni dello spettro intero regolano ogni canale di ogni banda. `near`: ogni banda vede le 8 righe intorno al suo centro. `early`: gate leggibili dopo ogni blocco, solo in addestramento.
+`late`: soglie vecchie di un passo. `loud`: i termini del suono contano sei volte. `fast`: tasso 0,08 invece di 0,035.
+
 600 passi, 3,5 minuti di apprendimento ciascuna, scheda libera, nessuna interruzione. Prima dell'addestramento il voto era 1,57-1,60; dopo sta fra 0,689 e 0,736, cioè il 57-60 % della strada verso le migliori
 probabilità possibili per i gate, il 60-66 % per STUDIO e per le righe.
 
@@ -327,3 +330,7 @@ probabilità possibili per i gate, il 60-66 % per STUDIO e per le righe.
   `rate`, la ricetta scelta con 0,035 e con la metà.
 - Il taglio medio del canto (circa 10 %) viene da una scena sola su nove, con un rumore costante 3 dB sotto la voce: lì è del 55 %; nelle altre otto fra 0 e 7 %. Grida e risate: tre scene su cinque oltre il 20 %. Sono i due
   punti da guardare nelle reti più lunghe.
+
+**Regola della larghezza, corretta prima delle due corse (21:50).** La regola scritta sopra dava il pareggio ai 128 canali e dimenticava il plug-in. Il tronco a 128 canali costa circa tre volte il calcolo; con le
+soglie calcolate subito un passo intero cade in un solo buffer, e con buffer da 64 campioni un computer come questo non ce la farebbe. A 128 canali serve quindi `late`, che costa 0,005. I 128 canali
+entrano solo se battono i 64 di almeno 0,009, cioè quel costo più il caso; altrimenti 64, calcolo tre volte più leggero e soglie sempre fresche.
