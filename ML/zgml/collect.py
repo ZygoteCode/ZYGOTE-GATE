@@ -206,8 +206,10 @@ def facts_of(x, fs):
 
 
 def clean(r):
-    """May this recording of a voice serve as what the gate has to keep?"""
-    return r["span"] >= 30 and r["band"] >= 7000 and r["clipped"] < 0.002 and 0.4 <= r["seconds"] <= 25
+    """May this recording of a voice serve as what the gate has to keep? In training the limits are softer: shouts, laughter and whispers are rare, and
+    what lies under them is taken out (prepare.purified). Checks and exam keep to the strict ones."""
+    span, band, clipped, longest = (20, 5000, 0.01, 60) if r["split"] == "train" else (30, 7000, 0.002, 25)
+    return r["span"] >= span and r["band"] >= band and r["clipped"] < clipped and 0.4 <= r["seconds"] <= longest
 
 
 # ------------------------------------------------------------------------------------------------ the classifier: random features and least squares

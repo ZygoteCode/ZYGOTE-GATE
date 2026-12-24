@@ -135,7 +135,7 @@ def rms(x):
 
 # How often a piece comes from which pool of ML/cache (prepare.py). The books are the largest collection (34 h, 510 readers, 17 languages), but they
 # are MP3 files from microphones at home, cut at 20 kHz or lower: voices from a studio stay in the majority.
-VOICES = {"speech": 0.30, "avid": 0.27, "books": 0.36, "felt": 0.07}
+VOICES = {"speech": 0.29, "avid": 0.26, "books": 0.33, "felt": 0.12}                             # felt: 20 minutes of whispers, shouts, laughter
 SINGING = {"singing": 0.65, "songs": 0.35}                                                      # nine tenths of the first are exercises without words
 NOISES = {"dns": 0.32, "sounds": 0.48, "crowds": 0.05, "notes": 0.15}
 
@@ -193,11 +193,19 @@ class Scenes:
         sung = sum(self.r.random() < 0.28 for _ in range(b))
         x = torch.cat([p.varied(k, n, self.g) for p, k in ((self.speech, b - sung), (self.singing, sung)) if k])
         x = x / loudness(x) * 0.05
-        i = self.some(0.2, b)
-        if len(i):  # whispering, breathy voices, robots, and speech turned into singing
-            kind = self.u(0, 1, len(i), 1)                                                                     # below 0.12 robot, below 0.5 sung
-            w = self.revoiced(x[i], kind)
-            x = x.index_copy(0, i, torch.where((kind < 0.5) | (self.u(0, 1, len(i), 1) < 0.65), w, x[i] + w * self.u(0.1, 0.8, len(i), 1)))
+        i = self.some(0.1, b)
+        if len(i):  # robots, and speech turned into singing
+            x = x.index_copy(0, i, self.revoiced(x[i], self.u(0, 1, len(i), 1) < 0.24))
+        i = self.some(0.14, b)
+        if len(i):  # whispering, and breathy voices
+            w = self.whispered(x[i])
+            x = x.index_copy(0, i, torch.where(self.u(0, 1, len(i), 1) < 0.65, w, x[i] + w * self.u(0.1, 0.8, len(i), 1)))
+        i = self.some(0.06, b)
+        if len(i):  # a closed mouth: singers hum, and nothing in the collections does. Without it the network took a hummed melody for a motor
+            f = torch.linspace(0, FS / 2, 1025, device=self.device)[None]
+            low = (1 + (f / self.u(220, 600, len(i), 1)) ** 2) ** -self.u(0.8, 1.8, len(i), 1)
+            y = self.zero_phase(x[i], low + 10 ** (self.u(-55, -30, len(i), 1) / 20))
+            x = x.index_copy(0, i, y / loudness(y) * loudness(x[i]))
         breath = torch.zeros_like(x)
         i = self.some(0.45, b)
         if len(i):  # read sentences have few breaths, and a gate must treat them as a part of the voice
@@ -268,28 +276,42 @@ class Scenes:
         p = p + self.u(0, 0.6, b, 1) * torch.sin(2 * math.pi * self.u(4.5, 7.0, b, 1) * t / FS + self.u(0, 6.3, b, 1))
         return 440 * 2 ** ((p - 69) / 12)
 
-    def revoiced(self, x, kind):
-        """The same words with another source. kind above 0.5: noise that follows the envelope of the voice in time and frequency, weaker at the
-        bottom (whispering); below 0.12: pulses of one pitch (a robot); between: pulses that sing. We have 550 speakers and 20 singers."""
-        b, n = x.shape
-        size, hop = 1024, 256
+    def envelope(self, x, size, lines):
+        """Power of the sound x around every moment and frequency (batch x lines x frames) without its harmonics and without the noise under it;
+        and the transform it was made with."""
         w = torch.hann_window(size, device=self.device).sqrt()
-        spec = lambda v: torch.stft(v, size, hop, window=w, center=True, return_complex=True)
-        P = spec(x).abs() ** 2                                                        # batch x lines x frames
-        P[:, :3] = 0
+        spec = lambda v: torch.stft(v, size, size // 4, window=w, center=True, return_complex=True)
+        P = spec(x).abs() ** 2
+        P[:, :round(100 * size / FS) + 1] = 0
         P = (P - 4 * P.kthvalue(max(1, P.shape[2] // 10), 2, keepdim=True).values).clamp(min=0)
-        wide = 2 * int(self.r.integers(3, 7)) + 1                                      # 330 to 610 Hz hide the harmonics and leave the vowels
-        E = torch.nn.functional.avg_pool1d(P.transpose(1, 2), wide, 1, wide // 2, count_include_pad=False).transpose(1, 2)
-        f = torch.arange(size // 2 + 1, device=self.device)[None, :, None] * FS / size
-        corner = self.u(250, 1400, b, 1, 1)
-        pulsed = kind < 0.5
-        E = torch.where(pulsed[:, :, None], E, E * (f / corner) ** 2 / (1 + (f / corner) ** 2))
-        pitch = torch.where(kind < 0.12, self.u(70, 320, b, 1).expand(-1, n), self.melody(b, n))
+        E = torch.nn.functional.avg_pool1d(P.transpose(1, 2), lines, 1, lines // 2, count_include_pad=False).transpose(1, 2)
+        back = lambda E, source: torch.istft(E.sqrt() * spec(source) / math.sqrt(size / 2), size, size // 4, window=w, center=True, length=x.shape[1])
+        return E, back
+
+    def revoiced(self, x, robot):
+        """The same words with pulses of another pitch: one that never changes (a robot), or a melody. We have 550 speakers and 20 singers."""
+        b, n = x.shape
+        E, back = self.envelope(x, 1024, 2 * int(self.r.integers(3, 7)) + 1)          # 330 to 610 Hz hide the harmonics and leave the vowels
+        pitch = torch.where(robot, self.u(70, 320, b, 1).expand(-1, n), self.melody(b, n))
         turns = torch.cumsum(pitch.double() / FS, 1)
         pulses = (turns.floor() > torch.nn.functional.pad(turns, (1, 0))[:, :-1].floor()).float()
-        noise = self.n(b, n)
-        N = spec(torch.where(pulsed, pulses / rms(pulses) + 0.1 * noise, noise)) / math.sqrt(size / 2)
-        y = torch.istft(E.sqrt() * N, size, hop, window=w, center=True, length=n)
+        y = back(E, pulses / rms(pulses) + 0.1 * self.n(b, n))
+        return y / loudness(y) * loudness(x)
+
+    def whispered(self, x):
+        """The same words without the vocal folds. Their pulses fall by 12 dB per octave, the noise that takes their place does not: vowels become
+        bright and weak, while s, t and k stay what they were. Measured on 26 real whispers (docs/NEURAL_DATA.md): the first version, one filter
+        for all sounds, was 16 dB too dark, and a network that had learned from it cut four times more of a real whisper than of a computed one."""
+        b, n = x.shape
+        E, back = self.envelope(x, 256, 3)                                             # 560 Hz; short windows keep a t sharp
+        f = torch.arange(129, device=self.device) * FS / 256
+        within = lambda lo, hi: E[:, (f >= lo) & (f < hi)].sum(1, keepdim=True)
+        dark = within(300, 1600)
+        dark = dark / (dark + 3 * within(3200, 12800) + 1e-12)                         # one for a vowel, near zero for an s
+        top, slope, corner = self.u(2200, 5000, b, 1, 1), self.u(1.6, 3.6, b, 1, 1), self.u(150, 900, b, 1, 1)
+        f = f[None, :, None]
+        vowels = self.db(4, 14, b, 1, 1) ** 2 * (f / top).clamp(max=1) ** slope
+        y = back(E * (dark * vowels + 1 - dark) * (f / corner) ** 2 / (1 + (f / corner) ** 2), self.n(b, n))
         return y / loudness(y) * loudness(x)
 
     # ---- filters
@@ -382,6 +404,33 @@ class Scenes:
         y = synth.events(torch.stack([u[..., 0] * n / FS, rise, fall, self.db(-15, 5, b, k), kind.float(), f, 2 * u[..., 4]], -1), base, FS)
         return y / loudness(y)
 
+    def beeps(self, b, n):
+        """Timers, alarms, telephones, a metronome that leaks from headphones: tones of constant level that begin and end at once, one or up to three
+        in turn, in groups; sirens. All other computed tones fade: a network that knew only those let every beep pass as if somebody sang."""
+        t = torch.arange(n, device=self.device, dtype=torch.float64) / FS
+        u = self.u(0, 1, b, 12)
+        period = 0.12 * 15 ** u[:, :1]
+        long = (period * 0.04 * 22 ** u[:, 1:2]).clamp(min=0.012)
+        siren = u[:, 2:3] < 0.15
+        period, long = torch.where(siren, n / FS + 1.0, period).double(), torch.where(siren, n / FS + 1.0, long).double()
+        k = torch.floor((t + u[:, 3:4].double() * torch.where(siren, 0.0, period)) / period)
+        since = t + u[:, 3:4].double() * torch.where(siren, 0.0, period) - k * period                             # time since this tone began
+        tones = 300 * 25 ** torch.where(u[:, 4:5] < 0.5, u[:, 5:6].expand(-1, 3), u[:, 5:8])
+        f = tones.double().gather(1, (k % 3).long())
+        swing = 2 ** (self.u(0.1, 0.8, b, 1) * torch.sin(2 * math.pi * self.u(0.15, 5.0, b, 1) * t))
+        turns = torch.where(siren, torch.cumsum(f * swing, 1) / FS, f * since)
+        h = torch.arange(1, 7, device=self.device)
+        a = h ** -self.u(0.3, 2.2, b, 1) * torch.where((u[:, 8:9] < 0.3) & (h % 2 == 0), 0.0, 1.0)
+        a = torch.where(u[:, 9:10] < 0.45, (h == 1).float(), a)                                                # nearly half of them are pure
+        y = sum(a[:, j - 1: j] * (f * j < 20000) * torch.sin(2 * math.pi * ((turns * j) % 1.0).float()) for j in range(1, 7))
+        other = u[:, 10:11] < 0.2                                                                               # two tones at once, as a telephone
+        y = y + other * torch.sin(2 * math.pi * ((turns * self.u(1.15, 2.4, b, 1).double()) % 1.0).float())
+        group = 1 + torch.floor(6 * u[:, 11:12])
+        edge = 0.0005 * 20 ** self.u(0, 1, b, 1)
+        on = torch.clamp(since / edge, 0, 1) * torch.clamp((long - since) / edge, 0, 1) * ((k % (2 * group) < group) | (u[:, 0:1] < 0.4) | siren)
+        y = (y * on).float() + 1e-6 * self.n(b, n)
+        return y / loudness(y)
+
     def music(self, b, n):
         """What leaks from headphones or from the next room: notes with harmonics, drums; thin or dull."""
         voices = torch.stack([self.u(0.12, 0.7, b, 3), self.u(0.002, 0.03, b, 3), self.u(0.06, 1.2, b, 3), self.u(0.6, 2.2, b, 3), self.u(0, 1, b, 3)], -1)
@@ -402,7 +451,7 @@ class Scenes:
         return y / rms(y)
 
     # kind of noise, how often it is in a scene, range of its level in dB. A floor may lie far below the events: a keyboard in a quiet room.
-    KINDS = (("recorded", 0.72, -18, 0), ("recorded", 0.3, -24, 0), ("steady", 0.6, -45, 0), ("hum", 0.25, -40, 0), ("events", 0.4, -18, 15), ("music", 0.15, -24, 0), ("babble", 0.08, -18, 0))
+    KINDS = (("recorded", 0.72, -18, 0), ("recorded", 0.3, -24, 0), ("steady", 0.6, -45, 0), ("hum", 0.25, -40, 0), ("events", 0.4, -18, 15), ("beeps", 0.12, -20, 8), ("music", 0.15, -24, 0), ("babble", 0.08, -18, 0))
 
     def noises(self, b, n):
         """One to four of the kinds; together they have the loudness one above 80 Hz. The level may drift; a source may be switched on and off."""
@@ -413,7 +462,7 @@ class Scenes:
             if not len(i):
                 continue
             v = getattr(self, kind)(len(i), n) * self.db(lo, hi, len(i), 1)
-            j = self.some(0.12, len(i))
+            j = self.some(0.35 if kind == "hum" else 0.12, len(i))
             if len(j):  # somebody turns on a fan, a car passes the open door: from nothing to all within 5 to 300 ms
                 a, long, ramp = self.u(-0.3, 0.9, len(j), 1) * n / FS, self.u(0.15, 1.2, len(j), 1) * n / FS, self.u(0.005, 0.3, len(j), 1)
                 v = v.index_copy(0, j, v[j] * (torch.clamp((t - a) / ramp, 0, 1) * torch.clamp((a + long - t) / ramp, 0, 1)))

@@ -334,3 +334,58 @@ probabilità possibili per i gate, il 60-66 % per STUDIO e per le righe.
 **Regola della larghezza, corretta prima delle due corse (21:50).** La regola scritta sopra dava il pareggio ai 128 canali e dimenticava il plug-in. Il tronco a 128 canali costa circa tre volte il calcolo; con le
 soglie calcolate subito un passo intero cade in un solo buffer, e con buffer da 64 campioni un computer come questo non ce la farebbe. A 128 canali serve quindi `late`, che costa 0,005. I 128 canali
 entrano solo se battono i 64 di almeno 0,009, cioè quel costo più il caso; altrimenti 64, calcolo tre volte più leggero e soglie sempre fresche.
+
+### Tasso, larghezza ed esame nel motore vero (24 dicembre, 21:46-22:13)
+
+- **Tasso.** Stessa ricetta, 600 passi: 0,0175 dà 0,6722, 0,035 dà 0,6752, un pareggio. La parabola per i tre tassi provati ha il minimo a **0,022**. Con la radice del rapporto dei passi un'ora chiede circa 0,005: il
+  valore di serie del programma (0,01) era il doppio del giusto.
+- **Larghezza.** A pari tempo (7,8 minuti) 64 canali 0,6116, 128 canali 0,6233. La regola chiedeva ai 128 un vantaggio di 0,009 e sono peggio di 0,012: **64 canali**, 230.045 pesi.
+- **Quanto rende il tempo.** Da 600 a 1380 passi il voto scende da circa 0,671 a 0,612. La parte che manca al minimo possibile cala come i passi alla −0,16: ogni raddoppio del tempo ne toglie circa il 10 %, e a questo
+  punto non c'è ancora saturazione.
+
+L'esame (44 scene, motore C++), con la rete da 3,4 e quella da 7,8 minuti:
+
+| | Pause | Sotto la voce | Voce tagliata | Inizi | PESQ |
+|---|---|---|---|---|---|
+| gate senza rete, preset per rumore di fondo | −8,0 dB | −0,7 dB | 2,6 % | −2,7 dB | 2,24 |
+| LIVE 2,7 ms, 3,4 minuti | −11,5 | −4,6 | 3,1 | −3,2 | 2,50 |
+| LIVE 2,7 ms, 7,8 minuti | −16,1 | −6,1 | 3,9 | −4,2 | 2,56 |
+| STUDIO, 3,4 minuti | −16,6 | −7,2 | 5,7 | −4,6 | 2,66 |
+| STUDIO, 7,8 minuti | −21,4 | −8,9 | 5,0 | −5,6 | 2,71 |
+| STUDIO, 7,8 minuti, e dietro il gate di quel preset | **−29,1** | −8,9 | 5,0 | −6,4 | 2,68 |
+
+**Il gate classico dietro la rete vale 8 dB nelle pause senza tagliare un punto di voce in più**: la rete abbassa il fondo, e il gate trova finalmente una distanza netta fra voce e rumore.
+
+Controlli di robustezza, con una rete addestrata: 30 dB più piano stessi risultati (pause −11,5, PESQ 2,50); a 44,1 kHz pure (−11,3, 2,50); 44 scene di seguito in un'unica registrazione di 12 minuti e mezzo, nessuna
+deriva (PESQ 2,49 contro 2,50); motore C++ contro Python con i pesi veri, suono entro 3·10⁻⁶.
+
+### Quattro buchi trovati dalle prove, corretti prima dell'addestramento (24 dicembre, 22:15-22:30)
+
+Confrontando la rete da 3,4 minuti con quella da 7,8, quasi tutto migliora. Alcune cose no, e un addestramento più lungo le avrebbe solo indurite.
+
+| Buco | Misura | Causa | Correzione |
+|---|---|---|---|
+| **Sussurri veri** presi per rumore | con rumore 21 dB sotto: tagliato il 22 % della voce, contro il 6 % del parlato e dei sussurri *calcolati* | quelli calcolati erano un'altra cosa: 16 dB troppo cupi, attacchi molli (13 dB in 10 ms contro 22). La rete aveva imparato l'imitazione | generatore nuovo (`whispered`): senza corde vocali la vocale diventa chiara e debole, `s`, `t` e `k` restano uguali. Spettro entro 2 dB dai veri fra 200 Hz e 6 kHz, brillantezza −0,6 contro −0,3 dB, attacchi 20 contro 22 |
+| **Grida e risate** | tagliate dal 7 all'11 % | 20 minuti di suoni veri in tutto, il 5 % delle scene | quota da 7 a 12 % delle voci parlate |
+| **Bip**, metronomo, telefono, sirene passano interi (0 dB) | toni da 300 a 2.765 Hz, anche dopo 7,8 minuti | ogni tono calcolato sfumava; nessuno partiva e si fermava di colpo | generatore `beeps`: toni di livello costante, a gruppi, doppi, sirene; nel 12 % delle scene. Ronzii e fischi che partono all'improvviso: da 12 a 35 % |
+| **Canto a bocca chiusa** tolto di 10-19 dB | "mmm" a 150 Hz | nessuna raccolta ne contiene; la rete lo prende per un motore | filtro di bocca chiusa sul 6 % delle voci |
+
+Le note tenute, dritte o con vibrato, da 100 a 880 Hz, restano intatte (0,0 dB dopo 7 secondi). Le sonde stanno in `ML/zgml/probe.py` e si ripetono su ogni rete nuova.
+
+**Prova di conferma** (stessa ricetta, stessi 1380 passi, 7,8 minuti; cambiano solo le scene). Il voto scende da 0,6116 a **0,5887**: sei volte il caso, più di quanto avrebbe dato un terzo di tempo in più.
+
+| | Prima | Con le scene corrette |
+|---|---|---|
+| sussurri veri tagliati, rumore a 21 dB, LIVE / STUDIO | 31 / 22 % | **13 / 7 %** |
+| sussurri veri tagliati, rumore a 12 dB | 45 / 34 % | 27 / 16 % |
+| grida e risate tagliate, rumore a 21 dB | 16 / 10 % | 10 / 7 % |
+| parlato tagliato, rumore a 21 dB | 6,3 / 4,2 % | 5,3 / 3,1 % |
+| bocca chiusa a 150 Hz, dopo 4,5 s | −21 / −21 dB | **−0,4 / −0,4 dB** |
+| bip a 2,8 kHz | −3 / −1 dB | −10 / −8 dB |
+| melodia di un telefono | 0 / 0 dB | −4 / −3 dB |
+| bip a 1 kHz, due toni insieme, sirena, fischio a 640 Hz | 0 dB | 0 dB |
+| esame, LIVE 2,7 ms: pause / sotto la voce / voce tagliata / PESQ | −16,1 / −6,1 / 3,9 / 2,56 | −15,5 / −5,7 / **3,0** / 2,55 |
+| esame, STUDIO | −21,4 / −8,9 / 5,0 / 2,71 | −19,8 / −8,2 / **4,0** / 2,71 |
+
+Restano aperti: i toni puri sotto 1,5 kHz, che un soprano può cantare davvero (nel dubbio un gate per voci resta aperto), e i sussurri veri, ancora tagliati più di quelli calcolati. Per questi sono state recuperate 66
+registrazioni di grida, risate e sussurri scartate per un fondo fra 20 e 30 dB sotto la voce, che la pulizia toglie comunque: `felt` passa da 206 a 272 registrazioni, da 19 a 29 minuti. Controlli ed esame non cambiano.

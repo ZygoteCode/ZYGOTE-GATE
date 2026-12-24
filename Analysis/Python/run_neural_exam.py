@@ -8,7 +8,9 @@ Outputs go to ML/cache/exam/out, scores with `python -m zgml.exam score`. --quic
 Three questions that scenes of 17 s at one level do not answer; the name of the output ends with the answer's condition:
 --rate 44100    the same scenes in a session of 44.1 kHz (converted to it, and the result back)
 --gain -30      the same scenes so many dB louder or softer (undone in the output)
---joined        all scenes one after the other in a single recording: does a long session wear the network out?"""
+--joined        all scenes one after the other in a single recording: does a long session wear the network out?
+--sens -6       a stricter (or milder) network: systems can only be compared fairly where they cut the same amount of voice
+--gate voice-focus-podcast   the network, and behind it the gate and expander of that preset"""
 from __future__ import annotations
 
 import argparse
@@ -41,16 +43,20 @@ def main():
     p.add_argument("--rate", type=int, default=FS, help="sample rate of the session")
     p.add_argument("--gain", type=float, default=0.0, help="dB")
     p.add_argument("--joined", action="store_true")
+    p.add_argument("--sens", type=float, default=0.0, help="dB, the control Sensitivity")
+    p.add_argument("--gate", default="", help="part of the file name of a preset")
     a = p.parse_args()
+    files = sorted((ROOT / "Presets").rglob("*.json"))
+    preset = lambda part: settings_for(json.loads(next(f for f in files if part in f.stem).read_text(encoding="utf-8")))
     if a.model:
-        jobs = {f"net_{a.model.stem}_{k}": {**ALONE, **s} for k, s in NEURAL.items() if k in a.only}
+        rest = {**preset(a.gate), "outputSafe": 0, "neural.range": 60} if a.gate else ALONE
+        jobs = {f"net_{a.model.stem}_{k}": {**rest, **s, "neural.sensitivity": a.sens} for k, s in NEURAL.items() if k in a.only}
     else:
-        files = sorted((ROOT / "Presets").rglob("*.json"))
-        jobs = {f"dsp_{part}": settings_for(json.loads(next(f for f in files if part in f.stem).read_text(encoding="utf-8"))) for part in a.presets}
+        jobs = {f"dsp_{part}": preset(part) for part in a.presets}
     x = np.load(EXAM / "mix.npy", mmap_mode="r")
     g = np.gcd(a.rate, FS)
     converted = lambda v, up, down: resample_poly(v, up, down).astype(np.float32) if up != down else v
-    ending = (f"_{a.rate}" if a.rate != FS else "") + (f"_{a.gain:+g}dB" if a.gain else "") + ("_joined" if a.joined else "")
+    ending = (f"_{a.rate}" if a.rate != FS else "") + (f"_{a.gain:+g}dB" if a.gain else "") + ("_joined" if a.joined else "") + (f"_sens{a.sens:+g}" if a.sens else "") + (f"_gate-{a.gate}" if a.gate else "")
     scenes, louder = QUICK if a.quick else list(range(len(x))), 10 ** (a.gain / 20)
     for name, settings in jobs.items():
         out = np.lib.format.open_memmap(EXAM / "out" / f"{name + ending}.npy", "w+", np.float32, x.shape)

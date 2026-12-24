@@ -185,8 +185,8 @@ L'addestramento passa **attraverso questo stesso filtro**, dissolvenze comprese:
 Il danno alla voce conta 1,42 volte il rumore residuo: è il rapporto dei pesi nei voti ITU-T P.835 (0,644 / 0,452). **Mai il PESQ**, né come perdita né per scegliere i
 pesi: una rete addestrata su di esso arriva a 3,82 e gli esperti la votano la peggiore.
 
-**Scene** (`scenes.py`): voce o canto (28 %), con respiri, pause, stanze, sussurri, robot, due persone, microfono sovraccarico; rumori registrati e
-generati (ronzii, fischi, clic, colpi, musica dalle cuffie, brusio), rapporto fra −3 e 45 dB, una scena su dodici quasi pulita, una su venticinque senza
+**Scene** (`scenes.py`): voce o canto (28 %), con respiri, pause, stanze, sussurri e voci soffiate (14 %), bocca chiusa (6 %), robot, due persone, microfono sovraccarico; rumori registrati e
+generati (ronzii, fischi, clic, colpi, bip e sirene, musica dalle cuffie, brusio), rapporto fra −3 e 45 dB, una scena su dodici quasi pulita, una su venticinque senza
 nessuno. Le registrazioni "pulite" hanno anch'esse un fondo (rimbombo, ronzio, fruscio): lasciato nel bersaglio insegnerebbe al
 gate a restare aperto nelle pause. Viene tolto prima dell'addestramento, registrazione per registrazione (`prepare.py`): nelle pause di VCTK il fondo passa da −51
 a −103 dBFS, le frasi cambiano di 0,02 dB. Provenienza e quote dei dati: [NEURAL_DATA.md](NEURAL_DATA.md).
@@ -283,6 +283,7 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I 
 | Esame della rete di prova | 2 min | le due reti nel motore del plug-in contro il nostro DSP: quanto aiuta davvero una rete |
 | Prova generale | 3 min | `python ML/tests/test_trainer.py`: partenza, ripresa, scheda piena, scene lunghe, scelta finale, e una corsa da un minuto che deve durare un minuto |
 | Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |
+| Sonde (`probe.py`) | 10 s | suoni che una media nasconde: bip, sirene, note tenute, bocca chiusa, sussurri veri contro calcolati |
 | Verifica | – | l'esame, con il motore C++ e i pesi veri |
 
 Le prove seguono i passi e non l'orologio, così ogni corsa finisce la sua discesa anche se la scheda è lenta. La scheda è di tutti i progetti di questo computer: una prova parte solo se nessun altro vi

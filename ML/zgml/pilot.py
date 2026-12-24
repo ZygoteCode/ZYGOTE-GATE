@@ -4,6 +4,7 @@
     python -m zgml.pilot --wait 900 rate           after CHOSEN holds what `parts` has decided
     python -m zgml.pilot --wait 900 size           after CHOSEN holds the best rate, too
     python -m zgml.pilot --show                    the tables again
+    python -m zgml.pilot --long 90                 prints the command of the real training for so many minutes, with the rates that belong to it; starts nothing
     python -m zgml.pilot --exam "pilot 64" ...     how much does a network help? These, in the engine of the plug-in, on a third of the exam,
                                                    beside our gate without a network and the best that perfect gains could do
 
@@ -19,6 +20,7 @@ networks of the trials are thrown away.
            what was tried is no answer
   size     64 and 128 channels at equal TIME. A small network has the advantage in a short run: a tie speaks for the large one. Both are kept
            for the exam
+  scenes   the chosen recipe again after a change of the training scenes: does it cure what the exam of the first ones has shown?
 
 Manners: the card belongs to all projects on this computer. A run begins only when nobody else trains on it, gives way within seconds when somebody
 comes who needs much memory, and goes on later from the same step. Small programs of others may stay: the schedule follows the steps, so a slower
@@ -64,9 +66,10 @@ SERIES = {
     "parts": {(" + ".join(on) or "none"): dict(switched(on), minutes_like=3.5) for on in plan()},
     "rate": {f"{t:g}": dict(turn=t, rate=t / 10, minutes_like=3.5) for t in (0.035, 0.0175)},
     "size": {f"{c}": dict(channels=c, batch=b, minutes_like=8.0, keep=True) for c, b in ((64, 8), (128, 6))},
+    "scenes": {k: dict(minutes_like=8.0, keep=True) for k in ("scenes2", "scenes3")},                  # whispers, beeps, hummed voices; then more shouts and laughter, too
 }
 SPEEDS = ("64,3,2,8,1", "64,3,2,8,2", "128,3,2,6,2")                                             # channels, blocks, blocks of STUDIO, scenes per step, lean
-CHOSEN = dict(steps=600, turn=0.035, rate=0.0035, no_volume=True, no_early=True)                 # what the trials have decided (docs/DEVELOPMENT_LOG.md), for the later ones and for the long run
+CHOSEN = dict(steps=600, turn=0.022, rate=0.0022, no_volume=True, no_early=True)                 # what the trials have decided (docs/DEVELOPMENT_LOG.md), for the later ones and for the long run
 RESULTS = T.RUNS / "pilots.json"
 
 
@@ -125,7 +128,7 @@ def show():
 def one(key, resume=False):
     name, k = key.split("/", 1)
     torch.cuda.set_per_process_memory_fraction(T.MEMORY)
-    change = {**(CHOSEN if name in ("rate", "size") else {}), **SERIES[name][k]}
+    change = {**(CHOSEN if name in ("rate", "size", "scenes") else {}), **SERIES[name][k]}
     like, kept = change.pop("minutes_like"), change.pop("keep", False)
     a = {**BASE, **change}
     of = a["channels"], a["blocks"], a["studio"], a["batch"]
@@ -134,12 +137,14 @@ def one(key, resume=False):
         raise SystemExit("no way to train this size fits the card, or its speed has not been measured")
     change["lean"], t = (setting(*of, T.card_memory()[1] / 1024) or free)[0], free[1]
     change["steps"] = 20 * round(max(400, like * 60 / t) / 20)                                   # so many steps as fit into this time on a free card
-    if name == "size":
+    if name in ("size", "scenes"):
         f = min(1.0, (a["steps"] / change["steps"]) ** 0.5)                                      # the rates in CHOSEN are those of a run of so many steps
         change["turn"], change["rate"] = a["turn"] * f, a["rate"] * f
     t = T.Trainer(argparse.Namespace(**{**BASE, **change, "fresh": not resume, "name": "pilot" + (" " + k.replace(",", "") if kept else "")}))
     (t.dir / "result.json").unlink(missing_ok=True)
     t.run()
+    if not (t.dir / "result.json").exists():
+        raise SystemExit("stopped before its end: no result")
     keep(key, {**json.loads((t.dir / "result.json").read_text(encoding="utf-8")), "arguments": change})
 
 
@@ -158,6 +163,17 @@ def exam(names):
     E.table(known_, pick=some(lambda i: i["ratio"] is None), label="no noise at all")
 
 
+def long(minutes, network="size/64"):
+    """The recipe for a run of so many minutes. The time of a step is that of the trials, checks and the final choice are taken off."""
+    r = results()[network]
+    t, check = 60 * r["minutes"] / r["steps"], 5.5
+    steps = (60 * minutes - 12 - 8.5 * check - 4 - minutes / 4 * check) / t
+    f = min(1.0, (CHOSEN["steps"] / steps) ** 0.5)
+    parts = "".join(f" --{k.replace('_', '-')}" for k in ("no_volume", "no_near", "no_early") if CHOSEN.get(k)) + (f" --late {CHOSEN['late']}" if CHOSEN.get("late") else "")
+    print(f"{minutes:g} minutes: about {steps:.0f} steps of {1000 * t:.0f} ms, {steps * BASE['batch'] * BASE['seconds'] / 3600:.0f} hours of new scenes")
+    print(f"python -u -B -W ignore -m zgml.train --name gate --minutes {minutes:g}{parts} --turn {CHOSEN['turn'] * f:.4f} --rate {CHOSEN['rate'] * f:.5f} --lean 2")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("series", nargs="*", default=[])
@@ -165,11 +181,14 @@ def main():
     p.add_argument("--show", action="store_true")
     p.add_argument("--again", action="store_true", help="also runs that are done")
     p.add_argument("--exam", nargs="+", help="names of runs")
+    p.add_argument("--long", type=float, help="minutes")
     p.add_argument("--one", help="internal: a single run")
     p.add_argument("--resume", action="store_true", help="internal: go on with it")
     a = p.parse_args()
     if a.show:
         return show()
+    if a.long:
+        return long(a.long)
     if a.exam:
         return exam(a.exam)
     if a.one:
