@@ -105,7 +105,7 @@ finestre non ancora piene viene corretto per la parte mancante, e durante il sil
 
 ## 4. Il tronco (`blocks.py`, `NeuralNet::part`)
 
-32 gettoni di banda e 4 per l'intero spettro, 64 canali (o di più: lo decidono le prove), 3 blocchi. Ogni gettone di banda vede anche le 8 righe dello spettro intorno al proprio centro. Ogni blocco aggiunge al flusso residuo tre termini:
+32 gettoni di banda e 4 per l'intero spettro, 64 canali (128 costano 3,5 volte il calcolo e nelle prove, a pari tempo, non erano migliori), 3 blocchi. Ogni gettone di banda vede anche le 8 righe dello spettro intorno al proprio centro. Ogni blocco aggiunge al flusso residuo tre termini:
 
 1. **tempo**: $x \mathrel{+}= \mathrm{celle}(\bar x W_i)\,W_o$, con $\bar x$ il gettone a potenza unitaria;
 2. **bande**: $x \mathrel{+}= \big(\mathrm{relu}(\bar x^\top A_1+a)\,A_2\big)^\top$, le stesse matrici per tutti i canali;
@@ -272,7 +272,7 @@ Test: `ML/tests/*.py`, `Tests/Unit/NeuralTests.cpp` (vettori in `Tests/Data`, da
 
 ## 10. Piano di addestramento
 
-L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I dati sono pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)); si attende il suo ordine.
+L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. Dati pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)), prove fatte e ricetta scelta il 24 ([DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md)); si attende il suo ordine.
 
 | Fase | Tempo | Che cosa |
 |---|---|---|
@@ -282,7 +282,7 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. I 
 | Larghezza (`pilot.py size`) | 2 corse | 64 e 128 canali a parità di tempo |
 | Esame della rete di prova | 2 min | le due reti nel motore del plug-in contro il nostro DSP: quanto aiuta davvero una rete |
 | Prova generale | 3 min | `python ML/tests/test_trainer.py`: partenza, ripresa, scheda piena, scene lunghe, scelta finale, e una corsa da un minuto che deve durare un minuto |
-| Addestramento | da decidere con le prove | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s |
+| Addestramento | 90 minuti (proposta) | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s; comando con `python -m zgml.pilot --long 90` |
 | Sonde (`probe.py`) | 10 s | suoni che una media nasconde: bip, sirene, note tenute, bocca chiusa, sussurri veri contro calcolati |
 | Verifica | – | l'esame, con il motore C++ e i pesi veri |
 

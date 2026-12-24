@@ -55,7 +55,7 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | Ricerca: latenza e qualità, reti efficienti, addestramento veloce, perdite, dati, concorrenti | Fatto (fonti in `NEURAL_DESIGN.md`) |
 | Formulazione: la rete regola le soglie di un banco di gate logistici | Fatto; versione 2 corretta prima di addestrare |
 | Esame fisso di 108 scene mai sentite, misure dirette, tetti teorici, confronto con DSP e concorrenti | Fatto (`exam.py`, `ideal.py`; i risultati dei prodotti altrui restano privati) |
-| Prove pilota: velocità, a memoria, tassi, parti, larghezze | In coda, partono quando la scheda è libera |
+| Prove pilota: velocità, a memoria, tassi, parti, larghezze | Fatte il 24 dicembre 2026: 64 canali, tasso dimezzato, quattro buchi nelle scene trovati e corretti |
 | Addestramento: kernel CUDA propri, blocco con gradiente a mano, scene sulla scheda, trainer a tempo fisso | Fatto e verificato, **nessuna rete addestrata** |
 | Motore C++ (SSE2/AVX, 44,1-192 kHz) | Fatto anche per la versione 2: uguale al codice di addestramento entro 2·10⁻⁷ |
 | Integrazione nel processore, 7 parametri, striscia NEURAL | Fatto: spenta, 504 render su 504 identici alla v0.3.0 |

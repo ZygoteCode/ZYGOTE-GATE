@@ -372,20 +372,41 @@ Confrontando la rete da 3,4 minuti con quella da 7,8, quasi tutto migliora. Alcu
 
 Le note tenute, dritte o con vibrato, da 100 a 880 Hz, restano intatte (0,0 dB dopo 7 secondi). Le sonde stanno in `ML/zgml/probe.py` e si ripetono su ogni rete nuova.
 
-**Prova di conferma** (stessa ricetta, stessi 1380 passi, 7,8 minuti; cambiano solo le scene). Il voto scende da 0,6116 a **0,5887**: sei volte il caso, più di quanto avrebbe dato un terzo di tempo in più.
+**Due corse di conferma** (stessa ricetta, 1380 passi, 7,8 minuti; cambiano solo le scene). La prima con sussurri, bip e bocca chiusa corretti; la seconda anche con 66 registrazioni in più di grida, risate e
+sussurri, scartate all'inizio per un fondo fra 20 e 30 dB sotto la voce che la pulizia toglie comunque (`felt` passa da 206 a 272 registrazioni, da 19 a 29 minuti; controlli ed esame non cambiano).
 
-| | Prima | Con le scene corrette |
-|---|---|---|
-| sussurri veri tagliati, rumore a 21 dB, LIVE / STUDIO | 31 / 22 % | **13 / 7 %** |
-| sussurri veri tagliati, rumore a 12 dB | 45 / 34 % | 27 / 16 % |
-| grida e risate tagliate, rumore a 21 dB | 16 / 10 % | 10 / 7 % |
-| parlato tagliato, rumore a 21 dB | 6,3 / 4,2 % | 5,3 / 3,1 % |
-| bocca chiusa a 150 Hz, dopo 4,5 s | −21 / −21 dB | **−0,4 / −0,4 dB** |
-| bip a 2,8 kHz | −3 / −1 dB | −10 / −8 dB |
-| melodia di un telefono | 0 / 0 dB | −4 / −3 dB |
-| bip a 1 kHz, due toni insieme, sirena, fischio a 640 Hz | 0 dB | 0 dB |
-| esame, LIVE 2,7 ms: pause / sotto la voce / voce tagliata / PESQ | −16,1 / −6,1 / 3,9 / 2,56 | −15,5 / −5,7 / **3,0** / 2,55 |
-| esame, STUDIO | −21,4 / −8,9 / 5,0 / 2,71 | −19,8 / −8,2 / **4,0** / 2,71 |
+| | Prima | Prima corsa | Seconda corsa |
+|---|---|---|---|
+| sussurri veri tagliati, rumore a 21 dB, LIVE / STUDIO | 31 / 22 % | 13 / 7 % | **15 / 8 %** |
+| sussurri veri tagliati, rumore a 12 dB | 45 / 34 % | 27 / 16 % | **24 / 14 %** |
+| grida e risate tagliate, rumore a 21 dB | 16 / 10 % | 10 / 7 % | **9 / 6 %** |
+| parlato tagliato, rumore a 21 dB | 6,3 / 4,2 % | 5,3 / 3,1 % | 4,9 / 3,0 % |
+| bocca chiusa a 150 Hz, dopo 4,5 s | −21 / −21 dB | −0,4 / −0,4 | **−3,6 / −3,6 dB** |
+| bip a 2,8 kHz | −3 / −1 dB | −10 / −8 | **−16 / −14 dB** |
+| melodia di un telefono | 0 / 0 dB | −4 / −3 | −8 / −7 dB |
+| bip a 1 kHz, due toni insieme | 0 dB | 0 dB | −2 / −1 dB |
+| sirena, fischio a 640 Hz | 0 dB | 0 dB | 0 dB |
+| esame, LIVE 2,7 ms: pause / sotto la voce / voce tagliata / PESQ | −16,1 / −6,1 / 3,9 / 2,56 | −15,5 / −5,7 / 3,0 / 2,55 | −15,2 / −5,7 / **2,8** / 2,55 |
+| esame, STUDIO | −21,4 / −8,9 / 5,0 / 2,71 | −19,8 / −8,2 / 4,0 / 2,71 | −20,5 / −8,3 / **3,7** / 2,70 |
+| esame, solo grida e risate: voce tagliata, LIVE / STUDIO | 7,0 / 11,5 % | 5,2 / 8,4 % | **2,1 / 2,5 %** |
 
-Restano aperti: i toni puri sotto 1,5 kHz, che un soprano può cantare davvero (nel dubbio un gate per voci resta aperto), e i sussurri veri, ancora tagliati più di quelli calcolati. Per questi sono state recuperate 66
-registrazioni di grida, risate e sussurri scartate per un fondo fra 20 e 30 dB sotto la voce, che la pulizia toglie comunque: `felt` passa da 206 a 272 registrazioni, da 19 a 29 minuti. Controlli ed esame non cambiano.
+**Quanto pesa davvero il caso.** I voti delle tre corse sono 0,6116, 0,5887 e 0,6055: media 0,602, sparpagliamento 0,012. La colonna `chance` delle otto prove (0,004) confrontava corse con le stesse scene ed era
+troppo ottimista. Sul voto generale le correzioni non hanno quindi un effetto dimostrabile, né buono né cattivo; sull'esame la voce tagliata scende di 1,1 punti in LIVE (intervallo al 95 %: da 0,2 a 2,1) e le pause
+perdono 0,9 dB. I difetti cercati sono migliorati in entrambe le corse. Rilette con questo metro, le risposte su `near`, `early`, `late` e `loud` sono pareggi; tasso alto e larghezza restano decisi.
+
+Restano aperti: toni puri sotto 1,5 kHz, che un soprano può cantare davvero (nel dubbio un gate per voci resta aperto), e i sussurri veri, ancora tagliati più del parlato.
+
+### La ricetta e la durata dell'addestramento vero
+
+64 canali, 3 blocchi più 2 per STUDIO, sola parte facoltativa `near`; 8 scene da 8 s per passo; tasso 0,022 per 600 passi, diviso per la radice del rapporto dei passi. `python -m zgml.pilot --long 90` scrive il comando.
+
+La parte che manca al minimo possibile cala come i passi alla −0,18 (0,671 a 600 passi, 0,602 a 1380). Stima, non promessa: gli stessi conti su PESQ e pause, dalle reti da 3,4 e 7,8 minuti.
+
+| Durata | Passi | Voto | LIVE 2,7 ms: pause | STUDIO: pause | STUDIO: PESQ |
+|---|---|---|---|---|---|
+| 7,8 minuti (misurato) | 1.380 | 0,60 | −15 dB | −20 dB | 2,70 |
+| 60 minuti | 10.200 | 0,47 | −25 | −30 | 2,8 |
+| **90 minuti** | **15.400** | **0,45** | **−26** | **−32** | **2,8-2,85** |
+| 180 minuti | 30.900 | 0,42 | −29 | −35 | 2,85-2,9 |
+
+Con il gate classico dietro la rete, in STUDIO altri 6-8 dB nelle pause. **90 minuti** sono il punto consigliato: il raddoppio successivo vale circa 3 dB.
