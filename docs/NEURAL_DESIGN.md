@@ -216,8 +216,8 @@ Il tempo complessivo di un passo e la durata proposta sono nella sezione 10.
 **Nel plug-in** conta anche *quando* si calcola: un passo del tronco vale 5,3 ms di audio, ma con un buffer da 64 campioni (1,3 ms) cadrebbe tutto in un solo buffer. Se le soglie sono quelle del passo
 precedente (`late = 1`), il motore spezza ogni blocco in 12 fette e le distribuisce sui campioni fino al passo dopo: il picco scende a circa un quarto. Quanto costa in qualità lo dicono le prove pilota.
 
-Regole di convivenza, dentro il programma: non parte se un altro programma sta calcolando sulla scheda; non usa più di tre quarti della
-memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interrompe da solo se a un quinto del tempo non ha imparato nulla.
+Regole di convivenza, dentro il programma: l'addestramento vero non parte se un altro programma sta calcolando sulla scheda; non usa più di quattro quinti della
+memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interrompe da solo se a un quarto del tempo non ha imparato abbastanza (sezione 10).
 
 ## 9. Verifiche
 

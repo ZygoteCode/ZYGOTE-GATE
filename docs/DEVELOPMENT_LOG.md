@@ -302,7 +302,7 @@ confronto nessun effetto si può dire dimostrato: le regole servono a non scegli
 | Voto (`check`) | La stessa somma, con gli stessi pesi, per ogni corsa. Un effetto più piccolo di `chance` vale come un pareggio. |
 | `volume`, `near` | Restano, salvo che peggiorino il voto più di `chance`. In pareggio restano: costano poco al plug-in, e una corsa breve sottovaluta ciò che aggiunge capacità. |
 | `early` | Resta solo se migliora il voto più di `chance`: aiuta soprattutto la partenza, che in una corsa breve pesa troppo. |
-| `late` | Alleggerisce i picchi di calcolo ma invecchia le soglie di 2,7 ms. Entra solo se il voto e gli inizi di frase in LIVE peggiorano meno di `chance`. |
+| `late` | Alleggerisce i picchi di calcolo ma invecchia le soglie di un passo (5,3 ms). Entra solo se il voto e gli inizi di frase in LIVE peggiorano meno di `chance`. |
 | `loud` | Il voto la svantaggia per costruzione. Entra solo se in LIVE 2,7 ms e in STUDIO toglie almeno 1 dB in più di rumore, nelle pause o sotto la voce, senza tagliare più voce (al massimo 0,5 punti). |
 | `fast` | Il tasso con il voto migliore. In pareggio la media geometrica dei due (0,053): se due tassi valgono uguale, il migliore sta in mezzo. |
 | Larghezza | A pari tempo; in pareggio 128 canali, perché una corsa breve favorisce la rete piccola. |
