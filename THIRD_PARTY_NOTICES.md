@@ -1,7 +1,8 @@
 # Third-party notices
 
 ZYGOTE GATE is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`).
-The distributed plug-in binary is built with the following third-party software.
+The distributed plug-in binary is built with the following third-party software. The recordings from which its neural
+network learned are listed at the end.
 
 ## JUCE 9.0.7
 
@@ -95,3 +96,58 @@ included in JUCE.
 Drawmer is a trademark of Drawmer Electronics; Valley People and Dyna-mite are trademarks of their respective owners; dbx is a trademark of Harman; SSL is a trademark of Solid State Logic; other product names belong to their owners.
 They are mentioned in the documentation only as engineering references. ZYGOTE GATE is not affiliated with, endorsed by
 or an emulation of any of these products or companies.
+
+## Recordings used to train the neural gate
+
+The network `Models/gate.zgn`, embedded in the plug-in, contains weights and no recordings. It was trained on the
+collections below. The recordings were converted to 48 kHz, levelled, filtered and mixed with one another. Every clip of
+ARCA23K and FSD50K, with its author and its licence, is in `docs/data/sounds_used.csv` of the source repository;
+`docs/NEURAL_DATA.md` describes the choice.
+
+| Collection | Authors | Licence | Source |
+|---|---|---|---|
+| ARCA23K | T. Iqbal, Y. Cao, A. Bailey, M. D. Plumbley, W. Wang; authors of Freesound | CC0 1.0, CC BY 3.0 | https://zenodo.org/records/5117901 |
+| AVID, Aalto Vocal Intensity Database | M. Kodali, P. Alku, S. R. Kadiri | CC BY 4.0 | https://zenodo.org/records/10524873 |
+| FSD50K (CC0 clips only) | E. Fonseca, X. Favory, J. Pons, F. Font, X. Serra; authors of Freesound | CC0 1.0 | https://zenodo.org/records/4060432 |
+| DNS Challenge 5 (Freesound part) | Microsoft; authors of Freesound | CC0 1.0 | https://github.com/microsoft/DNS-Challenge |
+| CSTR VCTK Corpus 0.92 (part of it) | J. Yamagishi, C. Veaux, K. MacDonald, University of Edinburgh | CC BY 4.0 | https://doi.org/10.7488/ds/2645 |
+| TSP Speech Database | P. Kabal, McGill University | BSD style, below | https://mmsp.ece.mcgill.ca/Documents/Data/ |
+| VocalSet 1.1 | J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo | CC BY 4.0 | https://zenodo.org/records/1442513 |
+| LibriVox | volunteer readers | public domain | https://librivox.org |
+| Isolated breaths | authors of Freesound | CC0 1.0 | https://freesound.org |
+| Rooms: MOTUS | G. Götz, S. J. Schlecht, V. Pulkki, Aalto University | CC BY 4.0 | https://zenodo.org/records/4923187 |
+| Rooms: Arni | Aalto University | CC BY 4.0 | https://zenodo.org/records/6985104 |
+| Rooms: room impulse responses of TH Köln | TH Köln | CC BY 4.0 | https://zenodo.org/records/5031335 |
+| Rooms: HOMULA-RIR | Politecnico di Milano | CC BY 4.0 | https://zenodo.org/records/10479726 |
+| Rooms: Multi Room Transition Dataset | authors on the page | CC BY 4.0 | https://zenodo.org/records/13341566 |
+| Rooms: impulse responses of a conference room | authors on the page | CC BY 4.0 | https://zenodo.org/records/2593714 |
+| Rooms: Aachen Impulse Response Database 1.4 | RWTH Aachen University | MIT | |
+
+Licence of the TSP Speech Database:
+
+```
+Copyright (c) 2018 Peter Kabal
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation and/or
+other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.
+```

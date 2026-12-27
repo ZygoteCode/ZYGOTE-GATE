@@ -16,7 +16,12 @@ namespace zygote::presets
     }
 
     Parameters missing from a file take their default value, so presets stay valid when new
-    parameters are added. Unknown keys are ignored. Values are clamped by the parameter range. */
+    parameters are added. Unknown keys are ignored. Values are clamped by the parameter range.
+
+    The switch of the neural gate changes the latency of the session. Only presets made for the network
+    carry it (category "Neural", and user presets saved while the network runs): they turn it on, and may
+    choose the latency mode as well. The next preset without it puts everything back where it was, unless
+    somebody has moved it in the meantime. */
 struct PresetInfo
 {
     juce::String key;          // "factory:<name>" or "user:<file name>"
@@ -82,6 +87,7 @@ private:
     void loadFavourites();
     void saveFavourites() const;
     void setCurrentName (const juce::String& name);
+    void recallNeuralSwitch (const juce::var& values);
 
     juce::AudioProcessorValueTreeState& state;
     std::vector<PresetInfo> factory, presets;

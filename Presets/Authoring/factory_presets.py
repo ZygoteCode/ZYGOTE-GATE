@@ -810,6 +810,98 @@ preset(SL, "Keyboard and Click Rejection", "Streaming",
        gateThreshMode="Adaptive", gateOffset=16.0, gateVoice=1.0)
 
 
+# ------------------------------------------------------------------------------------------------
+# v0.4 NEURAL: the only presets that carry the switch of the neural gate, and with it a latency; those for monitoring also choose the
+# latency mode Zero, or the modules behind the network would add 3.5 ms even while they are off (Source/Presets/PresetManager.h).
+# Checked on the scenes of the exam (Analysis/Python/run_neural_exam.py --model Models/gate.zgn --as-is neural--).
+NE = "Neural"
+ALONE = {"gateOn": False, "expOn": False, "limOn": False, "lookahead": 0.0}  # nothing but the network
+MONITOR = {**ALONE, "latencyMode": "Zero"}                                   # and no latency but its own
+# Behind the network the pauses are so quiet that a threshold over the tracked floor lies far under every voice: the gate then closes
+# the pauses for good and takes no word.
+BEHIND = {"gateOn": True, "gateThreshMode": "Adaptive", "gateOffset": 18.0, "expCharacter": "Adaptive"}
+
+
+def neural(mode, latency, reach, sens=0.0, under=1.0, breaths=1.0):
+    return {"neuralMode": mode, "neuralLook": latency if mode == "Live" else "2.7 ms",
+            "neuralQuality": latency if mode == "Studio" else "43 ms", "neuralRange": float(reach),
+            "neuralSens": float(sens), "neuralUnder": float(under), "neuralBreath": float(breaths)}
+
+
+preset(NE, "Neural Vocal Tracking", "Singing",
+       "The network alone, LIVE with 2.7 ms: the singer hears a clean voice while recording. Moderate range, breaths untouched.",
+       "Singer or speaker with headphones, in a room that is not silent.",
+       "Fans, street and computer drop by up to 18 dB in the pauses and by about half of that under the voice. 128 samples of latency.",
+       "Very high, nearly pure notes (whistle register, screams) can be taken for a beep: use Neural Screams and High Notes.",
+       **MONITOR, **neural("Live", "2.7 ms", 18, 1.5, 0.7, 1.0))
+preset(NE, "Neural Zero Latency", "Singing",
+       "The network alone, LIVE with no latency at all: for monitoring through the plug-in when every sample counts.",
+       "Live monitoring, small buffers, singers who are disturbed by any delay.",
+       "Noise in the pauses down by up to 15 dB, 0 samples of latency.",
+       "Without look-ahead sudden noises (clicks, doors) pass for a moment, and the voice changes a little more than with 2.7 ms.",
+       **MONITOR, **neural("Live", "0 ms", 15, 1.0, 0.6, 1.0))
+preset(NE, "Neural Stage Vocal", "Streaming",
+       "LIVE with 1.3 ms for a stage microphone: the band, the hall and the monitors go down while nobody sings.",
+       "Vocal microphone on stage or in a rehearsal room; for the network instruments are noise.",
+       "Bleed between the phrases down by up to 24 dB, 64 samples of latency.",
+       "Backing singers and an audience that sings along are voices too and pass. Leave the network off on instrument channels.",
+       **MONITOR, **neural("Live", "1.3 ms", 24, 0.0, 1.0, 0.5))
+preset(NE, "Neural Streaming Voice", "Streaming",
+       "LIVE with 10.7 ms, and the gate behind it: keyboard, mouse, fans and room go, the voice stays; firm peaks for a stream.",
+       "Desk microphone or headset beside a keyboard, live radio, video calls.",
+       "Pauses close to silence, typing between the words far quieter, peaks at -1 dBTP.",
+       "Clicks that fall into a word are only reduced. Game sound or music from loudspeakers counts as noise.",
+       **BEHIND, **neural("Live", "10.7 ms", 40, 0.0, 1.0, 0.4))
+preset(NE, "Neural Studio Vocal", "Singing",
+       "STUDIO alone: a gate for every spectral line cleans a sung lead without touching its breaths or its tail.",
+       "Recorded lead or backing vocal, for the mix.",
+       "Room, preamplifier and headphone bleed down by up to 24 dB, also between the harmonics of held notes.",
+       "43 ms of latency (the host compensates it). Very high, nearly pure notes can lose level: Neural Screams and High Notes.",
+       **ALONE, **neural("Studio", "43 ms", 24, 1.5, 1.0, 1.0))
+preset(NE, "Neural Podcast", "Podcast",
+       "STUDIO with the gate behind it and the podcast limiter: a finished spoken track from an ordinary room.",
+       "Podcast voice recorded at home or in an office.",
+       "Quiet pauses, clean words, breaths softened, peaks at -1 dBTP.",
+       "Everybody who talks is kept, also a person in the next room.",
+       **BEHIND, **neural("Studio", "43 ms", 30, 0.0, 1.0, 0.6))
+preset(NE, "Neural Audiobook", "Podcast",
+       "STUDIO with a moderate range: an even, quiet bed under a long reading, breaths well down, peaks under -3 dBTP.",
+       "Audiobook or e-learning narration.",
+       "Noise floor lower by up to 20 dB and steady, breaths about two thirds of the way down, no gate that anybody could hear.",
+       "Platforms ask for a loudness as well: check it on the meter and set it with Limiter Input.",
+       **{**ALONE, "limOn": True, "lookahead": 1.5}, **neural("Studio", "43 ms", 20, 1.0, 1.0, 0.35), limThreshold=-3.0, limCeiling=-3.0)
+preset(NE, "Neural Noisy Location", "Broadcast",
+       "STUDIO with its longest look-ahead (85 ms), a stricter network and the gate behind it: for recordings that are nearly lost.",
+       "Interview in the street, at a fair, in a car; loud air conditioning.",
+       "The noise of the pauses all but disappears, also under the words much of it goes.",
+       "The stricter network takes a little of the softest syllables. Wind on the capsule and overload cannot be repaired.",
+       **BEHIND, **neural("Studio", "85 ms", 60, -2.0, 1.0, 0.3))
+preset(NE, "Neural Room Tone Dialogue", "Transparent",
+       "STUDIO with only 10 dB of range: the room stays a room, but quieter. For dialogue that has to match other takes.",
+       "Film and video dialogue, documentary, several microphones in one room.",
+       "Background 10 dB lower at most, the same in the pauses and under the words, no change of character.",
+       "Too gentle for loud noise: use Neural Noisy Location.",
+       **ALONE, **neural("Studio", "43 ms", 10, 1.0, 1.0, 1.0))
+preset(NE, "Neural Whisper and ASMR", "Transparent",
+       "STUDIO with a network that is slow to judge: whispers, breaths and mouth sounds stay, hiss goes.",
+       "Whispered or very soft voice close to the microphone.",
+       "Hiss down by up to 20 dB in the pauses, whispered words kept.",
+       "Rustling clothes and soft touches are noise for the network: for sounds other than the voice use a lower range.",
+       **ALONE, **neural("Studio", "43 ms", 20, 3.0, 0.8, 1.0))
+preset(NE, "Neural Screams and High Notes", "Singing",
+       "STUDIO with a small range and open thresholds: for voices that a network can mistake for a siren.",
+       "Screamed vocals, whistle register, very high sopranos, children who shout.",
+       "Noise down by up to 9 dB; whatever the network decides, a voice can never lose more than that.",
+       "Less noise reduction than the other presets of this category, on purpose.",
+       **ALONE, **neural("Studio", "43 ms", 9, 6.0, 0.6, 1.0))
+preset(NE, "Neural Pauses Only", "Transparent",
+       "STUDIO that works between the words and leaves the words alone: while somebody speaks the sound passes as it is.",
+       "Voices whose tone must not change: finished dialogue, archive recordings.",
+       "Pauses quieter by up to 30 dB, the voice itself untouched.",
+       "The noise returns with every word: with loud noise this is audible, then raise Under voice.",
+       **ALONE, **neural("Studio", "43 ms", 30, 1.0, 0.0, 1.0))
+
+
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 

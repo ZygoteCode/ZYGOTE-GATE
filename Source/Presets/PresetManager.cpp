@@ -2,6 +2,8 @@
 
 #include "Parameters/ParameterLayout.h"
 
+#include <algorithm>
+
 #if __has_include(<ZygoteGateFactoryPresets.h>)
  #include <ZygoteGateFactoryPresets.h>
  #define ZYGOTE_HAS_FACTORY_PRESETS 1
@@ -14,12 +16,43 @@ namespace zygote::presets
 namespace
 {
     constexpr const char* kPresetNameProperty = "presetName";
+    constexpr const char* kNeuralBefore = "neuralBefore"; // the switch of the neural gate before a preset turned it on
+    constexpr const char* kNeuralPreset = "neuralPreset"; // what that preset made of it: if it differs now, somebody has moved it
 
     bool isUserFile (const juce::File& f) { return f.hasFileExtension ("json") && ! f.getFileName().startsWithChar ('.'); }
 
     juce::String sanitiseFileName (const juce::String& name)
     {
         return juce::File::createLegalFileName (name.trim()).replaceCharacter (' ', '_');
+    }
+
+    /** A value of a preset file as the host sees it; missing or unknown values give the default. */
+    float normalisedValue (const juce::RangedAudioParameter& parameter, const juce::var& value)
+    {
+        if (value.isVoid())
+            return parameter.getDefaultValue();
+        if (auto* choice = dynamic_cast<const juce::AudioParameterChoice*> (&parameter); choice != nullptr && value.isString())
+        {
+            // Choices (mode, detectors, characters...) are stored by name, robust to reordering.
+            const int index = choice->choices.indexOf (value.toString(), true);
+            return index >= 0 ? parameter.convertTo0to1 ((float) index) : parameter.getDefaultValue();
+        }
+        if (value.isBool())
+            return (bool) value ? 1.0f : 0.0f;
+        const auto range = parameter.getNormalisableRange();
+        return parameter.convertTo0to1 (juce::jlimit (range.start, range.end, (float) (double) value));
+    }
+
+    void moveTo (juce::RangedAudioParameter& parameter, float normalised)
+    {
+        parameter.beginChangeGesture();
+        parameter.setValueNotifyingHost (normalised);
+        parameter.endChangeGesture();
+    }
+
+    int positionOf (const juce::RangedAudioParameter& parameter)
+    {
+        return juce::roundToInt (parameter.convertFrom0to1 (parameter.getValue()));
     }
 } // namespace
 
@@ -154,33 +187,49 @@ juce::Result PresetManager::applyJson (const juce::String& text, const juce::Str
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
         if (ranged == nullptr || params::isExcludedFromPresets (ranged->getParameterID()))
             continue;
-        const auto pid = ranged->getParameterID();
-        float normalised = ranged->getDefaultValue();
-        const auto value = params[juce::Identifier (pid)];
-        if (! value.isVoid())
-        {
-            if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (ranged); choice != nullptr && value.isString())
-            {
-                // Choices (mode, detectors, characters...) are stored by name, robust to reordering.
-                const int index = choice->choices.indexOf (value.toString(), true);
-                normalised = index >= 0 ? ranged->convertTo0to1 ((float) index) : ranged->getDefaultValue();
-            }
-            else if (value.isBool())
-            {
-                normalised = (bool) value ? 1.0f : 0.0f;
-            }
-            else
-            {
-                const auto range = ranged->getNormalisableRange();
-                normalised = ranged->convertTo0to1 (juce::jlimit (range.start, range.end, (float) (double) value));
-            }
-        }
-        ranged->beginChangeGesture();
-        ranged->setValueNotifyingHost (normalised);
-        ranged->endChangeGesture();
+        moveTo (*ranged, normalisedValue (*ranged, params[juce::Identifier (ranged->getParameterID())]));
     }
+    recallNeuralSwitch (params);
     setCurrentName (displayName.isNotEmpty() ? displayName : info.name);
     return juce::Result::ok();
+}
+
+void PresetManager::recallNeuralSwitch (const juce::var& values)
+{
+    const auto positions = [this] {
+        juce::StringArray s;
+        for (const char* pid : params::kNeuralSwitch)
+            s.add (juce::String (positionOf (*state.getParameter (pid))));
+        return s.joinIntoString (" ");
+    };
+    auto& memory = state.state; // saved with the session, like the name of the preset
+    const bool carried = ! values[juce::Identifier (params::id::neuralMode)].isVoid();
+    auto before = memory.getProperty (kNeuralBefore).toString();
+    const bool untouched = before.isNotEmpty() && positions() == memory.getProperty (kNeuralPreset).toString();
+    if (! untouched) // no preset has turned the network on, or somebody has moved its switch since: this is the state to come back to
+        before = positions();
+    if (carried || untouched)
+    {
+        const auto back = juce::StringArray::fromTokens (before, false);
+        for (int i = 0; i < juce::jmin (back.size(), (int) params::kNeuralSwitch.size()); ++i)
+        {
+            auto& p = *state.getParameter (params::kNeuralSwitch[(std::size_t) i]);
+            const auto value = carried ? values[juce::Identifier (params::kNeuralSwitch[(std::size_t) i])] : juce::var();
+            const float to = value.isVoid() ? p.convertTo0to1 ((float) back[i].getIntValue()) : normalisedValue (p, value);
+            if (std::abs (to - p.getValue()) > 1.0e-6f)
+                moveTo (p, to);
+        }
+    }
+    if (carried)
+    {
+        memory.setProperty (kNeuralBefore, before, nullptr);
+        memory.setProperty (kNeuralPreset, positions(), nullptr);
+    }
+    else
+    {
+        memory.removeProperty (kNeuralBefore, nullptr);
+        memory.removeProperty (kNeuralPreset, nullptr);
+    }
 }
 
 bool PresetManager::load (int index)
@@ -226,12 +275,16 @@ juce::String PresetManager::captureCurrent (const juce::String& name, const juce
                                             const juce::String& description) const
 {
     auto* parameters = new juce::DynamicObject();
+    const bool network = positionOf (*state.getParameter (params::id::neuralMode)) > 0; // then it is part of the sound
     for (auto* p : state.processor.getParameters())
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
-        if (ranged == nullptr || params::isExcludedFromPresets (ranged->getParameterID()))
+        if (ranged == nullptr)
             continue;
         const auto pid = ranged->getParameterID();
+        const bool neural = std::any_of (params::kNeuralSwitch.begin(), params::kNeuralSwitch.end(), [&pid] (const char* s) { return pid == s; });
+        if (params::isExcludedFromPresets (pid) && ! (network && neural))
+            continue;
         const float value = ranged->convertFrom0to1 (ranged->getValue());
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (ranged))
             parameters->setProperty (pid, choice->getCurrentChoiceName());

@@ -239,7 +239,7 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Giudice | una rete finta che conosce la verità: il minimo di ogni perdita sta sul momento giusto, un hop prima o dopo costa di più |
 | Filtro | impulso esatto a gate aperti, modulo entro 0,006 dB, errore di un cantante −5,7 dB con 2,7 ms rispetto a latenza zero |
 
-(I 504 render valgono per la versione 1; con la rete spenta il codice eseguito è lo stesso. Il confronto con il motore C++ è stato rifatto per la versione 2 con due reti: una con tutte le parti,
+(I 504 render valgono per la versione 1; con la 0.4.0 definitiva, rete caricata e spenta, sono stati rifatti i 168 a 48 kHz, tutti identici: `run_regression_vs_v030.py`. Il confronto con il motore C++ è stato rifatto per la versione 2 con due reti: una con tutte le parti,
 una senza le facoltative e con le soglie in ritardo di un passo.)
 
 ### L'esame (`exam.py`, `measures.py`, `ideal.py`)
@@ -314,7 +314,9 @@ Che cosa farebbe fallire il piano, e come ce ne accorgiamo:
   pubblicata stanno fra meno di 10 e 85 ms; i gate neurali trovati nella ricerca fra 80 e 750 ms.
 - A latenza zero i primi 2-5 ms di un suono nuovo non si possono giudicare: un clic isolato può passare in parte.
 - La rete conosce voci, parlate e cantate. Strumenti e batteria per lei sono rumore: lì si usa il gate DSP.
-- Nessuna misura contro i concorrenti finché la rete non è addestrata. Nessuna affermazione di superiorità senza misure e ascolti.
+- **Voci altissime e quasi pure** (urli, registro di fischio, circa sopra 1 kHz) somigliano ai toni che la rete ha imparato a togliere: in una scena su 124 un urlo sparisce per un secondo e mezzo.
+- Le misure contro altri prodotti restano private; in pubblico solo le nostre, con i difetti. L'esame è nostro: rumori, stanze e modo di mescolare li abbiamo scelti noi.
+- Il carico sul processore non è ancora stato misurato.
 
 ## Fonti principali
 

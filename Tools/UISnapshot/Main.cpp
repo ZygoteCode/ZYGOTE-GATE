@@ -51,12 +51,13 @@ int main (int argc, char** argv)
     if (colourBlind)
         editor->setColourBlindPalette (true, false);
 
-    // ~6 s: words (vowel-like syllables with decaying tails), pauses with room noise at about
-    // -66 dBFS, a breath before each phrase and an occasional loud peak for the limiter.
+    // ~6 s: words (syllables with decaying tails, a pitch that falls and trembles, formants that move:
+    // the neural gate takes a steady buzzer for a machine), pauses with room noise at about -66 dBFS,
+    // a breath before each phrase and an occasional loud peak for the limiter.
     juce::AudioBuffer<float> buffer (2, block);
     juce::MidiBuffer midi;
     juce::Random rng (42);
-    double phase = 0.0, env = 0.0;
+    double phase = 0.0, env = 0.0, shakeFrom = 0.0, shakeTo = 0.0;
     const int totalBlocks = 700;
     for (int b = 0; b < totalBlocks; ++b)
     {
@@ -69,11 +70,26 @@ int main (int argc, char** argv)
             const double syl = std::fmod (inPhrase, 0.22);
             const double target = speaking ? (syl < 0.15 ? 0.25 * (1.0 + 0.4 * std::sin (t * 2.1)) : 0.02) : 0.0;
             env = target > env ? target + 0.995 * (env - target) : target + 0.9993 * (env - target);
-            phase += 2.0 * juce::MathConstants<double>::pi * 150.0 / fs;
+            const int beat = (b * block + i) % 960;
+            if (beat == 0)
+            {
+                shakeFrom = shakeTo;
+                shakeTo = rng.nextDouble() + rng.nextDouble() + rng.nextDouble() - 1.5;
+            }
+            const double fall = juce::jlimit (0.0, 1.0, (inPhrase - 0.35) / 1.4);
+            const double f0 = 135.0 * std::pow (2.0, 0.3 * std::cos (juce::MathConstants<double>::pi * fall)) * (1.0 + 0.024 * (shakeFrom + (shakeTo - shakeFrom) * beat / 960.0));
+            phase = std::fmod (phase + 2.0 * juce::MathConstants<double>::pi * f0 / fs, 2.0 * juce::MathConstants<double>::pi);
+            const double w = 0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * inPhrase / 0.44); // from vowel to vowel
+            const double formants[4][3] = { { 750.0 - 400.0 * w, 90.0, 1.0 }, { 1200.0 + 900.0 * w, 110.0, 0.6 }, { 2550.0 + 250.0 * w, 160.0, 0.25 }, { 3400.0, 220.0, 0.15 } };
             double v = 0.0;
-            for (int k = 1; k < 18; ++k)
-                v += std::sin (k * phase) / k;
-            v *= env;
+            for (int k = 1; k <= 30; ++k)
+            {
+                double a = 0.01 / k;
+                for (const auto& f : formants)
+                    a += f[2] / ((1.0 + std::pow ((k * f0 - f[0]) / f[1], 2.0)) * std::pow ((double) k, 0.6));
+                v += a * std::sin (k * phase);
+            }
+            v *= 2.2 * env;
             if (inPhrase > 0.05 && inPhrase < 0.3)
                 v += 0.012 * std::sin (juce::MathConstants<double>::pi * (inPhrase - 0.05) / 0.25) * (rng.nextFloat() * 2.0f - 1.0f); // breath
             if (std::fmod (t + 1.0, 3.0) < 0.004)

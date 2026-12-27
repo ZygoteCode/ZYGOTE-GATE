@@ -49,7 +49,7 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | AVX con scelta automatica | Fatto, bit-identico a SSE2; la riduzione di CPU viene dalle ottimizzazioni misurate |
 | Confronto misurato con i concorrenti | Fatto (FabFilter, iZotope, Sonible, IK, Accentize; Waves non ospitabile) |
 
-## v0.4 (in corso: gate neurale facoltativo)
+## v0.4.0 (27 dicembre 2026: gate neurale facoltativo)
 | Voce | Stato |
 |---|---|
 | Ricerca: latenza e qualità, reti efficienti, addestramento veloce, perdite, dati, concorrenti | Fatto (fonti in `NEURAL_DESIGN.md`) |
@@ -62,16 +62,19 @@ riproducibili; ciò che manca è elencato esplicitamente.
 | Dati: ARCA23K e AVID scaricati, filtrati, divisi per autore; voci ripulite dal loro fondo | Fatto (`NEURAL_DATA.md`) |
 | Addestramento sulla scheda grafica | Fatto il 27 dicembre 2026, 90 minuti, per ordine del proprietario |
 | Valutazione su materiale mai sentito e contro i prodotti installati | Fatta (`DEVELOPMENT_LOG.md`); punto debole: urli e note altissime, quasi pure |
-| Ascolto del proprietario | **In attesa** |
-| Rifinitura breve per le voci altissime | Proposta; parte solo con un nuovo ordine |
-| Preset neurali, manuale, release | Dopo l'ascolto |
+| Ascolto del proprietario | Fatto il 27 dicembre 2026: "Suona bene" |
+| Rifinitura breve per le voci altissime | Proposta e non voluta per la 0.4.0: il limite è scritto nel manuale, nel README e nelle note di rilascio |
+| Preset neurali, manuale, release | Fatto: categoria *Neural* con dodici preset che accendono la rete; uscendone, interruttore e latenza tornano com'erano |
+
+## Aperti dopo v0.4.0
+- Gate neurale: urli, registro di fischio e note quasi pure sopra 1 kHz circa presi per bip. Rimedio studiato: voci vere alzate di un'ottava e mezza fra le scene e una rifinitura di circa
+  20 minuti dalla rete attuale (il programma di addestramento non sa ancora ripartire da una rete finita). Parte solo per ordine del proprietario.
+- Gate neurale: pause meno profonde con rumore fortissimo (3-9 dB sotto la voce), grida nel rumore tagliate più del parlato, carico sul processore da misurare quando il proprietario lo chiede.
 
 ## Aperti dopo v0.3.0
 - Waves: verificare in una DAW (la shell richiede WMIC.exe).
 - IMD: Sonible pure:limit misura −110 dB contro −99 dB (inudibili entrambi).
-- Rumori nelle pause: il gate a rete neurale (Accentize VoiceGate 2) toglie molto di più (eventi −17.7…−20.4 dB
-  contro −4.4 dB di Voice Focus) con 107 ms di latenza e 5-9 volte la CPU; un'alternativa deterministica a bassa
-  latenza (per esempio un espansore spettrale guidato dalla sonorità) va studiata e misurata prima di adottarla.
+- Rumori nelle pause: chiuso dalla v0.4 con il gate neurale (da 0 ms).
 - CPU: Ozone 12 Maximizer e IK Brickwall usano meno CPU (0.9 / 2.5 % contro 5.9 %), senza tenere il true peak.
 - Loudness: Sonible smart:limit è 0.07 LU più forte allo stesso ceiling.
 - True peak a 48 kHz: 3 render di regressione su 468 leggono fino a 0.008 dB più della v0.2 (nessuno oltre il caso

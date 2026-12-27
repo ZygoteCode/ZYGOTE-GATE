@@ -50,6 +50,13 @@ KEYS = {  # plugin parameter id -> render tool key
     "limRelease": "lim.release", "limLookahead": "lim.lookahead", "limTruePeak": "lim.truePeak", "limOversampling": "lim.os",
     "limSoftClip": "lim.softClip", "limTransient": "lim.transient", "limLink": "lim.link", "limTpGuard": "lim.tpGuard",
     "limReleaseStyle": "lim.releaseStyle",
+    "neuralRange": "neural.range", "neuralSens": "neural.sensitivity", "neuralUnder": "neural.underVoice", "neuralBreath": "neural.breath",
+}
+NEURAL = {  # the switch of the neural gate and its latency: the renderer takes numbers; without --neural-model it ignores them
+    "neuralMode": lambda v: ("neural.mode", v),
+    "neuralLook": lambda v: ("neural.lookahead", ["0 ms", "1.3 ms", "2.7 ms", "5.3 ms", "10.7 ms"].index(v)),
+    "neuralQuality": lambda v: ("neural.quality", ["43 ms", "85 ms"].index(v)),
+    "latencyMode": lambda v: ("latencyMode", v),
 }
 
 
@@ -58,6 +65,9 @@ def settings_for (preset: dict) -> dict:
     for k, v in preset["parameters"].items():
         if k in KEYS:
             s[KEYS[k]] = (1 if v else 0) if isinstance(v, bool) else v
+        elif k in NEURAL:
+            key, value = NEURAL[k](v)
+            s[key] = value
     s["lim.on"] = 0  # shadow measurement of the downward gains
     return s
 

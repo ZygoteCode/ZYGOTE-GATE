@@ -482,3 +482,41 @@ nel rumore sono tagliate più che dalla rete breve (rumore a 21 dB: LIVE 14 cont
 sale così in alto; più la rete è sicura, più decide per la macchina. Rimedio possibile: voci vere alzate di un'ottava e mezza fra le scene, e una rifinitura breve da questa rete. Non fatta: serve un nuovo ordine.
 
 Manca il giudizio che conta: l'ascolto.
+
+## 2026-12-27 — v0.4.0
+
+**L'ascolto.** Il proprietario ha ascoltato la rete dell'addestramento ufficiale (nove scene, cinque versioni ciascuna, compresi i due punti deboli): «Suona bene». Decisioni sue: nessuna
+rifinitura per la 0.4.0 (il limite sulle voci altissime si dichiara), una categoria di preset che accendono la rete da soli, pubblicazione diretta se test e misure reggono.
+
+**I preset che accendono la rete.** Finora nessun preset poteva toccare modalità e latenza. Tre cose sono emerse facendolo:
+- Se un preset accende la rete e il successivo non ne sa nulla, chi sfoglia la lista si ritrova la rete davanti a preset mai pensati per lei. Ora lo stato di prima viene ricordato nella sessione e rimesso
+  dal primo preset che non porta la rete; se qualcuno ha mosso l'interruttore a mano, decide lui.
+- «Zero latency» non era vero: con la rete a 0 ms e tutti i moduli spenti restavano 168 campioni, perché in modalità Standard la latenza del limiter è riservata anche a modulo spento (apposta: accenderlo non
+  deve spostare nulla). I preset per il monitoraggio scelgono quindi anche la modalità di latenza Zero: 0, 64 e 128 campioni in tutto.
+- Il segnale di prova dei test era un ronzio a 150 Hz: la rete lo toglie, e ha ragione. I preset neurali si provano ora con una voce calcolata (altezza che cade e trema, formanti che si muovono), che la rete
+  incorporata deve lasciare entro 1 dB mentre chiude le pause quasi di tutto il Range.
+
+**I dodici preset sull'esame**, così come sono (limiter spento), 18 scene di tutti i tipi con rumore da 3 a 35 dB:
+
+| Preset | Pause, dB | Sotto la voce, dB | Voce tagliata, % | Inizi, dB | PESQ |
+|---|---|---|---|---|---|
+| Neural Audiobook | −16,5 | −10,1 | 2,0 | −2,6 | 2,91 |
+| Neural Noisy Location | −38,4 | −13,9 | 4,6 | −3,7 | 3,16 |
+| Neural Pauses Only | −20,7 | −0,8 | 0,4 | −2,4 | 2,35 |
+| Neural Podcast | −28,8 | −12,1 | 2,4 | −3,7 | 3,08 |
+| Neural Room Tone Dialogue | −8,8 | −6,5 | 1,0 | −1,5 | 2,66 |
+| Neural Screams and High Notes | −7,3 | −3,3 | 0,3 | −0,9 | 2,47 |
+| Neural Stage Vocal | −18,3 | −8,8 | 3,1 | −3,9 | 2,71 |
+| Neural Streaming Voice | −29,7 | −10,1 | 3,1 | −4,2 | 2,83 |
+| Neural Studio Vocal | −19,3 | −10,5 | 1,4 | −2,7 | 2,96 |
+| Neural Vocal Tracking | −13,8 | −6,2 | 1,4 | −2,7 | 2,59 |
+| Neural Whisper and ASMR | −16,0 | −8,2 | 0,9 | −2,1 | 2,80 |
+| Neural Zero Latency | −11,6 | −4,8 | 1,4 | −2,6 | 2,51 |
+
+Il taglio più alto è sempre nei sussurri e nelle grida; nel parlato e nel canto sta fra 0 e 2,5 %. Sull'urlo che la rete cancella, *Neural Screams and High Notes* perde al massimo 9,1 dB (mediana 1,6), *Neural Studio
+Vocal* 23,5.
+
+**Range.** Le cifre dell'esame valgono a 60 dB. Al valore di serie, 18 dB, sulle 124 scene: LIVE 2,7 ms −14,2 dB nelle pause, 2,3 % di voce tagliata, PESQ 2,70; STUDIO −15,6, 1,5 %, 2,92.
+
+**Verifiche.** 86 test su 86 (71 del DSP, 12 del plug-in e dei preset, 3 con il VST3 vero in un host). Rete spenta: 168 render su 168 a 48 kHz uguali alla v0.3.0, bit per bit; a 44,1 e 96 kHz il confronto
+non è stato rifatto su questa build (l'ultimo, 504 su 504 alle tre frequenze, è del 23 dicembre).

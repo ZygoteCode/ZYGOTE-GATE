@@ -38,11 +38,15 @@ Flusso e latenza: `docs/DSP_MATHEMATICS.md` sezione 1.
   azzeramento del loudness integrato, target di loudness salvato con la sessione.
 - `Parameters/ParameterLayout.*` — 69 parametri con ID stabili (mai rinominare; v0.3: `gateVoice`, v0.4: `neural*`), formattazione dei valori,
   `applyModeDefaults`, esclusioni dai preset (bypass, sorgente sidechain, listen, delta listen, bypass a loudness
-  allineata, modalità di latenza, latenza fissa, modalità e latenze del gate neurale: un preset non deve mai cambiare la latenza della sessione).
+  allineata, modalità di latenza, latenza fissa, modalità e latenze del gate neurale: un preset non deve cambiare la latenza della sessione). Unica eccezione,
+  `kNeuralSwitch`: i preset fatti per la rete.
 - `Presets/PresetManager.*` — preset JSON versionati (`zygote-gate-preset` v1), di fabbrica incorporati nel binario,
   utente in `Documenti/ZYGOTE GATE/Presets/User`, preferiti, ricerca, operazioni utente (i preset di fabbrica non
   possono essere sovrascritti, rinominati o cancellati; la cancellazione usa il cestino), bundle `.zgbundle`
   (`zygote-gate-bundle` v1) in esportazione e importazione (rinomina sui conflitti, voci non valide saltate).
+  Un preset che contiene `neuralMode` (categoria *Neural*, o preset utente salvati con la rete accesa) accende la rete e ne decide la latenza, anche la modalità di latenza se
+  la porta. Le posizioni di prima restano nello stato (`neuralBefore`) accanto a quelle date dal preset (`neuralPreset`): il primo preset senza rete le rimette, a meno che
+  qualcuno non abbia mosso l'interruttore nel frattempo. Così chi sfoglia la lista non si ritrova la rete accesa davanti a un preset che non la prevede.
 - `Utilities/AutoController.*` — modalità AUTO (message thread, 2 Hz): statistiche pubblicate dal DSP,
   raccomandazioni, isteresi, confidenza, override manuale.
 - `PluginEditor/`, `UI/` — interfaccia nello stile grafico di ZYGOTE COMP (stessi colori, knob, meter, preset bar),

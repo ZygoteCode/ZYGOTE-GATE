@@ -46,6 +46,8 @@ Notes
 - Latency is reported to the host: 4.5 ms (216 samples) at 48 kHz with the default settings. It
   depends on the Latency Mode (Standard, Compact, Compact TP, or Zero = no latency), the lookahead
   and the oversampling; hosts re-align automatically.
+- The neural gate is optional and off by default. LIVE adds 0 to 10.7 ms, STUDIO 43 or 85 ms. The
+  presets of the category "Neural" turn it on.
 - The binaries are not code-signed. No Visual C++ redistributable is required.
 - Licence: GNU Affero General Public License v3.0 (LICENSE). The complete corresponding source code
   is available at https://github.com/ZygoteCode/ZYGOTE-GATE (tag v$version).

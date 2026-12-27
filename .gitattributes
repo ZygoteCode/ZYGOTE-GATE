@@ -4,3 +4,5 @@
 *.png binary
 *.wav binary
 *.zip binary
+*.zgn binary
+*.zgt binary

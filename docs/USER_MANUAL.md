@@ -1,7 +1,8 @@
-# ZYGOTE GATE — Manuale utente (v0.2)
+# ZYGOTE GATE — Manuale utente (v0.4)
 
 ZYGOTE GATE riunisce un **gate** (o ducker), un **expander** downward o upward e un **limiter peak/true-peak** in un
 unico processore coordinato. Ogni modulo si accende e spegne da solo (senza click) e, spento, non modifica il suono.
+Dalla v0.4 davanti a tutti può stare un **gate neurale** facoltativo, spento finché non lo si accende.
 
 ## Installazione (Windows 10/11 x64)
 
@@ -74,7 +75,7 @@ preferenza condivisa da tutte le istanze. Finestra ridimensionabile da 1160×780
 - Avanzati: **Gate Floor** (livello di rumore residuo desiderato), **Gate Detector** (Peak, RMS, Hybrid = apre sul
   picco veloce, chiude su un picco lento senza chattering).
 
-## GATE NEURALE (v0.4, in preparazione)
+## GATE NEURALE (v0.4)
 
 Uno stadio facoltativo **davanti** a tutti gli altri: una rete addestrata a riconoscere la voce regola le soglie di molti gate stretti, uno per banda. Spento non esegue nulla e il suono passa identico.
 Tutto gira nel computer: nessun servizio esterno.
@@ -82,13 +83,28 @@ Tutto gira nel computer: nessun servizio esterno.
 - **OFF / LIVE / STUDIO.** LIVE usa 32 gate con latenza da 0 a 10,7 ms, per registrare, ascoltarsi in cuffia e trasmettere. STUDIO usa un gate per ogni riga dello spettro, per il mixaggio e il restauro:
   43 o 85 ms, compensati dall'host.
 - **Look-ahead** (LIVE). 0 ms non aggiunge latenza; già 1,3 ms tengono la voce molto più pulita; 5 e 11 ms permettono di scartare i click e di aprire prima della prima consonante.
-- **Range.** Quanto attenua un gate chiuso. Un fondo basso e uniforme suona più naturale del silenzio: di solito bastano 8-18 dB.
+- **Range.** Quanto attenua un gate chiuso. Un fondo basso e uniforme suona più naturale del silenzio: di solito bastano 8-18 dB (di serie 18); fino a 60 per materiale molto rumoroso.
 - **Sensitivity.** Verso destra i gate si aprono più facilmente (parole deboli al sicuro), verso sinistra sono più severi.
 - **Under voice.** A 100 % il rumore scende anche mentre qualcuno parla; a 0 % solo nelle pause, e la voce passa intatta.
 - **Breaths.** A 100 % i respiri restano; a 0 % scendono di quanto dice Range.
 
-La rete conosce le voci, parlate e cantate. Strumenti e batteria per lei sono rumore: lì si usa il GATE qui sopra. Cambiare modalità o latenza silenzia l'uscita per un istante. I preset non cambiano mai
-modalità né latenza del gate neurale.
+**Quanto toglie**, misurato su 124 scene con persone e rumori mai sentiti dalla rete:
+
+| | Rumore nelle pause | Rumore sotto la voce | Voce tagliata |
+|---|---|---|---|
+| LIVE 2,7 ms, Range 18 (di serie) / 60 dB | −14 / −28 dB | −8 / −10 dB | 2,3 / 2,8 % |
+| STUDIO 43 ms, Range 18 / 60 dB | −16 / −32 dB | −10 / −13 dB | 1,5 / 1,8 % |
+| STUDIO, Range 60, con il GATE dietro | −40 dB | −13 dB | 1,8 % |
+| solo GATE ed EXPANDER (Background Noise Control) | −8 dB | −1 dB | 3,3 % |
+
+Consigli:
+- **Pause più pulite:** accendere il GATE dietro la rete. Vale 7 dB senza tagliare altra voce; spingere Sensitivity a −6 ne vale 5 e taglia di più.
+- **Mancano parole deboli o finali:** Sensitivity a destra (+3 dB), poi Range più piccolo.
+- **Clic e porte passano:** a 0-3 ms i primi istanti di un colpo passano, perché nessuno può ancora sapere che cos'è. Usare 10,7 ms o STUDIO.
+
+**Limiti.** La rete conosce le voci, parlate e cantate. Strumenti e batteria per lei sono rumore: lì si usa il GATE qui sopra. Ogni voce è voluta, anche quella della stanza accanto. **Urli acutissimi, registro
+di fischio e note quasi pure sopra 1 kHz circa** possono essere presi per un bip o una sirena e perdere livello: per queste voci c'è il preset *Neural Screams and High Notes*, che non toglie mai più di 9 dB,
+oppure la rete spenta. Le sirene vere calano solo in parte. Cambiare modalità o latenza silenzia l'uscita per un istante.
 
 ## EXPANDER
 - **Threshold**, **Ratio**, **Knee**, **Range**, **Attack** (recupero), **Release** (attenuazione).
@@ -139,11 +155,31 @@ morph sono temporanee, per modificare uno slot portare il cursore all'estremo. P
 allo slot più lontano.
 
 ## Preset
-152 preset di fabbrica in 11 categorie (v0.3: Voice Focus Podcast, Keyboard and Click Rejection), con descrizione, sorgente prevista, comportamento atteso e limiti (menu `...`
+164 preset di fabbrica in 12 categorie, con descrizione, sorgente prevista, comportamento atteso e limiti (menu `...`
 → "About this preset"). I preset utente vanno in `Documenti/ZYGOTE GATE/Presets/User`. **Export user presets / Export
 all presets** scrive un unico file `.zgbundle`; **Import presets or bundle** accetta bundle o singoli preset (un nome
 già presente viene importato come "... (imported)", le voci non valide vengono saltate e segnalate). I preset non
-cambiano mai la latenza della sessione né le impostazioni di ascolto.
+cambiano le impostazioni di ascolto né, con una sola eccezione, la latenza della sessione.
+
+L'eccezione è la categoria **Neural** (v0.4): i suoi dodici preset accendono la rete e ne scelgono la latenza. Passando a un preset che non la prevede tutto torna com'era prima (rete spenta, se era
+spenta), a meno che nel frattempo qualcuno non abbia mosso OFF / LIVE / STUDIO a mano: allora comanda lui. Un preset utente salvato con la rete accesa la riaccende.
+
+| Preset | Rete | Range | Per |
+|---|---|---|---|
+| Neural Vocal Tracking | LIVE 2,7 ms (128 campioni in tutto a 48 kHz) | 18 dB | registrare ascoltandosi in cuffia |
+| Neural Zero Latency | LIVE 0 ms (0 campioni in tutto) | 15 dB | monitoraggio senza alcun ritardo |
+| Neural Stage Vocal | LIVE 1,3 ms (64 campioni in tutto) | 24 dB | palco e sala prove: la band scende fra una frase e l'altra |
+| Neural Streaming Voice | LIVE 10,7 ms | 40 dB, con il GATE dietro | tastiera, mouse, ventole; picchi a −1 dBTP |
+| Neural Studio Vocal | STUDIO 43 ms | 24 dB | voce cantata nel mix |
+| Neural Podcast | STUDIO 43 ms | 30 dB, con il GATE dietro | parlato finito, picchi a −1 dBTP |
+| Neural Audiobook | STUDIO 43 ms | 20 dB, respiri bassi | letture lunghe, picchi sotto −3 dBTP |
+| Neural Noisy Location | STUDIO 85 ms | 60 dB, con il GATE dietro | registrazioni quasi perse |
+| Neural Room Tone Dialogue | STUDIO 43 ms | 10 dB | dialoghi che devono legare con altre riprese |
+| Neural Whisper and ASMR | STUDIO 43 ms | 20 dB, soglie morbide | sussurri e voce pianissimo |
+| Neural Screams and High Notes | STUDIO 43 ms | 9 dB, soglie molto aperte | urli, fischio, soprani, bambini |
+| Neural Pauses Only | STUDIO 43 ms | 30 dB, solo nelle pause | la voce passa com'è |
+
+I tre preset per il monitoraggio (tracking, zero latency, stage) scelgono anche la modalità di latenza **Zero**, perché in Standard la latenza del limiter resta riservata anche quando è spento.
 
 ## AUTO
 Misura noise floor e confidenza, livello di programma, picchi (95° percentile) e densità dei transienti, poi regola
@@ -180,4 +216,4 @@ Spento, il guadagno d'uscita è dopo il limiter come in v0.1 e un valore sopra 0
 - Senza pause il noise floor non è osservabile: in un programma continuo la stima resta bassa (sicura) finché non
   arriva una pausa.
 - Le misure usano registrazioni reali (parlato PTDB-TUG, canto VocalSet) con rumore aggiunto; gli ascolti in cieco
-  non sono ancora stati svolti.
+  non sono ancora stati svolti. Il carico della rete sul processore non è ancora stato misurato.

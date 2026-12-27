@@ -160,10 +160,17 @@ eseguiti alternati per più giri e di ogni configurazione si tiene il minimo per
 kernel SSE2 (`ZYGOTE_NO_AVX=1`). La configurazione "editor chiuso" (senza il metering di sola visualizzazione)
 esiste solo dalla v0.3.
 
+### 4.15 Il gate neurale (`ML/zgml/exam.py`, `measures.py`, `probe.py`; `run_neural_exam.py`)
+124 scene fisse di 17 s mai sentite dalla rete, misure dirette sul motore del plug-in (rumore nelle pause e sotto la voce, voce tagliata, frasi perse, inizi e fini di frase), un guadagno
+solo per sistema; differenze con intervalli al 95 % ricampionando le persone. Varianti: 30 dB più piano, 44,1 kHz, tutte le scene di seguito, Sensitivity, Range, con il gate dietro. Le
+sonde chiedono una cosa alla volta (bip, sirene, note tenute, bocca chiusa, sussurri, grida): sulle voci decide solo chi canta davvero, senza il rimbombo delle registrazioni. I preset
+neurali passano 18 scene di tutti i tipi così come sono (`--as-is neural--`). Definizioni in `NEURAL_DESIGN.md`, sezione 9.
+
 ## 5. Test automatici
 
 `scripts\build.ps1` esegue tutti i test (Catch2, CTest): unità DSP, integrazione plugin, libreria preset (render di
-ognuno dei 152 preset), editor a ogni scheda e densità, hosting reale del VST3. Una modifica che cambia i risultati
+ognuno dei 164 preset; quelli neurali con una voce calcolata, che la rete incorporata deve lasciare entro 1 dB mentre chiude le pause quasi di tutto il Range), editor a ogni
+scheda e densità, hosting reale del VST3. Una modifica che cambia i risultati
 deve aggiornare il report v0.3 (`run_v030_measurements.py`, che ripete anche tutta la campagna v0.2).
 
 ## 6. Ascolto (da eseguire, non ancora svolto)

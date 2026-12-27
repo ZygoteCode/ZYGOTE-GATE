@@ -127,14 +127,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 /** Parameters that describe the session, the workflow or monitoring rather than a sound, and are
     therefore never stored in or recalled from presets: bypass, sidechain source (routing), sidechain
-    listen, delta listen, loudness-matched bypass and the latency settings (a preset must never
-    change the session's latency; the mode of the neural gate is one of them, its other controls are not). */
+    listen, delta listen, loudness-matched bypass and the latency settings (a preset must not change
+    the session's latency). The switch of the neural gate is one of them, its other controls are not;
+    presets made for the network are the one exception (kNeuralSwitch). */
 inline bool isExcludedFromPresets (const juce::String& parameterId)
 {
     return parameterId == id::bypass || parameterId == id::scSource || parameterId == id::scListen
            || parameterId == id::latencyMode || parameterId == id::fixedLatency || parameterId == id::deltaListen
            || parameterId == id::loudnessMatch || parameterId == id::neuralMode || parameterId == id::neuralLook || parameterId == id::neuralQuality;
 }
+
+/** The switch of the neural gate: its mode, the latency of either mode, and the latency mode of the
+    modules behind it (without the last one no preset could promise a voice without delay). A preset that
+    carries the first turns the network on; leaving it for one that does not turns all back (PresetManager). */
+inline constexpr std::array<const char*, 4> kNeuralSwitch { id::neuralMode, id::neuralLook, id::neuralQuality, id::latencyMode };
 
 /** Writes the user-parameter values suggested by a mode (dsp::modeDefaults) into the state, as
     host-visible parameter changes. Global gains, bypass, sidechain routing and listen are kept.

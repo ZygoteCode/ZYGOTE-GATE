@@ -3,11 +3,10 @@
 All notable changes to ZYGOTE GATE are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
 
-In preparation for 0.4.0. The network of the neural gate was trained on 27 December 2026 and measured
-(`docs/DEVELOPMENT_LOG.md`); it joins the repository after the listening tests. Until then a build from this branch
-holds no network, the strip says so, and the plug-in sounds exactly like 0.3.0.
+Fourth release: an optional neural gate, trained for this plug-in from the ground up. With the network off every sample
+is that of 0.3.0.
 
 ### Added
 - **Neural gate** (optional, off by default), a stage in front of the gate, the expander and the limiter. A small
@@ -17,7 +16,18 @@ holds no network, the strip says so, and the plug-in sounds exactly like 0.3.0.
     by a filter whose magnitude is exact at every setting; more look-ahead buys less phase shift.
   - **STUDIO**: a gate for every spectral line, with 43 or 85 ms of latency reported to the host.
   - **Range**, **Sensitivity**, **Under voice** (how much noise is reduced while somebody speaks) and **Breaths**.
-  - Off costs nothing and leaves every sample untouched. Presets never change its mode or latency.
+  - Off costs nothing and leaves every sample untouched.
+  - The network (230,045 weights, 0.9 MB, part of the plug-in) was trained for 90 minutes on one graphics card. Measured
+    on 124 scenes with people, noises and rooms it had never heard, at the largest range: STUDIO takes 32 dB of noise out
+    of the pauses, 40 dB with the classic gate behind it, and cuts 1.8 % of the clear voice; LIVE with 2.7 ms takes 28 dB
+    and cuts 2.8 %. The classic gate alone: 8 dB and 3.3 %.
+  - Known weakness: very high, nearly pure voices (screams, whistle register, roughly above 1 kHz) can be taken for a beep
+    and lose level.
+- **Twelve presets in a new category, Neural** (164 presets in total): tracking, zero latency, stage, streaming, studio
+  vocal, podcast, audiobook, noisy location, room tone, whisper and ASMR, screams and high notes, pauses only. They are
+  the only presets that turn the network on and set its latency. The next preset without it puts the switch and the
+  latency back where they were, unless you have moved them yourself. The other 152 presets are unchanged.
+- User presets saved while the network runs carry its switch and the latency mode.
 - The whole training kit is part of the repository (`ML/`), with the origin and the licence of every recording
   (`docs/NEURAL_DATA.md`). No recording is redistributed.
 
