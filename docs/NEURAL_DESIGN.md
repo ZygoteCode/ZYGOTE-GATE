@@ -228,7 +228,7 @@ memoria; si ferma con il file `ML/runs/stop` e riprende da dov'era; si interromp
 | Blocco fuso, tutti i gradienti | ≤ 6·10⁻⁷ in 32 bit |
 | Rete intera, scheda contro processore | uscite e gradienti ≤ 2·10⁻⁶ in 32 bit, ≤ 6·10⁻³ in 16 bit |
 | Causalità | cambiare il futuro non cambia nulla di già risposto (differenza 0) |
-| Motore C++ contro Python a 64 bit | LIVE e STUDIO: suono ≤ 2·10⁻⁷, soglie ≤ 2·10⁻⁵ |
+| Motore C++ contro Python a 64 bit | LIVE e STUDIO: suono ≤ 2·10⁻⁷, soglie ≤ 2·10⁻⁵; con i pesi addestrati e una scena vera, suono ≤ 1,5·10⁻⁵ (sotto −96 dBFS) |
 | Latenza | esatta in ogni modalità; bypass allineato al campione |
 | Avvio, silenzio digitale, 44,1 kHz | dopo un avvio in mezzo a un rumore le soglie sono quelle di una finestra piena; dopo un vuoto, con o senza dissolvenze fino a 1 s, il fondo è quello di prima entro 3 dB; l'altezza cade nello stesso gruppo a 48, 96 e 192 kHz; a 44,1, 88,2 e 176,4 kHz gli stessi campioni danno lo stesso suono di 48, 96 e 192, bit per bit |
 | Sessioni vere | cambi di modalità senza click, nulla di una posizione vecchia dopo uno stop, un campione assurdo non lascia tracce, file di modello rovinati rifiutati |
@@ -261,6 +261,9 @@ Che cosa può fare la struttura con guadagni perfetti, e da dove si parte (44 sc
 | gate attuale, preset per rumore di fondo | −8,0 | −0,7 | 2,6 | −2,7 | 17,1 | 82,8 |
 | rete prima dell'addestramento, LIVE 2,7 ms | −4,2 | −3,4 | 1,4 | −0,9 | 17,9 | 84,2 |
 | rete prima dell'addestramento, STUDIO | −4,2 | −4,0 | 1,3 | −0,4 | 18,0 | 85,0 |
+| **rete addestrata**, LIVE 2,7 ms | −28,3 | −9,7 | 3,3 | −4,1 | 21,1 | 85,2 |
+| **rete addestrata**, STUDIO | −32,0 | −12,6 | 2,0 | −3,8 | 23,8 | 87,1 |
+| **rete addestrata**, STUDIO, e dietro il gate | −39,3 | −12,6 | 2,0 | −4,6 | 23,8 | 87,1 |
 | **tetto LIVE, 0 ms** | −55,8 | −19,5 | 0,5 | −0,5 | 10,6 | 90,1 |
 | **tetto LIVE, 1,3 ms** | −55,8 | −20,4 | 0,3 | −0,5 | 23,5 | 91,4 |
 | **tetto LIVE, 2,7 ms** | −55,8 | −20,6 | 0,2 | −0,4 | 25,6 | 92,0 |
@@ -272,7 +275,7 @@ Test: `ML/tests/*.py`, `Tests/Unit/NeuralTests.cpp` (vettori in `Tests/Data`, da
 
 ## 10. Piano di addestramento
 
-L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. Dati pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)), prove fatte e ricetta scelta il 24 ([DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md)); si attende il suo ordine.
+L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. Dati pronti dal 23 dicembre 2026 ([NEURAL_DATA.md](NEURAL_DATA.md)), prove fatte e ricetta scelta il 24, addestramento ufficiale il 27, per suo ordine ([DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md)).
 
 | Fase | Tempo | Che cosa |
 |---|---|---|
@@ -282,8 +285,8 @@ L'addestramento parte **solo** dopo il consenso del proprietario, ogni volta. Da
 | Larghezza (`pilot.py size`) | 2 corse | 64 e 128 canali a parità di tempo |
 | Esame della rete di prova | 2 min | le due reti nel motore del plug-in contro il nostro DSP: quanto aiuta davvero una rete |
 | Prova generale | 3 min | `python ML/tests/test_trainer.py`: partenza, ripresa, scheda piena, scene lunghe, scelta finale, e una corsa da un minuto che deve durare un minuto |
-| Addestramento | 90 minuti (proposta) | una rete, tutte le latenze; l'ultimo sesto su scene da 32 s; comando con `python -m zgml.pilot --long 90` |
-| Sonde (`probe.py`) | 10 s | suoni che una media nasconde: bip, sirene, note tenute, bocca chiusa, sussurri veri contro calcolati |
+| Addestramento | 90 minuti (fatto) | una rete, tutte le latenze; comando con `python -m zgml.pilot --long 90`. L'ultimo sesto su scene da 32 s non ha migliorato il voto: la rete scelta è quella del minuto 74 |
+| Sonde (`probe.py`) | 1 min | suoni che una media nasconde: bip, sirene, note tenute, bocca chiusa, sussurri veri contro calcolati; cantanti veri, anche a bocca chiusa e molto più acuti: solo loro dicono se una voce soffre |
 | Verifica | – | l'esame, con il motore C++ e i pesi veri |
 
 Le prove seguono i passi e non l'orologio, così ogni corsa finisce la sua discesa anche se la scheda è lenta. La scheda è di tutti i progetti di questo computer: una prova parte solo se nessun altro vi

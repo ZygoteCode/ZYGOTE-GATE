@@ -410,3 +410,75 @@ La parte che manca al minimo possibile cala come i passi alla −0,18 (0,671 a 6
 | 180 minuti | 30.900 | 0,42 | −29 | −35 | 2,85-2,9 |
 
 Con il gate classico dietro la rete, in STUDIO altri 6-8 dB nelle pause. **90 minuti** sono il punto consigliato: il raddoppio successivo vale circa 3 dB.
+
+### L'addestramento ufficiale: 90 minuti (27 dicembre 2026, 12:56-14:26)
+
+Ordinato dal proprietario. `python -m zgml.train --name gate --minutes 90 --no-volume --no-early --turn 0.0043 --rate 0.00043 --lean 2`: 15.400 passi, nessuna interruzione, 10 passi scartati, 230.045 pesi.
+
+| Minuto | 4 | 8 | 16 | 29 | 45 | 62 | **74** | 78 | 82 | 87 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Voto (più basso è meglio) | 0,779 | 0,672 | 0,554 | 0,510 | 0,478 | 0,442 | **0,431** | 0,432 | 0,437 | 0,439 |
+
+La stima era 0,45. **L'ultimo sesto, con scene da 32 s, non ha reso nulla**: il voto migliore è quello del minuto 74, appena prima, e nessuna media dei pesi finali lo batte (0,436). È la rete di quel momento che si
+usa. L'esame con 44 scene di seguito non mostra derive: le scene lunghe si possono accorciare, la prossima volta.
+
+**L'esame, tutte le 124 scene** (motore C++ del plug-in, 48 kHz; media delle 112 con rumore; persone, rumori e stanze mai sentiti in addestramento):
+
+| | Pause | Sotto la voce | Voce tagliata | Frasi perse | Inizi | PESQ |
+|---|---|---|---|---|---|---|
+| LIVE, 0 ms | −25,6 dB | −8,7 dB | 2,9 % | 1,9 % | −4,9 dB | 2,72 |
+| LIVE, 2,7 ms | −27,9 | −9,8 | 2,8 | 1,7 | −4,7 | 2,81 |
+| STUDIO, 43 ms | −32,4 | −12,9 | **1,8** | 1,9 | −3,8 | **3,18** |
+| STUDIO, e dietro il gate del preset per rumore di fondo | **−39,8** | −12,9 | 1,8 | 2,8 | −4,7 | 3,14 |
+
+Le 44 scene delle prove, per il confronto con le reti brevi:
+
+| | Pause | Sotto la voce | Voce tagliata | Inizi | PESQ |
+|---|---|---|---|---|---|
+| gate senza rete, preset per rumore di fondo | −8,0 dB | −0,7 dB | 2,6 % | −2,7 dB | 2,24 |
+| LIVE 2,7 ms: 7,8 minuti, stesse scene di addestramento | −15,2 | −5,7 | 2,8 | −3,7 | 2,55 |
+| LIVE 2,7 ms: **ufficiale** | −28,3 | −9,7 | 3,3 | −4,1 | 2,75 |
+| LIVE 2,7 ms: ufficiale, e dietro il gate | −31,5 | −9,7 | 3,3 | −4,9 | 2,71 |
+| STUDIO: 7,8 minuti | −20,5 | −8,3 | 3,7 | −5,4 | 2,70 |
+| STUDIO: **ufficiale** | −32,0 | −12,6 | 2,0 | −3,8 | 3,08 |
+| STUDIO: ufficiale, e dietro il gate | **−39,3** | −12,6 | 2,0 | −4,6 | 3,05 |
+
+Le stime per 90 minuti erano: LIVE −26 dB nelle pause, STUDIO −32 e −39 col gate, taglio 3-5 %, PESQ 2,8-2,85. Pause come previsto, taglio e PESQ migliori.
+
+Per tipo di voce, STUDIO (voce tagliata / PESQ): parlato 1,0 % / 3,32; piano dopo forte 0,5 / 3,86; sussurri veri 4,1 / 3,33; voce piano 1,7 / 2,53; fortissima 0,7 / 3,42; canto 1,5 / 2,97; **grida e risate 6,7 / 2,73**.
+
+`Sensitivity`, sulle 44 scene (pause / sotto la voce / voce tagliata / PESQ):
+
+| | +3 dB | 0 | −3 dB | −6 dB |
+|---|---|---|---|---|
+| LIVE 2,7 ms | – | −28,3 / −9,7 / 3,3 / 2,75 | −32,4 / −12,1 / 5,2 / 2,78 | −36,3 / −14,7 / 8,0 / 2,76 |
+| STUDIO | −29,6 / −10,4 / 1,2 / 2,98 | −32,0 / −12,6 / 2,0 / 3,08 | −34,4 / −14,8 / 3,2 / **3,14** | −36,8 / −17,2 / 4,8 / 3,15 |
+
+Per avere le pause più pulite conviene accendere il gate dietro, non spingere la rete: 7 dB senza toccare la voce, contro 5 dB al prezzo di 2,8 punti di voce.
+
+Robustezza: 30 dB più piano, stessi risultati (STUDIO, pause −32,1, PESQ 3,07); a 44,1 kHz pure (LIVE, −27,6, 2,75); 44 scene di seguito, nessuna deriva (STUDIO, −34,4, 3,06). Motore C++ contro Python con questi pesi:
+suono entro 1,5·10⁻⁵, sotto −96 dBFS.
+
+**Le sonde.** I buchi del 24 dicembre: bip a 1 kHz da −2 a −25/−32 dB (LIVE/STUDIO), telefono da −1 a −22/−27, melodia da −8 a −22/−23, fischio a 640 Hz da 0 a −18, sirena da 0 a −7; sussurri veri tagliati, rumore a
+21 dB, dal 15/8 al 7/2 %.
+
+**Un falso allarme e un punto debole vero.** Le note tenute *calcolate* a 520 e 880 Hz, la «u» e la bocca chiusa perdono ora da 11 a 61 dB: la rete le crede macchine. Lo stesso su voci vere (quattro cantanti di VocalSet
+mai sentiti) non succede: 80 note tenute perdono 0,0 dB, la peggiore 0,5 con rumore. Due errori di misura avevano fatto sembrare grave anche la bocca chiusa: un filtro più cupo di qualunque voce (−80 dB
+a 3-6 kHz; una «m» vera, misurata su parlato e canzoni, sta a −35/−42) e il rimbombo a 12-26 Hz delle registrazioni, che la rete toglie giustamente e che il conto prendeva per voce persa. `probe.py` ora
+prova anche cantanti veri, senza rimbombo:
+
+| Cantanti mai sentiti, senza rumore | LIVE 2,7 ms: perdita, mezzi secondi oltre 3 / 10 dB | STUDIO |
+|---|---|---|
+| come sono | −0,02 dB, 2 / 0 % | −0,01 dB, 0 / 0 % |
+| bocca chiusa come in una «m» | −0,05, 3 / 0 | −0,04, 1 / 0 |
+| più cupa | −0,1, 4 / 0 | −0,1, 2 / 0 |
+| più cupa di qualunque «m» | −0,9, 12 / 5 | −1,0, 10 / 6 |
+| donne, un'ottava sopra | −0,1, 2 / 0 | −0,1, 0 / 0 |
+| **donne, un'ottava e mezza sopra** | −0,9, **26 / 7** | −0,6, **16 / 2** |
+| **e quasi una sola armonica** | −1,4, **39 / 10** | −0,8, **24 / 5** |
+
+Il punto debole è quindi la voce altissima e quasi pura: urli, registro di fischio. Nell'esame una scena su 124, senza alcun rumore, contiene un urlo fra 1,4 e 1,7 kHz che sparisce per un secondo e mezzo. Anche le grida
+nel rumore sono tagliate più che dalla rete breve (rumore a 21 dB: LIVE 14 contro 9 %, STUDIO 9 contro 6 %). Causa: `beeps` insegna toni puri da 300 Hz a 7,5 kHz e sirene, e fra le voci dell'addestramento quasi nessuna
+sale così in alto; più la rete è sicura, più decide per la macchina. Rimedio possibile: voci vere alzate di un'ottava e mezza fra le scene, e una rifinitura breve da questa rete. Non fatta: serve un nuovo ordine.
+
+Manca il giudizio che conta: l'ascolto.

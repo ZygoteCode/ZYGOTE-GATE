@@ -5,8 +5,9 @@ All notable changes to ZYGOTE GATE are documented here. The format follows
 
 ## [Unreleased]
 
-In preparation for 0.4.0. The network of the neural gate is not trained yet: a build from this branch holds no
-network, the strip says so, and the plug-in sounds exactly like 0.3.0.
+In preparation for 0.4.0. The network of the neural gate was trained on 27 December 2026 and measured
+(`docs/DEVELOPMENT_LOG.md`); it joins the repository after the listening tests. Until then a build from this branch
+holds no network, the strip says so, and the plug-in sounds exactly like 0.3.0.
 
 ### Added
 - **Neural gate** (optional, off by default), a stage in front of the gate, the expander and the limiter. A small

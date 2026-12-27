@@ -3,12 +3,15 @@
     python -m zgml.probe gate "pilot 64"        one column per network of ML/runs
 
   noises    computed sounds that nobody sings: beeps, a metronome, a telephone, sirens, motors that start. They have to go down
-  voices    computed voices without a word: held notes, a soft 'oo', a closed mouth. They have to stay, also after seven seconds
+  voices    computed voices without a word: held notes, a soft 'oo', a closed mouth. A network without much training lets them all pass; a trained one may
+            take them for machines, and it is right: no singer is that regular. Whether singers suffer is decided by the next part
+  recorded  four singers of VocalSet that no training has heard: as they are, with the mouth closed to various degrees, far above the usual pitch. They
+            have to stay. Without the rumble of the recordings, or its removal (which is welcome) counts as lost voice
   kinds     recorded speech, computed whispers, real whispers, real shouts and laughter with the same noises under them: how much clear voice is cut?
             If a real kind is cut far more than its computed likeness, the likeness is wrong, and more training makes it worse
 
 The first networks of version 2 let every beep pass, took a hummed melody for a motor, and cut 22 % of real whispers but 6 % of computed ones
-(docs/DEVELOPMENT_LOG.md, 24 December 2026)."""
+(docs/DEVELOPMENT_LOG.md, 24 December 2026). The first real training took the computed held notes for beeps and lost 0.01 dB of real ones (27 December)."""
 from __future__ import annotations
 
 import json
@@ -20,7 +23,7 @@ import torch
 import torch.nn.functional as F
 
 from . import model as M
-from .exam import EXAM, MOCK
+from .exam import EXAM, MOCK, SETS, loud, read
 from .front import BANDS, FS, HOP, LONG, STEP, Front
 from .judge import centre, measures
 from .scenes import Scenes, loudness, without_rumble
@@ -82,9 +85,10 @@ class Sounds:
         return d
 
 
-def gains(net, front, x):
-    """dB that the energy of every sound loses in LIVE 2.7 ms and in STUDIO; the same between 6 and 8.2 s."""
-    T, c, i = (N - LONG) // STEP, torch.tensor(centre(), device=DEV), torch.arange(2, 2 * ((N - LONG) // STEP) - 3, device=DEV)
+def energies(net, front, x):
+    """Energy per hop, sound and band behind and before the gates: LIVE 2.7 ms (hops of 128), STUDIO (512)."""
+    T = (x.shape[1] - LONG) // STEP
+    c, i = torch.tensor(centre(), device=DEV), torch.arange(2, 2 * T - 3, device=DEV)
     heard = front.listen(x)
     E = front.fast(front.spectra(x)).transpose(0, 1)
     y, z, refs = net.trunk(heard)
@@ -95,9 +99,54 @@ def gains(net, front, x):
     step, X = step.to(DEV), net.fine.transform(x[:, 128:])[:, : J + 2]
     es = ((X[:, 1:-1].abs() ** 2) @ net.fine.gather).transpose(0, 1)
     gs = torch.exp(2 * net.exponent(-1) * F.logsigmoid(net.studio_odds(z[step // 2], refs[step], X[:, 1:-1], 0)))
+    return (g, e), (gs, es)
+
+
+def gains(net, front, x):
+    """dB that the energy of every sound loses in LIVE 2.7 ms and in STUDIO; the same between 6 and 8.2 s."""
+    (g, e), (gs, es) = energies(net, front, x)
     db = lambda g, e: 10 * torch.log10((g * e).sum((0, 2)) / e.sum((0, 2)))
     late = lambda v, hop: v[int(6.0 * FS / hop): int(8.2 * FS / hop)]
     return torch.stack([db(g, e), db(gs, es), db(late(g, HOP), late(e, HOP)), db(late(gs, 512), late(es, 512))])
+
+
+def recorded():
+    """Scales, arpeggios and long notes of singers that no training has heard, without rumble; breaths and lips alone are left out."""
+    from scipy.signal import butter, resample_poly, sosfiltfilt
+    high, root = butter(4, 75, "high", fs=FS, output="sos"), SETS / "VocalSet" / "extracted" / "FULL"
+    level = lambda v: v / (loud(v) + 1e-9) * 0.05
+    files = [p for s in ("female1", "female2", "male1", "male2") for k in ("scales", "arpeggios", "long_tones") for p in sorted((root / s / k).rglob("*.wav"))[::18] if p.parent.name not in ("inhaled", "lip_trill")]
+    one = [level(sosfiltfilt(high, read(p)).astype(np.float64)) for p in files]
+    x, women = np.concatenate(one), np.concatenate([v for v, p in zip(one, files) if "female" in str(p)])
+
+    def closed(x, corner, power, floor):
+        f = np.fft.rfftfreq(len(x), 1 / FS)
+        return np.fft.irfft(np.fft.rfft(x) * ((1 + (f / corner) ** 2) ** -power + 10 ** (floor / 20)), len(x))
+    # the m of speech and of songs, measured in PTDB and VocalSet: 0.7-1.5 kHz lie 26 to 34 dB under 100-500 Hz, 3-6 kHz 35 to 42 dB
+    octave, more = resample_poly(women, 1, 2), resample_poly(women, 1, 3)
+    return {"as they are": x, "mouth closed as in an m": closed(x, 350, 1.5, -22), "darker": closed(x, 350, 1.5, -30), "far darker than any m": closed(x, 300, 1.5, -48), "women, an octave higher": octave,
+            "women, an octave and a half higher": more, "   and nearly one partial": closed(more, 1800, 1.5, -40)}
+
+
+def lost(nets, front, x):
+    """Per network, LIVE and STUDIO: dB of the whole, share of the half seconds that lose more than 3 and 10 dB (those within 30 dB of the loud ones)."""
+    ahead, n = LONG + int(1.5 * FS), LONG + int(12.0 * FS / STEP) * STEP
+    b = torch.zeros(-(-len(x) // (n - ahead)), n, device=DEV)
+    for k, row in enumerate(b):
+        v = torch.from_numpy(x[k * (n - ahead): (k + 1) * (n - ahead)]).float()
+        row[ahead: ahead + len(v)] = v.to(DEV)
+    b = b / loud(x) * 0.05 + 1e-5 * torch.randn(b.shape, device=DEV, generator=torch.Generator(DEV).manual_seed(3))
+    rows = []
+    for net in nets:
+        parts = [energies(net, front, b[k: k + 4]) for k in range(0, len(b), 4)]
+        for mode, hop in ((0, HOP), (1, 512)):
+            w = round(0.5 * FS / hop)
+            half = lambda v: v[: len(v) // w * w].sum(2).unflatten(0, (-1, w)).sum(1).flatten()
+            after, before = (torch.cat([half(f(*p[mode])) for p in parts]) for f in (lambda g, e: g * e, lambda g, e: e))
+            on = before > 1e-3 * before.sort().values[int(0.9 * len(before))]
+            db = 10 * torch.log10(after / before)[on]
+            rows += [10 * float(torch.log10(after[on].sum() / before[on].sum())), 100 * float((db < -3).float().mean()), 100 * float((db < -10).float().mean())]
+    return rows
 
 
 def kinds(seconds=16.0, count=16):
@@ -130,6 +179,10 @@ def main(names):
         r = [torch.cat([gains(net, front, x[k: k + 4]) for k in range(0, len(x), 4)], 1) for net in nets]
         for m, label in enumerate(some):
             print(f"{wish:6s} {label:43s}" + "".join("   " + " ".join(f"{float(v):6.1f}" for v in q[:, m]) for q in r))
+    print(f"\n{'recorded singers: dB lost, % of half seconds that lose more than 3 and 10 dB; LIVE, STUDIO':50s}")
+    for label, x in recorded().items():
+        r = lost(nets, front, x)
+        print(f"stays  {label:43s}" + "".join("   " + " ".join(f"{v:6.2f}" if j % 3 == 0 else f"{v:5.1f}" for j, v in enumerate(r[6 * k: 6 * k + 6])) for k in range(len(nets))), flush=True)
     voices, noise = kinds()
     print(f"\n{'clear voice that is cut, %: LIVE 2.7 ms, STUDIO; beginnings, dB: LIVE, STUDIO':50s}")
     for ratio in (21, 12):
